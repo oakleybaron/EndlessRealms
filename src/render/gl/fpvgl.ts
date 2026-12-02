@@ -27,7 +27,7 @@ import {clock} from '../../app/state';
 import {cam,perspFrame} from '../perspcam';
 import {groundAt} from '../../world/stream';
 import {SHIPS} from '../../game/ships';
-import {CLIFF_SLOPE,STRATA,STEEP_SIDE} from '../cpu/fpv';
+import {CLIFF_SLOPE,STRATA,STEEP_SIDE,FADE0,FADE1} from '../cpu/fpv';
 import {shipModel,shipPose} from '../cpu/ships';
 import {buildHouse,BLADE,STOCK} from '../cpu/models';
 import {tuftSprite} from '../cpu/sprites';
@@ -88,7 +88,11 @@ vec3 rock(vec3 q,int cl,float d,ivec2 c){float t=v_z/${STRATA.toFixed(2)}+float(
 void main(){float d=v_d;if(d>FAR)discard;
   ivec2 lc=clamp(ivec2(floor(v_l)),ivec2(0),ivec2(63));vec2 fr=v_l-vec2(lc);ivec2 t=lc+1;
   uvec4 inf=texelFetch(u_inf,t,0);vec4 fl=texelFetch(u_fl,t,0);ivec2 wc=u_oc+lc+${OFF};int cl=cloudLevel(wc);vec3 p;
-  if((inf.a&3u)!=0u){p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
+  if((inf.a&3u)!=0u){
+    // a water square whose ground mesh climbs a cliff (a river at the foot of a wall): the face is rock, not water
+    float a0=max(fl.x,0.),b0=max(texelFetch(u_fl,t+ivec2(1,0),0).x,0.),c0=max(texelFetch(u_fl,t+ivec2(0,1),0).x,0.),e0=max(texelFetch(u_fl,t+ivec2(1,1),0).x,0.);
+    if(length(vec2((b0-a0)+(a0-b0-c0+e0)*fr.y,(c0-a0)+(a0-b0-c0+e0)*fr.x))>${CLIFF_SLOPE.toFixed(2)}){o=vec4(rock(u_FS[1],cl,d,wc),1.);return;}
+    p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
   else if(inf.b>=8u&&inf.b<10u)p=u_FOUND;
   else{ivec2 tj=t;
     if(d<40.){ivec2 s8=u_oc*6+ivec2(floor(v_l*6.));float of=BAY[((s8.y&3)<<2)|(s8.x&3)]-.5;vec2 j=fr+of*.9;
@@ -109,8 +113,9 @@ void main(){vec2 rel=u_org+a_i.xy;float d=rel.x*u_fr.x+rel.y*u_fr.y;v_r=a_r;v_c=
   float cx=float(gl_VertexID&1),cy=float(gl_VertexID>>1),x=sx-ws*.5+cx*ws,y=by-hs+cy*hs;
   gl_Position=vec4(x/u_pp.z*2.-1.,1.-y/u_pp.w*2.,zndc(d),1.);
   v_uv=vec2((u_flip==1?1.-cx:cx)*a_r.z,cy*a_r.w);}`;
-const BB_FS=FS_HEAD+`uniform sampler2D u_atlas;uniform int u_emit;in vec2 v_uv;flat in vec4 v_r;flat in ivec2 v_c;flat in float v_d;out vec4 o;
-void main(){if(v_d>FAR)discard;ivec2 t=ivec2(v_r.xy)+clamp(ivec2(floor(v_uv)),ivec2(0),ivec2(v_r.zw)-1);vec4 c=texelFetch(u_atlas,t,0);if(c.a<.5)discard;
+const BB_FS=FS_HEAD+`uniform sampler2D u_atlas;uniform int u_emit,u_fade;in vec2 v_uv;flat in vec4 v_r;flat in ivec2 v_c;flat in float v_d;out vec4 o;
+void main(){if(v_d>FAR)discard;
+  if(u_fade==1&&v_d<${FADE1.toFixed(2)}){int yd=int(u_pp.w)-1-int(gl_FragCoord.y);if(BAY[((yd&3)<<2)|(int(gl_FragCoord.x)&3)]>=clamp((v_d-${FADE0.toFixed(2)})/${(FADE1-FADE0).toFixed(2)},0.,1.))discard;}ivec2 t=ivec2(v_r.xy)+clamp(ivec2(floor(v_uv)),ivec2(0),ivec2(v_r.zw)-1);vec4 c=texelFetch(u_atlas,t,0);if(c.a<.5)discard;
   o=vec4(fog(u_emit==1?c.rgb:cloudMul(c.rgb,cloudLevel(v_c)),v_d),1.);}`;
 
 // ── textured models (buildings, sails, ships)
@@ -225,12 +230,12 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
         const X=Math.round(W/2+(wx*rx+wy*ry)*f/dz),Y=Math.round(hz+cam.z*f/dz);if(X<0||Y<0||X>=W||Y>=H)continue;pts.push(X,Y,dz,foam[0],foam[1],foam[2],a);}}}
   // billboards: trees and hedges per near chunk, then tufts around the feet
   camU(P_bb);gl.uniform1i(P_bb.u.u_atlas,0);gl.uniform1i(P_bb.u.u_emit,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex());
-  gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);gl.uniform1f(P_bb.u.u_cut,cam.closeView?cam.closeView.cut:0);
+  gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);gl.uniform1f(P_bb.u.u_cut,cam.closeView?cam.closeView.cut:0);gl.uniform1i(P_bb.u.u_fade,1);
   for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_bb.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(P_bb.u.u_oc,ch.cx*CS,ch.cy*CS);
     if(m.trees){gl.bindVertexArray(m.trees);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTrees);}
     if(m.hedges){gl.bindVertexArray(m.hedges);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nHedges);}}
   const tufts=tuftList(fx,fy,rx,ry,f,W);
-  gl.uniform1f(P_bb.u.u_cut,0);
+  gl.uniform1f(P_bb.u.u_cut,0);gl.uniform1i(P_bb.u.u_fade,0);
   if(tufts.length){gl.uniform2f(P_bb.u.u_org,-cam.x+Math.floor(cam.x),-cam.y+Math.floor(cam.y));gl.uniform2i(P_bb.u.u_oc,Math.floor(cam.x),Math.floor(cam.y));
     gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tufts),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,tufts.length/8);}
   if(fire){const bx=Math.floor(cam.x),by=Math.floor(cam.y),r=spriteRect(FLAME[Math.floor(t*8)%3]);

@@ -30,6 +30,9 @@ export const CLIFF_SLOPE=1.3,STRATA=1.6;
 /** which side colour a steep face takes, by cell type: pale steppe cliffs, snow and sand keep theirs, everything
  *  else (grass, trees, paths) shows bare rock */
 export const STEEP_SIDE=[0,1,1,3,4,1,4,1,1,1,1];
+/** trees and hedges dissolve (ordered dither) between FADE0 and FADE1 units from the camera, so one you walk up
+ *  to doesn't fill the screen */
+export const FADE0=1.2,FADE1=3;
 let RF,RFX,RFY,RRX,RRY,RHZ;const FSIDE=new Uint32Array(16);
 function drawFace(F,cloudK,cache){
   const n=F.n,p0=F.pts[0];if(n[0]*(cam.x-p0[0])+n[1]*(cam.y-p0[1])+n[2]*(cam.z-p0[2])<=0)return;
@@ -196,10 +199,10 @@ export function renderFPV(overlay=null){
   for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
     const sp=kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
     const X0=Math.max(0,Math.ceil(x0)),X1=Math.min(W-1,Math.floor(x0+ws)),Y0=Math.max(0,Math.ceil(y0)),Y1=Math.min(H-1,Math.floor(by));if(X1<X0||Y1<Y0)continue;
-    const fg=d>70?Math.pow((d-70)/(FAR-70),1.25):0,wx=(list[q+7]|0)+OFF,wy=(list[q+8]|0)+OFF;
+    const fg=d>70?Math.pow((d-70)/(FAR-70),1.25):0,wx=(list[q+7]|0)+OFF,wy=(list[q+8]|0)+OFF,fade=(kind<100||kind===200)&&d<FADE1?clamp((d-FADE0)/(FADE1-FADE0),0,1):1;
     const cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
     for(let X=X0;X<=X1;X++){let u=((X-x0)/ws*sp.w)|0;if(u>=sp.w)u=sp.w-1;if(sunR)u=sp.w-1-u;
-      for(let Y=Y0;Y<=Y1;Y++){const v=Math.min(sp.h-1,((Y-y0)/hs*sp.h)|0);let c=sp.px[v*sp.w+u];if(!c)continue;const i=Y*W+X;if(zb[i]<=d)continue;
+      for(let Y=Y0;Y<=Y1;Y++){if(fade<1&&BAY[((Y&3)<<2)|(X&3)]>=fade)continue;const v=Math.min(sp.h-1,((Y-y0)/hs*sp.h)|0);let c=sp.px[v*sp.w+u];if(!c)continue;const i=Y*W+X;if(zb[i]<=d)continue;
         if(cl&&kind!==300)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;}}}
   if(overlay)blendOverlay(overlay);
   bctx.putImageData(img,0,0);

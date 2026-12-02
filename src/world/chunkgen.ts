@@ -119,8 +119,12 @@ export function genChunk(cx,cy):Chunk{
   }
   const gbase=base.slice(),glit=lit.slice(),TR=[];
   // ── trees (jittered grid, stamped across chunk borders deterministically)
-  const G=3,M=6;
-  for(let gy=Math.floor((y0-M)/G);gy<=Math.floor((y0+CS+M)/G);gy++)for(let gx=Math.floor((x0-M)/G);gx<=Math.floor((x0+CS+M)/G);gx++){
+  // tree size: heights and crowns are scaled up from the original look so that at eye level you walk under the
+  // crowns; leafy trees stand on a taller trunk (TRUNK)
+  // M: crowns reach this far across a chunk border; shadows reach SHR further on the side away from the sun
+  const G=3,M=6,SHR=13,TREE_H=1.4,TREE_W=1.3,TRUNK=2;
+  const mx0=M+(SHX>0?SHR:0),mx1=M+(SHX<0?SHR:0),my0=M+(SHY>0?SHR:0),my1=M+(SHY<0?SHR:0);
+  for(let gy=Math.floor((y0-my0)/G);gy<=Math.floor((y0+CS+my1)/G);gy++)for(let gx=Math.floor((x0-mx0)/G);gx<=Math.floor((x0+CS+mx1)/G);gx++){
     const hp=h32(gx,gy,7);if(hp>.93)continue;
     const tx=(gx+.12+.76*h32(gx,gy,8))*G,ty=(gy+.12+.76*h32(gx,gy,9))*G;
     const m=moistAt(tx,ty),forest=smooth(.47,.53,m);
@@ -134,11 +138,11 @@ export function genChunk(cx,cy):Chunk{
     if(pmT>.3&&Math.abs(height(tx+2,ty)-h)+Math.abs(height(tx,ty+2)-h)>3)continue;
     const t=tempAt(tx,ty),eff=t-h/230;if(h>46||(h>34&&hp>.2)||(eff<.3&&h>26))continue;
     const hs=h32(gx,gy,10),snowyT=eff<.3,conif=snowyT||h32(gx,gy,11)<clamp(.3+(.56-eff)*2.2+h/90,0,1);
-    const small=stT>.45,rr=small?1.1+hs*.4:conif?1.6+hs*.9:2.1+hs*1.0,th=small?3.4+hs*1.6:conif?6+hs*4.5:4.2+hs*2.6;
+    const small=stT>.45,rr=(small?1.1+hs*.4:conif?1.6+hs*.9:2.1+hs*1.0)*TREE_W,th=(small?3.4+hs*1.6:conif?6+hs*4.5:4.2+hs*2.6)*TREE_H;
     let tc;
     if(conif)tc=CONIF[(hs*3)|0];
     else{const a=autumnAt(tx,ty),q=h32(gx,gy,12);tc=q<a*.55?AUT[(q*7)%4|0]:DECID[(hs*3)|0];}
-    const lift=conif?0:1.2,R2=Math.ceil(rr);
+    const lift=conif?0:TRUNK,R2=Math.ceil(rr);
     if(tx>=x0&&tx<x0+CS&&ty>=y0&&ty<y0+CS)TR.push(tx,ty,h,(conif?0:1)+(snowyT?2:0),th+lift,rr,tc);
     for(let dy=-R2;dy<=R2;dy++)for(let dx=-R2;dx<=R2;dx++){
       const ix=Math.floor(tx)+dx,iy=Math.floor(ty)+dy,li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
@@ -158,10 +162,10 @@ export function genChunk(cx,cy):Chunk{
       if(top[c]<tz&&top[c]>=0)shd[c]=Math.min(shd[c],d>.8?.84:.72);
     }
   }
-  for(let i=0;i<hedgeTrees.length;i+=4){const tx=hedgeTrees[i],ty=hedgeTrees[i+1],h=hedgeTrees[i+2],q=hedgeTrees[i+3],rr=2.2+q*.8,th=4.6+q*2,tc=DECID[(q*3)|0],R2=Math.ceil(rr);
-    TR.push(tx,ty,h,1,th+1.2,rr,tc);
+  for(let i=0;i<hedgeTrees.length;i+=4){const tx=hedgeTrees[i],ty=hedgeTrees[i+1],h=hedgeTrees[i+2],q=hedgeTrees[i+3],rr=(2.2+q*.8)*TREE_W,th=(4.6+q*2)*TREE_H,tc=DECID[(q*3)|0],R2=Math.ceil(rr);
+    TR.push(tx,ty,h,1,th+TRUNK,rr,tc);
     for(let dy=-R2;dy<=R2;dy++)for(let dx=-R2;dx<=R2;dx++){const ix=Math.floor(tx)+dx,iy=Math.floor(ty)+dy,li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
-      const ox=ix+.5-tx,oy=iy+.5-ty,d=Math.hypot(ox,oy)/rr;if(d>1)continue;const z=h+1.2+th*(Math.sqrt(1-d*d)*.55+.45),c=lj*CS+li;if(z<=top[c]||occ[c]===4)continue;
+      const ox=ix+.5-tx,oy=iy+.5-ty,d=Math.hypot(ox,oy)/rr;if(d>1)continue;const z=h+TRUNK+th*(Math.sqrt(1-d*d)*.55+.45),c=lj*CS+li;if(z<=top[c]||occ[c]===4)continue;
       top[c]=z;side[c]=5;base[c]=tc;lit[c]=clamp(.84-.5*(ox*L3.x+oy*L3.y)/rr+(d<.35?.1:0),.42,1.25);}}
   function nearRoad(tx,ty){for(let i=0;i<pRoads.length;i+=2)if(Math.abs(pRoads[i]+.5-tx)<2.6&&Math.abs(pRoads[i+1]+.5-ty)<2.6)return true;return false;}
   const gcol=new Uint32Array(N);

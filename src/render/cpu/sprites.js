@@ -14,20 +14,22 @@ export function treeSprite(kind,color,variant){
   const put=(x,y,c)=>{if(x>=0&&y>=0&&x<w&&y<h)bufp[y*w+x]=abgr(c);};
   const clump=(x,y,sz)=>h32(Math.floor(x/sz)+variant*91,Math.floor(y/sz)+kind*37,color&1023);
   if(conif){
-    w=36;h=76;const CH=h-7,layers=7+(variant%3),maxW=15+variant*1.2;
-    for(let y=h-9;y<h;y++)for(let x=16;x<=19;x++)put(x,y,x===16?BARKL:x===19?BARKD:BARK);
+    // a bare trunk below the lowest branches (about a fifth of the height), so you can see between the trees
+    w=36;h=86;const CH=69,layers=7+(variant%3),maxW=15+variant*1.2;
+    for(let y=CH-2;y<h;y++)for(let x=16;x<=19;x++)put(x,y,x===16?BARKL:x===19?BARKD:BARK);
     for(let y=0;y<CH;y++){const g=Math.pow(y/CH,.92),lp=y/CH*layers,q=lp-Math.floor(lp);const hw=1+maxW*g*(.7+.3*Math.pow(q,.6))+(R()-.5)*1.6;
       for(let x=0;x<w;x++){const dx=x+.5-w/2;if(Math.abs(dx)>hw)continue;const edge=Math.abs(dx)>hw-1.5,sd=-dx/Math.max(1.5,hw);
         let k=.26*sd+(q>.86&&clump(x+1,y,2)>.35?-.13:q<.18?.07:0)+(clump(x,y,3)-.5)*.22+(R()-.5)*.08;if(edge&&R()<.35)continue;
         let c=sh(color,k);if(snowy){if((q<.4&&sd>-.5&&clump(x,y,2)>.25)||R()<.04)c=sd>.15?0xeef1f1:0xc6cfd2;}put(x,y,c);}}
   }else{
-    w=48;h=52;
-    for(let y=h-14;y<h;y++){put(23,y,BARKL);put(24,y,BARK);put(25,y,BARKD);}
-    for(let i=0;i<7;i++){put(22-i,h-14-i,BARK);put(26+i,h-15-i,BARKD);}
+    // crown laid out on the original 52-pixel frame (CB); the extra height below is trunk
+    const CB=52;w=48;h=60;
+    for(let y=CB-14;y<h;y++){put(23,y,BARKL);put(24,y,BARK);put(25,y,BARKD);}
+    for(let i=0;i<7;i++){put(22-i,CB-14-i,BARK);put(26+i,CB-15-i,BARKD);}
     const blobs=[[24,20,13]];for(let i=0;i<8;i++){const a=R()*TAU,r=R()*11;blobs.push([24+Math.cos(a)*r*1.2,20+Math.sin(a)*r*.85-2,6+R()*5]);}
-    for(let y=0;y<h-8;y++)for(let x=0;x<w;x++){let best=-1,bx=0,by=0,br=1;
+    for(let y=0;y<CB-8;y++)for(let x=0;x<w;x++){let best=-1,bx=0,by=0,br=1;
       for(const[cx,cy,r]of blobs){const d=Math.hypot(x+.5-cx,y+.5-cy)/r;if(d<1&&1-d>best){best=1-d;bx=cx;by=cy;br=r;}}
-      if(best<0)continue;const cl=clump(x,y,3);if(best<.15&&cl<.55)continue;if(y>h-20&&cl<.18)continue;
+      if(best<0)continue;const cl=clump(x,y,3);if(best<.15&&cl<.55)continue;if(y>CB-20&&cl<.18)continue;
       const nx=(x+.5-bx)/br,ny=(y+.5-by)/br,lam=-(nx*.68+ny*.73);let k=.3*lam+(cl-.5)*.3+(R()-.5)*.08-(best<.25?.08:0);put(x,y,sh(color,k));}
   }
   const arr=new Uint32Array(w*h);for(let i=0;i<w*h;i++)arr[i]=bufp[i]||0;s={w,h,px:arr};SPR.set(key,s);return s;

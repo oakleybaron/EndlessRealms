@@ -25,8 +25,11 @@ export function height(x,y){
   // terraces: mesas in the hills, and stepped escarpments across the steppe. Steppe terraces belong to the dry
   // grassland: where the steppe is snowy they fade out (their risers read as stripes on snow) and the land rolls
   let stpT=stp*smooth(2.5,7,h)*(1-smooth(50,64,h));if(stpT>0)stpT*=smooth(.28,.36,tempAt(x,y)-h/230);
-  const pm=Math.max(smooth(.55,.63,fbm(x*.0028+40,y*.0028-12,3))*smooth(4,10,h)*(1-smooth(44,60,h))*(1-smooth(.05,.3,mm)),stpT);gPM=pm;
-  if(pm>0){const s=stp>.5?12:15,n=(fbm(x*.016+3,y*.016,2)-.5)*(stp>.5?11:6),t=(h+n)/s,i=Math.floor(t),ht=(i+smooth(.93,.985,t-i))*s-n;h+=(ht-h)*pm;}
+  const mesa=smooth(.55,.63,fbm(x*.0028+40,y*.0028-12,3))*smooth(4,10,h)*(1-smooth(44,60,h))*(1-smooth(.05,.3,mm)),pm=Math.max(mesa,stpT);gPM=pm;
+  // each step rises over a share of its height range: mesas keep sheer edges (5%), steppe steps are steep slopes a
+  // few squares wide (36%), so they read as banks at eye level instead of one-square walls
+  if(pm>0){const s=stp>.5?12:15,n=(fbm(x*.016+3,y*.016,2)-.5)*(stp>.5?11:6),t=(h+n)/s,i=Math.floor(t),soft=stpT/(stpT+mesa+1e-9);
+    const ht=(i+smooth(.93-.31*soft,.985-.005*soft,t-i))*s-n;h+=(ht-h)*pm;}
   // rivers: winding channels carved down to sea level through the lowlands
   gRV=0;const rs=(1-smooth(.16,.4,e))*(1-mm);
   // the channel narrows upstream (cw shrinks with rs); the banks keep a width that grows with the height they cut

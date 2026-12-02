@@ -124,10 +124,18 @@ surprising details, rich lighting, long view distance, an interactive world and 
   shores. Bridges are still only built over rivers.
 - **Paths read at eye level:** packed-earth brown, village squares too, and no grass tufts on them.
 
+## Decisions: trees and terraces (2026-12-02)
+
+- **Bigger trees everywhere** (map and first person alike): heights ×1.4, crowns ×1.3, leafy trees on a 2-unit
+  trunk, conifers with bare trunk below the lowest branches. At eye level you walk under the crowns. Trees and
+  hedges right at the camera dissolve (1.2–3 units) so one you walk up to doesn't fill the screen.
+- **Softer steppe terraces:** each steppe step now rises over about a third of its height range, so the steps
+  are steep grassy banks a few squares wide instead of one-square walls. Mesas and mountains keep sheer cliffs.
+- **Water never colours a cliff:** where a river runs along the foot of a wall, the face is drawn as rock.
+
 ## Open questions
 
-- Trees at eye level: bigger in first person only, bigger everywhere, or taller trunks? (asked 2026-12-02)
-- Sheer walls (terraces, mesa edges): soften into steep slopes, or keep and texture them? (asked 2026-12-02)
+
 
 - How does the claim grow (by level, by population, by buildings)?
 - What do NPC builders look like, and how many work on a building at once?
