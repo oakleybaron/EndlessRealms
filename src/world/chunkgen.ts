@@ -53,14 +53,14 @@ export function genChunk(cx,cy):Chunk{
     }
     if(pm>.3&&sl>1.1&&!snowy){cc=P.lime;sd=0;}
     if(sets.length&&h>.95&&sl<1.2){const sa=settledAt(sets,x,y);if(sa){const[kind,st]=sa;occ[c]=kind;
-      if(kind===2){cc=snowy?0xd8d6cc:mix(0xa9a678,0x9a9468,r);if(r<.08)cc=0x8f8a64;}
+      if(kind===2){cc=snowy?0xd8d6cc:mix(0xa8946c,0x9a865f,r);if(r<.08)cc=0x8c7856;} // the village square: packed earth
       else{const ca=Math.cos(st.a),sn=Math.sin(st.a),dx=x+.5-st.x,dy=y+.5-st.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,rh=15+h32(st.id,3,46)*8,row=Math.floor(lv/rh),fw=18+h32(row,st.id,46)*24,uo=lu+h32(row,st.id,47)*60,col=Math.floor(uo/fw);
         const q=h32(col,row*31+st.id,48),eu=uo-col*fw,ev=lv-row*rh;
         if((eu<1&&h32(col,row+st.id,60)<.45)||(ev<1&&h32(row,col+st.id,61)<.4)){cc=snowy?0x9aa0a0:0x5f6a3a;if(!snowy&&rd[c]>1.6){occ[c]=3;}}
         else if(snowy){cc=q<.45?0xd8d4b0:0xe2e4de;}
         else{cc=q<.3?0xcbc76c:q<.55?0xb8c665:q<.7?0xa9b46a:q<.85?((Math.floor(eu)&1)?0x8f7d55:0x9a8860):0xc4bb80;cc=mix(cc,r>.5?0xffffff:0,Math.abs(r-.5)*.06);}}
       sd=7;}}
-    if(rd[c]<1.6&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0xb2a678:d<1?0x9c8f60:mix(cc,0xaea275,.6);sd=2;occ[c]=Math.max(occ[c],5);}
+    if(rd[c]<1.6&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0x9c8256:d<1?0x7e6744:mix(cc,0x947a52,.6);sd=2;occ[c]=Math.max(occ[c],5);}
     cc=mix(cc,n2>.5?0xffffff:0x000000,Math.abs(n2-.5)*.08+(r-.5)*.04);
     base[c]=cc;side[c]=sd;
     let l=1+(h>30||snowy?1.15:.8)*(ndl-L3.z);

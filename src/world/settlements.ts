@@ -44,11 +44,26 @@ export function cabin(gx,gy){const key=gx*100003+gy;if(CABS.has(key))return CABS
 export function nearSettlements(x0,y0,x1,y1){const out=[];for(let gy=Math.floor((y0-110)/SG);gy<=Math.floor((y1+110)/SG);gy++)for(let gx=Math.floor((x0-110)/SG);gx<=Math.floor((x1+110)/SG);gx++){const st=settlement(gx,gy);if(st&&st.x+st.rf+8>x0&&st.x-st.rf-8<x1&&st.y+st.rf+8>y0&&st.y-st.rf-8<y1)out.push(st);}return out;}
 export function settledAt(list,x,y){for(const st of list){const d=Math.hypot(x-st.x,y-st.y);if(d<st.rc)return[2,st];if(d<st.rf*(.82+.36*vn(x*.03+st.id%97,y*.03)))return[1,st];}return null;}
 const ROADS=new Map();
+/** longest stretch of water a road may bridge; a road that would need more stops at both shores */
+export const MAX_BRIDGE=24;
+/** the road between two settlements as flat segments [ax,ay,bx,by,…]: a wavy line, minus long water crossings */
 function roadBetween(A,B){
   const key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(ROADS.has(key))return ROADS.get(key);
   const dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy),nx=-dy/L,ny=dx/L,amp=L*.13,sd=(A.id^B.id)&1023,pts=[];
   const NS=Math.max(16,Math.round(L/14));for(let i=0;i<=NS;i++){const t=i/NS,o=((vn(sd+t*2.6,sd*.37)-.5)*2*amp+(vn(sd*.11,t*7.3)-.5)*8)*Math.sin(Math.PI*t);pts.push(A.x+dx*t+nx*o,A.y+dy*t+ny*o);}
-  ROADS.set(key,pts);return pts;}
+  // walk the line a unit at a time; water runs longer than a bridge become gaps [s0, s1] in arc length
+  const cuts=[];let s=0,wet=-1;
+  for(let i=0;i+3<pts.length;i+=2){const ax=pts[i],ay=pts[i+1],sl=Math.hypot(pts[i+2]-ax,pts[i+3]-ay),n=Math.max(1,Math.ceil(sl));
+    for(let j=0;j<n;j++){const f=j/n,w=height(ax+(pts[i+2]-ax)*f,ay+(pts[i+3]-ay)*f)<0,at=s+sl*f;
+      if(w&&wet<0)wet=at;else if(!w&&wet>=0){if(at-wet>MAX_BRIDGE)cuts.push([wet,at]);wet=-1;}}
+    s+=sl;}
+  if(wet>=0&&s-wet>MAX_BRIDGE)cuts.push([wet,s]);
+  const segs=[];s=0;
+  for(let i=0;i+3<pts.length;i+=2){const ax=pts[i],ay=pts[i+1],vx=pts[i+2]-ax,vy=pts[i+3]-ay,sl=Math.hypot(vx,vy);
+    let keep=[[0,sl]];for(const[c0,c1]of cuts){const a0=c0-s,a1=c1-s;keep=keep.flatMap(([k0,k1])=>a1<=k0||a0>=k1?[[k0,k1]]:[[k0,Math.max(k0,a0)],[Math.min(k1,a1),k1]].filter(([u,v])=>v-u>.01));}
+    for(const[k0,k1]of keep)segs.push(ax+vx*k0/sl,ay+vy*k0/sl,ax+vx*k1/sl,ay+vy*k1/sl);
+    s+=sl;}
+  ROADS.set(key,segs);return segs;}
 const NEIGH=new Map();
 function nearest2(gx,gy){const key=gx*100003+gy;if(NEIGH.has(key))return NEIGH.get(key);const A=settlement(gx,gy),c=[];
   if(A)for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){if(!i&&!j)continue;const B=settlement(gx+i,gy+j);if(!B)continue;const d=Math.hypot(B.x-A.x,B.y-A.y);if(d<950)c.push([d,gx+i,gy+j]);}
@@ -60,7 +75,7 @@ export function roadsNear(x0,y0,x1,y1){
     for(const[,bx,by]of nearest2(gx,gy)){const B=settlement(bx,by),key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(seen.has(key))continue;seen.add(key);
       const L=Math.hypot(B.x-A.x,B.y-A.y);
       if(Math.min(A.x,B.x)-L*.2>x1||Math.max(A.x,B.x)+L*.2<x0||Math.min(A.y,B.y)-L*.2>y1||Math.max(A.y,B.y)+L*.2<y0)continue;
-      const pts=roadBetween(A,B);for(let i=0;i+3<pts.length;i+=2){const ax=pts[i],ay=pts[i+1],bx2=pts[i+2],by2=pts[i+3];
+      const sg=roadBetween(A,B);for(let i=0;i<sg.length;i+=4){const ax=sg[i],ay=sg[i+1],bx2=sg[i+2],by2=sg[i+3];
         if(Math.max(ax,bx2)+3<x0||Math.min(ax,bx2)-3>x1||Math.max(ay,by2)+3<y0||Math.min(ay,by2)-3>y1)continue;out.push(ax,ay,bx2,by2);}}}
   return out;}
 export function roadDist(seg,x,y){let best=99;for(let i=0;i<seg.length;i+=4){const ax=seg[i],ay=seg[i+1],vx=seg[i+2]-ax,vy=seg[i+3]-ay,L2=vx*vx+vy*vy||1,t=clamp(((x-ax)*vx+(y-ay)*vy)/L2,0,1),d=Math.hypot(x-ax-vx*t,y-ay-vy*t);if(d<best)best=d;}return best;}

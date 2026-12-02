@@ -27,6 +27,7 @@ import {clock} from '../../app/state';
 import {cam,perspFrame} from '../perspcam';
 import {groundAt} from '../../world/stream';
 import {SHIPS} from '../../game/ships';
+import {CLIFF_SLOPE,STRATA,STEEP_SIDE} from '../cpu/fpv';
 import {shipModel,shipPose} from '../cpu/ships';
 import {buildHouse,BLADE,STOCK} from '../cpu/models';
 import {tuftSprite} from '../cpu/sprites';
@@ -77,10 +78,13 @@ void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);float rise=v_f.x
   o=vec4(steep?cliff(u_FS[int(v_b.w)],cl,d,v_c):fog(cloudMul(v_col.rgb,cl),d),1.);}`;
 
 // ── smooth ground near the camera
-const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;out vec2 v_l;out vec2 v_rel;out float v_d;
-void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;gl_Position=projF(rel,max(a_h,0.));v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;}`;
+const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;out vec2 v_l;out vec2 v_rel;out float v_d;out float v_z;
+void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;gl_Position=projF(rel,max(a_h,0.));v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;v_z=max(a_h,0.);}`;
 const GROUND_FS=FS_HEAD+WATER+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[11];
-in vec2 v_l;in vec2 v_rel;in float v_d;out vec4 o;`+STRIPES+`
+in vec2 v_l;in vec2 v_rel;in float v_d;in float v_z;out vec4 o;`+STRIPES+`
+// near rock face (render/cpu/fpv.js CLIFF_SLOPE, STRATA): strata fixed in the world, the same from any distance
+vec3 rock(vec3 q,int cl,float d,ivec2 c){float t=v_z/${STRATA.toFixed(2)}+float((c.x*7+c.y*3)&3)*.25,bnd=floor(t);
+  q=mulPix(q,vec3(.92+h32(c.x,c.y*131+int(bnd),23)*.12));if(t-bnd<.1)q=mulPix(q,vec3(.82,.82,.88));return fog(cloudMul(q,cl),d);}
 void main(){float d=v_d;if(d>FAR)discard;
   ivec2 lc=clamp(ivec2(floor(v_l)),ivec2(0),ivec2(63));vec2 fr=v_l-vec2(lc);ivec2 t=lc+1;
   uvec4 inf=texelFetch(u_inf,t,0);vec4 fl=texelFetch(u_fl,t,0);ivec2 wc=u_oc+lc+${OFF};int cl=cloudLevel(wc);vec3 p;
@@ -92,8 +96,8 @@ void main(){float d=v_d;if(d>FAR)discard;
     p=texelFetch(u_gc,tj,0).rgb;
     if(d<55.){int sub=d<9.?16:8;ivec2 hc=u_oc*sub+ivec2(floor(v_l*float(sub)))+${OFF}*sub;float kf=.9+h32(hc.x,hc.y,5)*.1;p=mulPix(p,vec3(kf));}
     float a=fl.x,b=texelFetch(u_fl,t+ivec2(1,0),0).x,c=texelFetch(u_fl,t+ivec2(0,1),0).x,e=texelFetch(u_fl,t+ivec2(1,1),0).x;
-    vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x);float step=d<3.2?.03:d*.0095,rise=dot(g,v_rel/d)*step;
-    if(rise>max(.5,step*1.5)&&rise*u_pp.x/d>4.){o=vec4(cliff(u_FS[inf.b],cl,d,wc),1.);return;}}
+    vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x);
+    if(length(g)>${CLIFF_SLOPE.toFixed(2)}){const int SS[11]=int[11](${STEEP_SIDE.join(',')});o=vec4(rock(u_FS[inf.b<11u?SS[inf.b]:1],cl,d,wc),1.);return;}}
   o=vec4(fog(cloudMul(p,cl),d),1.);}`;
 
 // ── billboards (trees, hedges, tufts): instance = chunk-local x,y, ground, height + atlas rect
@@ -265,7 +269,7 @@ function tuftList(fx:number,fy:number,rx:number,ry:number,f:number,W:number):num
     if(det?(wx-ox0)**2+(wy-oy0)**2>R*R:d>CRr)continue;
     const lat=ox*rx+oy*ry,sx=W/2+lat*f/d;if(sx<-20||sx>W+20)continue;
     const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
-    if(g<.15||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue;
+    if(g<.15||sd===2||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue; // no tufts on paths, snow, cliffs, buildings
     let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
     const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
     const r=spriteRect(tuftSprite(cls,((gx*3+gy)&3)%3));out.push(wx-bx,wy-by,z,ht,...r);}

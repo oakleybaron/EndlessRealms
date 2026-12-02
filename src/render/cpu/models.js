@@ -71,6 +71,26 @@ function roofTex(rs,col,lenU,slope,snow,seed){
 }
 function litTex(t,l){const out=new Uint32Array(t.w*t.h);for(let i=0;i<out.length;i++)out[i]=t.px[i]<0?0:abgr(lightRGB(t.px[i],l));return{w:t.w,h:t.h,px:out};}
 export const faceLight=(nx,ny,nz)=>clamp(1+.85*(nx*L3.x+ny*L3.y+nz*L3.z-L3.z),.5,1.3);
+// roofs are slabs, not sheets: a dark plank underside (seen from below the eaves) and an edge strip around the
+// open sides, so a roof never shows as a single sliver
+const ROOF_T=.18,TEXC=new Map();
+const sized=(key,w,h,fn)=>{const k=key+w+'x'+h;let t=TEXC.get(k);if(!t){t=rgbTex(w,h,fn);TEXC.set(k,t);}return t;};
+const soffit=(lenU,widU)=>sized('soffit',Math.max(4,Math.round(lenU*TX)),Math.max(4,Math.round(widU*TX)),(x,y)=>y%5===4?0x2e2016:mix(0x4a3424,0x3e2b1d,h32(x>>3,y,21)));
+const fascia=(lenU,col)=>sized('fascia'+col,Math.max(4,Math.round(lenU*TX)),Math.max(2,Math.round(ROOF_T*TX)),(x,y)=>y===0?mix(col,0x1b2346,.25):mix(col,0x1b2346,.5));
+/** a roof slope as a slab: top quad p0 p1 (eave) p2 p3 (ridge) with texture rt and unit normal n, plus its
+ *  underside and the strips along the eave and both rakes (the ridge edge meets the other slope) */
+function roofSlab(face,q,uv,rt,n,col){
+  face(q,uv,rt,n);
+  const dn=q.map(p=>[p[0]-n[0]*ROOF_T,p[1]-n[1]*ROOF_T,p[2]-n[2]*ROOF_T]),L=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1],q[1][2]-q[0][2]),W=Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1],q[3][2]-q[0][2]);
+  const st=soffit(L,W);face([dn[1],dn[0],dn[3],dn[2]],[[0,st.h],[st.w,st.h],[st.w,0],[0,0]],st,[-n[0],-n[1],-n[2]]);
+  const cx=(q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,cy=(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4,cz=(q[0][2]+q[1][2]+q[2][2]+q[3][2])/4;
+  for(const[i,j]of[[0,1],[1,2],[3,0]]){const A=q[i],B=q[j],e=[B[0]-A[0],B[1]-A[1],B[2]-A[2]];
+    let m=[e[1]*n[2]-e[2]*n[1],e[2]*n[0]-e[0]*n[2],e[0]*n[1]-e[1]*n[0]];const ml=Math.hypot(...m);m=m.map(v=>v/ml);
+    const mx=(A[0]+B[0])/2-cx,my=(A[1]+B[1])/2-cy,mz=(A[2]+B[2])/2-cz;if(m[0]*mx+m[1]*my+m[2]*mz<0)m=m.map(v=>-v);
+    const ft=fascia(Math.hypot(...e),col),Ad=dn[i],Bd=dn[j];
+    // wind the strip so that its stored normal faces outward
+    face([A,B,Bd,Ad],[[0,0],[ft.w,0],[ft.w,ft.h],[0,ft.h]],ft,m);}
+}
 export function buildHouse(B){
   const[x,y,a,b,rot,roof,wall,h,kind,flags,id]=B;const[ws,rs]=styleOf(wall,roof),snow=flags&1,player=flags&4;
   if(kind>=5)return buildPlayerKind(B,rs);
@@ -98,9 +118,9 @@ export function buildHouse(B){
     const t=wallTex(ws,2*b,zr-h,WH,{gable:1,windows:church||kind===3?0:1,door:church&&su===1,bigdoor:kind===3,church,seed:seed+su*29,shutter,red:wall===0x8a4a32}),tw=t.w,th=t.h;
     const p0=Pt(su*a,su*b,h),p1=Pt(su*a,-su*b,h),pr=Pt(su*a,0,zr);
     face([p0,p1,[p1[0],p1[1],zw],[pr[0],pr[1],zr],[p0[0],p0[1],zw]],[[0,th],[tw,th],[tw,th-WH*TX],[tw/2,0],[0,th-WH*TX]],t,[U[0]*su,U[1]*su,0]);}
-  const sl=Math.hypot(b+o,zr-ze),rt0=roofTex(rs,roof,2*a+2*o,sl,snow,seed),rw=rt0.w,rh=rt0.h,nn=Math.hypot(.95,1);
+  const sl=Math.hypot(b+o,zr-ze),rt0=roofTex(rs,roof,2*a+2*o,sl,snow,seed),rw=rt0.w,rh=rt0.h,pitch=(zr-ze)/(b+o),nn=Math.hypot(pitch,1);
   for(const sv of[1,-1]){const p0=Pt(-(a+o)*sv,sv*(b+o),ze),p1=Pt((a+o)*sv,sv*(b+o),ze),p2=Pt((a+o)*sv,0,zr),p3=Pt(-(a+o)*sv,0,zr);
-    face([p0,p1,p2,p3],[[0,rh],[rw,rh],[rw,0],[0,0]],rt0,[V[0]*sv*.95/nn,V[1]*sv*.95/nn,1/nn]);}
+    roofSlab(face,[p0,p1,p2,p3],[[0,rh],[rw,rh],[rw,0],[0,0]],rt0,[V[0]*sv*pitch/nn,V[1]*sv*pitch/nn,1/nn],roof);}
   if(!church&&ws!=='log'&&kind!==3){ // chimney
     const cu=a*.45,cv=-b*.35,cs=.32,zt=zr+.7,t=wallTex('stone',2*cs,zt-zw,zt-zw,{seed:seed+77});
     for(const[su,sv]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=[U[0]*su+V[0]*sv,U[1]*su+V[1]*sv,0];
@@ -121,6 +141,8 @@ function buildMill(B,ws,rs){
   const rt=roofTex(rs,roof,2*cl,Math.hypot(cw,cz-TOP),snow,id&999),nn=Math.hypot(1,cw/(cz-TOP));
   for(const sv of[1,-1])face([Pt(-cl*sv,sv*cw,TOP),Pt(cl*sv,sv*cw,TOP),Pt(cl*sv,0,cz),Pt(-cl*sv,0,cz)],[[0,rt.h],[rt.w,rt.h],[rt.w,0],[0,0]],rt,[V[0]*sv/nn,V[1]*sv/nn,(cw/(cz-TOP))/nn]);
   for(const su of[1,-1]){const gt=wallTex('plank',2*cw,cz-TOP,cz-TOP,{seed:id+su});face([Pt(su*cl,su*cw,TOP),Pt(su*cl,-su*cw,TOP),Pt(su*cl,0,cz)],[[0,gt.h],[gt.w,gt.h],[gt.w/2,0]],gt,[U[0]*su,U[1]*su,0]);}
+  // the cap's floor, seen from below where it overhangs the tower
+  const ft=soffit(2*cl,2*cw);face([Pt(-cl,cw,TOP),Pt(cl,cw,TOP),Pt(cl,-cw,TOP),Pt(-cl,-cw,TOP)],[[0,0],[ft.w,0],[ft.w,ft.h],[0,ft.h]],ft,[0,0,-1]);
   return faces;
 }
 export const BLADE=(()=>{const w=10,h=72,px=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let c=0;
@@ -162,8 +184,9 @@ function buildPlayerKind(B,rs){
     const s0=-a,s1=-a*.15,zw=h+2.4,ze=zw+.3,zr=ze+b*.8,seed=id&65535;
     for(const[lu,lv]of[[s0+.2,b-.25],[s0+.2,-b+.25],[s1-.15,b-.25],[s1-.15,-b+.25]])box(lu-.1,lv-.1,lu+.1,lv+.1,h,zw,POST,POST);
     const pt=wallTex('plank',2*b,zw-h,zw-h,{seed});box(s0,-b+.15,s0+.12,b-.15,h,zw,pt,pt);
-    const rt=roofTex(rs,roof,s1-s0+.4,Math.hypot(b+.3,zr-ze),snow,seed),nn=Math.hypot(.8,1);
-    for(const sv of[1,-1])face([Pt(s0-.2,sv*(b+.3),ze),Pt(s1+.2,sv*(b+.3),ze),Pt(s1+.2,0,zr),Pt(s0-.2,0,zr)],[[0,rt.h],[rt.w,rt.h],[rt.w,0],[0,0]],rt,[V[0]*sv*.8/nn,V[1]*sv*.8/nn,1/nn],1);
+    const rt=roofTex(rs,roof,s1-s0+.4,Math.hypot(b+.3,zr-ze),snow,seed),pitch=(zr-ze)/(b+.3),nn=Math.hypot(pitch,1);
+    for(const sv of[1,-1]){const q=[Pt(s0-.2,sv*(b+.3),ze),Pt(s1+.2,sv*(b+.3),ze),Pt(s1+.2,0,zr),Pt(s0-.2,0,zr)];
+      roofSlab(face,q,[[0,rt.h],[rt.w,rt.h],[rt.w,0],[0,0]],rt,[V[0]*sv*pitch/nn,V[1]*sv*pitch/nn,1/nn],roof);}
     const gt=wallTex('plank',2*b,zr-zw,zr-zw,{seed:seed+3});face([Pt(s0,b,zw),Pt(s0,-b,zw),Pt(s0,0,zr)],[[0,gt.h],[gt.w,gt.h],[gt.w/2,0]],gt,[-U[0],-U[1],0],1);
     const l0=a*.3,l1=a-.1,W=b*.75;
     for(let layer=0;layer<3;layer++){const n=4-layer,w=(2*W)/4;for(let i=0;i<n;i++){const lv=-W+w*(i+.5+layer*.5),z0=h+layer*.32;box(l0+layer*.1,lv-w*.45,l1-layer*.1,lv+w*.45,z0,z0+.32,LOGSIDE,LOGSIDE,LOGEND);}}

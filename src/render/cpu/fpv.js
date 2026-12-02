@@ -24,6 +24,12 @@ import {L3,LXY} from '../../world/sun';
 
 // ════════════════════════════════ FIRST-PERSON VIEW
 const FAR=420,TREE_R=150,BUILD_R=130,HEDGE_R=60,T0=.35,OFF=1<<22;
+/** near ground steeper than this is drawn as rock: the cell type's side colour with strata fixed in the world
+ *  (bands STRATA high, a darker line at the bottom of each, slight variation per band and column) */
+export const CLIFF_SLOPE=1.3,STRATA=1.6;
+/** which side colour a steep face takes, by cell type: pale steppe cliffs, snow and sand keep theirs, everything
+ *  else (grass, trees, paths) shows bare rock */
+export const STEEP_SIDE=[0,1,1,3,4,1,4,1,1,1,1];
 let RF,RFX,RFY,RRX,RRY,RHZ;const FSIDE=new Uint32Array(16);
 function drawFace(F,cloudK,cache){
   const n=F.n,p0=F.pts[0];if(n[0]*(cam.x-p0[0])+n[1]*(cam.y-p0[1])+n[2]*(cam.z-p0[2])<=0)return;
@@ -95,14 +101,15 @@ export function renderFPV(overlay=null){
       const step=tt<3.2?.03:tt*.0095;
       if(ch===null){tt+=step;continue;}
       const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx,tp=ch.top[ci],sdc=ch.side[ci],near=tt<TREE_R&&!(sdc===10&&tt>HEDGE_R),bld=sdc>=8&&sdc<10&&tp>=0;
-      let z,p,water=false;
+      let z,p,water=false,steep=false,smooth=false;
       if(tp<0||(near&&ch.gnd[ci]<0)){water=true;z=0;}
       else if(bld&&tt<BUILD_R){z=ch.gnd[ci];p=FOUND;}
       else if(!near||bld){z=tp;p=ch.col[ci];}
       else{ // close range: smooth ground (continuous across chunk borders), dithered sub-cell colour, fine texture
         const fxr=px-ix,fyr=py-iy,g=ch.gnd,a=g[ci];
         const b=lx<CM?g[ci+1]:gndAt(ix+1-OFF,iy-OFF),c=ly<CM?g[ci+CS]:gndAt(ix-OFF,iy+1-OFF),d=(lx<CM&&ly<CM)?g[ci+CS+1]:gndAt(ix+1-OFF,iy+1-OFF);
-        z=Math.max(0,a+(b-a)*fxr+(c-a)*fyr+(a-b-c+d)*fxr*fyr);
+        z=Math.max(0,a+(b-a)*fxr+(c-a)*fyr+(a-b-c+d)*fxr*fyr);smooth=true;
+        steep=Math.hypot((b-a)+(a-b-c+d)*fyr,(c-a)+(a-b-c+d)*fxr)>CLIFF_SLOPE&&ch.gnd[ci]>=0;
         let cj=ci,cc=ch;
         if(tt<40){const sx8=(px*6)|0,sy8=(py*6)|0,o=BAY[((sy8&3)<<2)|(sx8&3)]-.5,jx=fxr+o*.9,jy=fyr+o*.9;
           const nx=lx+(jx>=1?1:jx<0?-1:0),ny=ly+(jy>=1?1:jy<0?-1:0);
@@ -124,7 +131,12 @@ export function renderFPV(overlay=null){
         if(cv>114)p=cv>140?mulPix(p,.72,.77,.85):mulPix(p,.86,.88,.92);
         const fg=tt>70?Math.pow((tt-70)/(FAR-70),1.25):0;if(fg>0)p=mixPix(p,FOGC,fg);
         if(sy<0)sy=0;
-        if(yb-sy>4&&!water&&z-lz>Math.max(.5,step*1.5)){let q=FSIDE[ch.side[ci]];if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
+        if(steep&&!water){ // near rock face: strata by world height, so it looks the same from any distance
+          const q0=FSIDE[STEEP_SIDE[ch.side[ci]]??1],off=((ix*7+iy*3)&3)*.25,k=tt/f;
+          for(let y=sy;y<yb;y++){const t=(cam.z-(y+.5-hz)*k)/STRATA+off,bnd=Math.floor(t),kf=.92+h32(ix,iy*131+bnd,23)*.12;
+            let q=mulPix(q0,kf,kf,kf);if(t-bnd<.1)q=mulPix(q,.82,.82,.88);if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
+            const i=y*W+x;img32[i]=q;zb[i]=tt;}}
+        else if(yb-sy>4&&!water&&!smooth&&z-lz>Math.max(.5,step*1.5)){let q=FSIDE[ch.side[ci]];if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
           const q2=mulPix(q,.88,.88,.92),stripe=(ix*7+iy*3)&3;for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=(y-sy)<2?p:((y+stripe)&7)===0?q2:q;zb[i]=tt;}}
         else for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=p;zb[i]=tt;}
         yb=sy;if(yb<=0)break;
@@ -175,7 +187,7 @@ export function renderFPV(overlay=null){
     if(det?(wx-tx0)**2+(wy-ty0)**2>TR*TR:d>CRr)continue;
     const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
     const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
-    if(g<.15||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue;
+    if(g<.15||sd===2||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue; // no tufts on paths, snow, cliffs, buildings
     let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
     const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
     list.push(d,sx,hz+(cam.z-z)*sc,ht*sc,100+cls,0,(gx*3+gy)&3,wx,wy);}

@@ -29,8 +29,10 @@ export function height(x,y){
   if(pm>0){const s=stp>.5?12:15,n=(fbm(x*.016+3,y*.016,2)-.5)*(stp>.5?11:6),t=(h+n)/s,i=Math.floor(t),ht=(i+smooth(.93,.985,t-i))*s-n;h+=(ht-h)*pm;}
   // rivers: winding channels carved down to sea level through the lowlands
   gRV=0;const rs=(1-smooth(.16,.4,e))*(1-mm);
-  if(rs>.05){const rv=fbm(wx*.0017+50,wy*.0017-80,3),dr=Math.abs(rv-.5)/rs;
-    if(dr<.07){if(dr<.012){gRV=1;gPM=0;return -1.5*(1-dr/.012*.65);}const k=smooth(.012,.07,dr);h=Math.max(.45+k*.8,h*k);if(dr<.03)gPM=0;}}
+  // the channel narrows upstream (cw shrinks with rs); the banks keep a width that grows with the height they cut
+  // through, so a river running into higher ground carves a valley rather than a slot canyon
+  if(rs>.05){const rv=fbm(wx*.0017+50,wy*.0017-80,3),q=Math.abs(rv-.5),cw=.012*rs,bw=Math.max(.058*rs,h*.004);
+    if(q<cw+bw){if(q<cw){gRV=1;gPM=0;return -1.5*(1-q/cw*.65);}const k=smooth(cw,cw+bw,q);h=Math.max(.45+k*.8,h*k);if(q<cw+bw*.31)gPM=0;}}
   return h;
 }
 // climate

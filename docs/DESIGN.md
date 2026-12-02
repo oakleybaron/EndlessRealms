@@ -112,7 +112,22 @@ surprising details, rich lighting, long view distance, an interactive world and 
   and the hill mesas (snow-capped ones included) keep their terraces. This reshapes snowy steppe in existing
   worlds; nothing else moves.
 
+## Decisions: eye-level fixes (2026-12-02)
+
+- **Roofs are slabs:** every roof slope has a dark plank underside and an edge strip, and the windmill cap has a
+  floor, so from below you see eaves rather than a sliver or nothing.
+- **Rock faces:** near ground steeper than 1.3 is drawn as rock (or pale steppe cliff, snow, sand) with strata fixed
+  in the world, so a cliff looks the same from any distance. Distant terrain keeps the old block-wall look.
+- **Rivers carve valleys:** where a river runs into higher ground its banks widen with the height they cut, instead
+  of narrowing into a slot canyon.
+- **Bridges at most 24 squares:** a road between villages that would cross more water than that stops at both
+  shores. Bridges are still only built over rivers.
+- **Paths read at eye level:** packed-earth brown, village squares too, and no grass tufts on them.
+
 ## Open questions
+
+- Trees at eye level: bigger in first person only, bigger everywhere, or taller trunks? (asked 2026-12-02)
+- Sheer walls (terraces, mesa edges): soften into steep slopes, or keep and texture them? (asked 2026-12-02)
 
 - How does the claim grow (by level, by population, by buildings)?
 - What do NPC builders look like, and how many work on a building at once?

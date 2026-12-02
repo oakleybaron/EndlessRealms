@@ -96,7 +96,9 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 - **First person and the close view:** geometry. Smooth ground meshes with bordered per-chunk data textures for chunks within
   150 units (`nearchunk.ts`), instanced boxes beyond that, coarsened to 2×2 / 4×4 blocks with distance
   (`chunkgl.ts`), billboards from one sprite atlas (`spriteatlas.ts`), model meshes with per-model atlases
-  (`models.ts`). The camera shifts the horizon for pitch instead of tilting, like the CPU view. Near chunks
+  (`models.ts`). The camera shifts the horizon for pitch instead of tilting, like the CPU view. Near ground
+  steeper than `CLIFF_SLOPE` is shaded as rock with world-fixed strata by the same rule in both renderers
+  (`render/cpu/fpv.js` exports the constants, the GL shader reads them). Near chunks
   whose ground mesh isn't built yet are drawn as boxes meanwhile (the close view brings many in at once).
 - Shaders reproduce the CPU's integer maths (seeded hash, dither, cloud shadows, water) in `glsl.ts`, so both
   renderers agree on patterns. Tests keep separate reference frames for each renderer.
