@@ -1,7 +1,8 @@
-// render/gl/fpvgl.ts — first person on the GPU. Mirrors the CPU view: sky with clouds, distant terrain as
-// boxes, smooth ground near the camera with dithered colour, water, billboard trees/hedges/tufts, textured
-// buildings, windmill sails, ships and wakes, distance fog. Camera: planar depth, horizon line hz (pitch
-// shifts the horizon instead of tilting, so verticals stay vertical).
+// render/gl/fpvgl.ts — the perspective view on the GPU: first person, and the map's close view. Mirrors the CPU
+// view: sky with clouds, distant terrain as boxes, smooth ground near the camera with dithered colour, water,
+// billboard trees/hedges/tufts, textured buildings, windmill sails, ships and wakes, distance fog, then the map
+// overlays in the close view. Camera: render/perspcam.ts (planar depth, horizon line hz: pitch shifts the
+// horizon instead of tilting, so verticals stay vertical).
 import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import type {Program} from './glutil';
@@ -23,7 +24,8 @@ import {CS,CSH,CM,BLD_STRIDE} from '../../world/chunk';
 import type {Chunk} from '../../world/chunk';
 import {chunks,chunkAt,ck,focus,qset,queue} from '../../world/stream';
 import {clock} from '../../app/state';
-import {cam,groundAt} from '../../game/player';
+import {cam,perspFrame} from '../perspcam';
+import {groundAt} from '../../world/stream';
 import {SHIPS} from '../../game/ships';
 import {shipModel,shipPose} from '../cpu/ships';
 import {buildHouse,BLADE,STOCK} from '../cpu/models';
@@ -95,10 +97,10 @@ void main(){float d=v_d;if(d>FAR)discard;
   o=vec4(fog(cloudMul(p,cl),d),1.);}`;
 
 // ── billboards (trees, hedges, tufts): instance = chunk-local x,y, ground, height + atlas rect
-const BB_VS=HEAD+CAM+`layout(location=0) in vec4 a_i;layout(location=1) in vec4 a_r;uniform vec2 u_org;uniform ivec2 u_oc;uniform int u_flip;
+const BB_VS=HEAD+CAM+`layout(location=0) in vec4 a_i;layout(location=1) in vec4 a_r;uniform vec2 u_org;uniform ivec2 u_oc;uniform int u_flip;uniform float u_cut;
 out vec2 v_uv;flat out vec4 v_r;flat out ivec2 v_c;flat out float v_d;
 void main(){vec2 rel=u_org+a_i.xy;float d=rel.x*u_fr.x+rel.y*u_fr.y;v_r=a_r;v_c=u_oc+ivec2(floor(a_i.xy))+${OFF};v_d=d;
-  if(d<.6){gl_Position=vec4(2.,2.,2.,1.);return;}
+  if(d<max(.6,u_cut)){gl_Position=vec4(2.,2.,2.,1.);return;}
   float lat=rel.x*u_fr.z+rel.y*u_fr.w,sc=u_pp.x/d,sx=u_pp.z*.5+lat*sc,by=u_pp.y+(u_cz.x-a_i.z)*sc,hs=a_i.w*sc,ws=hs*a_r.z/a_r.w;
   float cx=float(gl_VertexID&1),cy=float(gl_VertexID>>1),x=sx-ws*.5+cx*ws,y=by-hs+cy*hs;
   gl_Position=vec4(x/u_pp.z*2.-1.,1.-y/u_pp.w*2.,zndc(d),1.);
@@ -138,10 +140,11 @@ function init(){
 }
 function sweepNear(){if(++sweepN%60)return;for(const[ch,m]of near)if(chunks.get(ck(ch.cx,ch.cy))!==ch){freeNear(m);near.delete(ch);}}
 
-export function renderFPVGL(W:number,H:number,S:number,buildAll=false){
+/** draws the perspective view; overlay: map overlay pixels ([x, y, r, g, b, a] in low-res pixels) for the close view */
+export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:number[]|null=null){
   if(!ready)init();
   targets(W,H);sweepCache();sweepNear();
-  const fx=Math.cos(cam.yaw),fy=Math.sin(cam.yaw),rx=-fy,ry=fx,f=Math.max(W*.72,H*.5),hz=Math.round(H*.4+cam.pitch*H),t=clock.time;
+  const{fx,fy,rx,ry,f,hz}=perspFrame(W,H),t=clock.time;
   // chunks in range: request missing ones, split into near (smooth ground + billboards) and far (boxes)
   const mcx=Math.floor((cam.x-FAR)/CS),mcy=Math.floor((cam.y-FAR)/CS),gw=Math.floor((cam.x+FAR)/CS)-mcx+1,gh=Math.floor((cam.y+FAR)/CS)-mcy+1;
   focus.x=cam.x;focus.y=cam.y;focus.r=FAR/CS+3;
@@ -154,6 +157,8 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false){
   const t0=performance.now(),budget=()=>buildAll||performance.now()-t0<6;
   nearList.sort((a,b)=>dist(a)-dist(b));
   for(const ch of nearList){const m=near.get(ch);if(!m&&budget())near.set(ch,buildNear(ch));else if(m&&!m.complete&&budget()&&neighboursReady(ch)){freeNear(m);near.set(ch,buildNear(ch));}}
+  // near chunks whose ground mesh isn't built yet are drawn as boxes meanwhile (no holes when many arrive at once)
+  for(const ch of nearList)if(!near.has(ch))farList.push(ch);
   // passes
   gl.bindFramebuffer(gl.FRAMEBUFFER,T.postFbo);gl.viewport(0,0,W,H);gl.clearBufferfi(gl.DEPTH_STENCIL,0,1,0);
   gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
@@ -216,11 +221,12 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false){
         const X=Math.round(W/2+(wx*rx+wy*ry)*f/dz),Y=Math.round(hz+cam.z*f/dz);if(X<0||Y<0||X>=W||Y>=H)continue;pts.push(X,Y,dz,foam[0],foam[1],foam[2],a);}}}
   // billboards: trees and hedges per near chunk, then tufts around the feet
   camU(P_bb);gl.uniform1i(P_bb.u.u_atlas,0);gl.uniform1i(P_bb.u.u_emit,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex());
-  gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);
+  gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);gl.uniform1f(P_bb.u.u_cut,cam.closeView?cam.closeView.cut:0);
   for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_bb.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(P_bb.u.u_oc,ch.cx*CS,ch.cy*CS);
     if(m.trees){gl.bindVertexArray(m.trees);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTrees);}
     if(m.hedges){gl.bindVertexArray(m.hedges);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nHedges);}}
   const tufts=tuftList(fx,fy,rx,ry,f,W);
+  gl.uniform1f(P_bb.u.u_cut,0);
   if(tufts.length){gl.uniform2f(P_bb.u.u_org,-cam.x+Math.floor(cam.x),-cam.y+Math.floor(cam.y));gl.uniform2i(P_bb.u.u_oc,Math.floor(cam.x),Math.floor(cam.y));
     gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tufts),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,tufts.length/8);}
   if(fire){const bx=Math.floor(cam.x),by=Math.floor(cam.y),r=spriteRect(FLAME[Math.floor(t*8)%3]);
@@ -231,6 +237,12 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false){
   if(pts.length){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);camU(P_pts);
     gl.bindBuffer(gl.ARRAY_BUFFER,ptsBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pts),gl.DYNAMIC_DRAW);gl.bindVertexArray(ptsVao);gl.drawArrays(gl.POINTS,0,pts.length/7);
     gl.depthMask(true);gl.disable(gl.BLEND);}
+  // map overlays (close view): on top of everything
+  if(overlay&&overlay.length){const v=new Float32Array(overlay.length/6*7);
+    for(let i=0,j=0;i<overlay.length;i+=6,j+=7){v[j]=overlay[i];v[j+1]=overlay[i+1];v[j+2]=1;v[j+3]=overlay[i+2];v[j+4]=overlay[i+3];v[j+5]=overlay[i+4];v[j+6]=overlay[i+5];}
+    gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);camU(P_pts);
+    gl.bindBuffer(gl.ARRAY_BUFFER,ptsBuf);gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);gl.bindVertexArray(ptsVao);gl.drawArrays(gl.POINTS,0,v.length/7);
+    gl.disable(gl.BLEND);}
   gl.bindVertexArray(null);
   blit(T.colB!,S,false);
 }
@@ -242,12 +254,15 @@ const translate=(x:number,y:number,z:number)=>new Float32Array([1,0,0,0,0,1,0,0,
 function cloudLevelJS(ix:number,iy:number,t:number){const cox=Math.floor(t*7),coy=Math.floor(t*3.2);
   const cv=CLOUD[((((iy+coy)>>2)&255)<<8)|(((ix-cox)>>2)&255)];return cv>140?2:cv>114?1:0;}
 
-/** grass and heather tufts on a jittered grid around the camera (same choice rules as the CPU view) */
+/** grass and heather tufts on a jittered grid around the camera, or around the close view's focus (same
+ *  choice rules as the CPU view) */
 function tuftList(fx:number,fy:number,rx:number,ry:number,f:number,W:number):number[]{
-  const out:number[]=[],CRr=17,CG=.8,bx=Math.floor(cam.x),by=Math.floor(cam.y);
-  for(let gy=Math.floor((cam.y-CRr)/CG);gy<=Math.floor((cam.y+CRr)/CG);gy++)for(let gx=Math.floor((cam.x-CRr)/CG);gx<=Math.floor((cam.x+CRr)/CG);gx++){
+  const det=cam.closeView,out:number[]=[],CRr=17,CG=.8,bx=Math.floor(cam.x),by=Math.floor(cam.y);
+  const ox0=det?det.x:cam.x,oy0=det?det.y:cam.y,R=det?det.r:CRr;if(R<=0)return out;
+  for(let gy=Math.floor((oy0-R)/CG);gy<=Math.floor((oy0+R)/CG);gy++)for(let gx=Math.floor((ox0-R)/CG);gx<=Math.floor((ox0+R)/CG);gx++){
     const hp=h32(gx,gy,70);if(hp>.42)continue;
-    const wx=(gx+.1+.8*h32(gx,gy,71))*CG,wy=(gy+.1+.8*h32(gx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1||d>CRr)continue;
+    const wx=(gx+.1+.8*h32(gx,gy,71))*CG,wy=(gy+.1+.8*h32(gx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1)continue;
+    if(det?(wx-ox0)**2+(wy-oy0)**2>R*R:d>CRr)continue;
     const lat=ox*rx+oy*ry,sx=W/2+lat*f/d;if(sx<-20||sx>W+20)continue;
     const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
     if(g<.15||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue;

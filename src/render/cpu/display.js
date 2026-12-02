@@ -13,11 +13,11 @@ export function resize(){
   const sh=Math.min(view.width,view.height);
   scale.min=Math.max(1,Math.ceil(Math.sqrt(view.width*view.height/(330000*scale.perf))));scale.max=Math.max(scale.min+2,Math.round(sh/110));
   if(!scale.zoom)scale.zoom=scale.min;scale.zoom=clamp(scale.zoom,scale.min,scale.max);
-  if(app.mode==='map')alloc(clamp(Math.round(scale.zoom),scale.min,scale.max));
+  if(app.mode==='map'&&!app.close)alloc(clamp(Math.round(scale.zoom),scale.min,scale.max));
   else alloc(Math.max(1,Math.ceil(Math.sqrt(view.width*view.height/((touchy?195000:150000)*scale.perf)))));
 }
 export const touchy=matchMedia('(pointer:coarse)').matches;
 
 export const scale={zoom:0,min:2,max:12,perf:1};
-export function applyZoom(){if(app.mode!=='map')return;const s=clamp(Math.round(scale.zoom),scale.min,scale.max);if(s!==S)alloc(s);}
-export function zoomStep(d){scale.zoom=clamp(d>0?Math.max(scale.zoom*1.25,S+1):Math.min(scale.zoom/1.25,S-1),scale.min,scale.max);applyZoom();}
+/** map overview only: the pixel scale follows scale.zoom (input/zoom.ts sets it) */
+export function applyZoom(){if(app.mode!=='map'||app.close)return;const s=clamp(Math.round(scale.zoom),scale.min,scale.max);if(s!==S)alloc(s);}

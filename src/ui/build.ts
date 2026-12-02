@@ -1,5 +1,7 @@
 // ui/build.ts — the build bar in the map view: place buildings (with rotation), lay roads by hand (manual road
-// mode), and demolish. Uses the shared map tool system (ui/tool.ts); the overlay draws `ghost`.
+// mode), and demolish. Building happens in the close view: picking a tool glides there (over the settlement if
+// you're away from it), and zooming back out to the map overview puts the tool away. Uses the shared map tool
+// system (ui/tool.ts); the overlay draws `ghost`.
 import {BUILDING_TYPES,BUILD_ORDER} from '../game/buildingTypes';
 import type {BuildingKey} from '../game/buildingTypes';
 import {placementCheck,placeBuilding,footprint,demolish,buildingAt,toggleRoad,typeOf} from '../game/build';
@@ -7,6 +9,7 @@ import type {Building} from '../game/build';
 import {game,onChange,changed} from '../game/state';
 import {app} from '../app/state';
 import {say,setCruise} from './hud';
+import {swoopClose,headingClose} from '../input/zoom';
 import {setTool,activeTool,bar,addHotkey} from './tool';
 import type {Tool} from './tool';
 
@@ -32,11 +35,15 @@ const buildTool:Tool={
   hover(hit){if(locked||!hit)return;const c:[number,number]=[Math.floor(hit[0]),Math.floor(hit[1])];if(!center||c[0]!==center[0]||c[1]!==center[1]){center=c;check();}},
   key(e){if(e.code==='KeyR'&&!e.repeat){rotate();return true;}if(e.code==='Enter'){build();return true;}return false;},
   stop(){ghost.rect=null;ghost.mode='';pressed(null);},
-  tick(){if(app.mode!=='map')setTool(null);},
+  tick:closeOnly,
 };
+/** the build tools only work in the close view */
+function closeOnly(){if(app.mode!=='map'||!headingClose())setTool(null);}
+/** a build tool is starting: into the close view, cruise off */
+function begin(){swoopClose();setCruise(false);}
 export function startBuilding(k:BuildingKey){
   if(!game.settlement){say('Plant your banner first');return;}
-  key=k;center=null;locked=false;ghost.mode='building';setTool(buildTool);setCruise(false);pressed(k);check();
+  begin();key=k;center=null;locked=false;ghost.mode='building';setTool(buildTool);pressed(k);check();
 }
 
 // ── roads by hand
@@ -44,14 +51,14 @@ const roadTool:Tool={
   tap(hit){if(!hit)return;const r=toggleRoad(Math.floor(hit[0]),Math.floor(hit[1]));if(!r.ok)say(r.reason||'Can’t lay a road here');},
   hover(hit){ghost.cell=hit?[Math.floor(hit[0]),Math.floor(hit[1])]:null;},
   stop(){ghost.cell=null;ghost.mode='';pressed(null);},
-  tick(){if(app.mode!=='map')setTool(null);},
+  tick:closeOnly,
 };
 // ── demolish
 let target:Building|null=null;
 const demolishTool:Tool={
   tap(hit){if(!hit)return;target=buildingAt(Math.floor(hit[0]),Math.floor(hit[1]));ghost.sel=target?footprint(typeOf(target),target.cell,target.rot):null;showDemolish();},
   stop(){target=null;ghost.sel=null;ghost.mode='';pressed(null);},
-  tick(){if(app.mode!=='map')setTool(null);},
+  tick:closeOnly,
 };
 function showDemolish(){bar(target?{text:`Demolish this ${BUILDING_TYPES[target.type].name.toLowerCase()}?`,ok:'Demolish',okEnabled:true,danger:true}
   :{text:touch?'Tap one of your buildings.':'Click one of your buildings.'},()=>{if(target){demolish(target.id);say('Demolished');target=null;ghost.sel=null;showDemolish();}});}
@@ -60,9 +67,9 @@ function showDemolish(){bar(target?{text:`Demolish this ${BUILDING_TYPES[target.
 const buttons=new Map<string,HTMLElement>();
 function pressed(k:string|null){for(const[n,b]of buttons)b.setAttribute('aria-pressed',String(n===k));}
 for(const k of BUILD_ORDER){const b=$('b-'+k);buttons.set(k,b);b.addEventListener('click',()=>{if(activeTool()===buildTool&&key===k){setTool(null);return;}startBuilding(k);});}
-buttons.set('road',$('b-road'));$('b-road').addEventListener('click',()=>{if(activeTool()===roadTool){setTool(null);return;}ghost.mode='road';setTool(roadTool);setCruise(false);pressed('road');
+buttons.set('road',$('b-road'));$('b-road').addEventListener('click',()=>{if(activeTool()===roadTool){setTool(null);return;}begin();ghost.mode='road';setTool(roadTool);pressed('road');
   bar({text:touch?'Tap squares to lay or lift road.':'Click squares to lay or lift road.',cancel:'Done'});});
-buttons.set('demolish',$('b-demolish'));$('b-demolish').addEventListener('click',()=>{if(activeTool()===demolishTool){setTool(null);return;}ghost.mode='demolish';setTool(demolishTool);setCruise(false);pressed('demolish');showDemolish();});
+buttons.set('demolish',$('b-demolish'));$('b-demolish').addEventListener('click',()=>{if(activeTool()===demolishTool){setTool(null);return;}begin();ghost.mode='demolish';setTool(demolishTool);pressed('demolish');showDemolish();});
 addHotkey(e=>{if(app.mode!=='map'||!game.settlement||e.repeat)return false;const i=['Digit1','Digit2','Digit3','Digit4','Digit5'].indexOf(e.code);
   if(i>=0){startBuilding(BUILD_ORDER[i]);return true;}return false;});
 function roadMode(){document.body.classList.toggle('roads-manual',game.settings.roadMode==='manual');}

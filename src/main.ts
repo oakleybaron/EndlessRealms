@@ -17,13 +17,18 @@ import {height} from './world/terrain';
 import {probe,findSet,genChunk} from './world/generator';
 import {chunks,queue,inflight,WORKERS,pumpGen} from './world/stream';
 import {buildClouds} from './render/cpu/clouds';
-import {resize,scale,applyZoom,S} from './render/cpu/display';
+import {resize,scale,S} from './render/cpu/display';
 import {renderMap} from './render/cpu/map';
 import {pickMap,MC,projectMap} from './render/mapcam';
-import {topAt} from './world/stream';
+import {topAt,groundAt} from './world/stream';
 import {renderFPV} from './render/cpu/fpv';
 import {updateMap} from './input/mapControls';
-import {P,cam,updateFPV,groundAt} from './game/player';
+import {P,updateFPV} from './game/player';
+import {cam,perspFrame,projectPersp} from './render/perspcam';
+import {close,placeClose} from './render/closecam';
+import {zoom,initZoom,setZoomNow,swoopClose,closeAt} from './input/zoom';
+import {pickView} from './input/input';
+import {closeOverlay} from './render/overlays';
 import {SHIPS} from './game/ships';
 import {keys} from './input/input';
 import {$,showHint,setCruise,setFly} from './ui/hud';
@@ -55,14 +60,17 @@ function toggleHud(on:boolean){if(on&&!hud){hud=document.createElement('div');hu
 toggleHud(__DEBUG_HUD__||/(^|[#&])debug\b/.test(location.hash));
 addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();toggleHud(!hud);}});
 function hudTick(now:number){fpsN++;if(now-fpsT>=500){fps=fpsN*1000/(now-fpsT);fpsN=0;fpsT=now;
-  if(hud)hud.textContent=`${app.renderer==='gl'?'WebGL2':'CPU'} · ${app.mode==='map'?'map':'first person'}\n${fps.toFixed(0)} fps · ${rt.toFixed(1)} ms JS · ${W}×${H} px\nG switches renderer · F3 hides this`;}}
+  if(hud)hud.textContent=`${app.renderer==='gl'?'WebGL2':'CPU'} · ${app.mode==='fpv'?'first person':app.close?'close view':'map'}\n${fps.toFixed(0)} fps · ${rt.toFixed(1)} ms JS · ${W}×${H} px\nG switches renderer · F3 hides this`;}}
 addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!(e.target as HTMLElement).closest('input,textarea'))setRenderer(app.renderer==='gl'?'cpu':'gl');});
 /** draws the current view with the active renderer */
 function draw(full=false){
   const useGL=app.renderer==='gl';
   if(glReady)showGL(useGL);
-  if(app.mode==='map'){if(useGL)renderMapGL(W,H,S);else renderMap();}
-  else{if(useGL)renderFPVGL(W,H,S,full);else renderFPV();}
+  if(app.mode==='map'&&!app.close){if(useGL)renderMapGL(W,H,S);else renderMap();return;}
+  // perspective: first person, or the map's close view (placed over the map focus, with the map overlays)
+  let overlay:number[]|null=null;
+  if(app.mode==='map'){placeClose(W,H);perspFrame(W,H);overlay=closeOverlay(W,H);}
+  if(useGL)renderFPVGL(W,H,S,full,overlay);else renderFPV(overlay);
 }
 
 /** a stretch of coast to start over: low land with sea to the north and higher ground inland */
@@ -106,8 +114,9 @@ async function boot(){
   const fresh=!session.save||(!session.save.state.settlement&&!session.save.view.player.placed&&session.save.view.camera.x===0&&session.save.view.camera.y===0);
   if(!fresh)applyView(session.save!.view);
   else{const st=findStart();MC.x=st[0];MC.y=st[1]+40;P.x=MC.x;P.y=MC.y;}
-  lastView=JSON.stringify(currentView());updateTown();
-  document.body.classList.remove('fpv');document.body.classList.add('map');resize();showHint();
+  document.body.classList.remove('fpv');document.body.classList.add('map');resize();
+  initZoom(fresh?0:session.save!.view.camera.close||0);
+  lastView=JSON.stringify(currentView());updateTown();showHint();
   draw();const total=Math.max(1,queue.length),pct=$('pct');
   const step=()=>{pumpGen();draw();const left=queue.length+inflight;pct.textContent=Math.round(100*(1-left/total))+'%';
     if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);}};
@@ -115,12 +124,16 @@ async function boot(){
   // test/debug handle (used by tests/golden.py and the screenshot scripts)
   dbg.__realm={get SEED(){return SEED},SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,probe,findSet,
     get mode(){return app.mode},get rt(){return rt},get S(){return S},get queue(){return queue.length+inflight},
-    zoom(v:number){scale.zoom=v;applyZoom();},setTime(t:number){clock.time=t;},
+    zoom(v:number){setZoomNow(Math.min(v,scale.max));},setTime(t:number){clock.time=t;},
+    /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */
+    get close(){return app.close?close.d:0},closeAt,zoomState:zoom,swoopClose,pickView,
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
     step(dt:number){clock.time+=dt;if(app.mode==='map')updateMap(dt);else updateFPV(dt);},gen:genChunk,height,
     game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
     placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
-    /** CSS pixel position of a world point in the map view (tests) */
-    screenOf(x:number,y:number){const[sx,sy]=projectMap(x,y,Math.max(0,topAt(x,y)??0));const k=S/(devicePixelRatio||1);return[(sx+.5)*k,(sy+.5)*k];}};
+    /** CSS pixel position of a world point in the map view, overview or close (tests) */
+    screenOf(x:number,y:number){const k=S/(devicePixelRatio||1);
+      if(app.close){const p=projectPersp(x,y,Math.max(0,groundAt(x,y)??0));return p?[p[0]*k,p[1]*k]:null;}
+      const[sx,sy]=projectMap(x,y,Math.max(0,topAt(x,y)??0));return[(sx+.5)*k,(sy+.5)*k];}};
 }
 setTimeout(boot,30);

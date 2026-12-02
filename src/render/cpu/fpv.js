@@ -1,9 +1,11 @@
-// render/cpu/fpv.js — CPU renderer — the first-person view: perspective voxel march, sprites, textured 3D buildings, ships.
+// render/cpu/fpv.js — CPU renderer — the perspective view (first person, and the map's close view): voxel march,
+// sprites, textured 3D buildings, ships, and the map overlays in the close view. Camera: render/perspcam.ts.
 import {clock} from '../../app/state';
 import {BAY,abgr,lightRGB,mix,mixPix,mulPix} from '../../core/color';
 import {clamp} from '../../core/math';
 import {h32} from '../../core/noise';
-import {cam,groundAt} from '../../game/player';
+import {cam,perspFrame} from '../perspcam';
+import {blendOverlay} from './map';
 import {SHIPS} from '../../game/ships';
 import {CLOUD} from './clouds';
 import {H,S,W,bctx,buf,img,img32,vctx,zb} from './display';
@@ -17,7 +19,7 @@ import {shipPolys} from './ships';
 import {hedgeSprite,treeSprite,tuftSprite} from './sprites';
 import {CM,CS,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
-import {chunkAt,chunks,ck,focus,gndAt,qset,queue} from '../../world/stream';
+import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/stream';
 import {L3,LXY} from '../../world/sun';
 
 // ════════════════════════════════ FIRST-PERSON VIEW
@@ -62,9 +64,9 @@ function rastTri(A,B,C,tex,cloudK,lf){
       if(z>70)c=mixPix(c,FOGC,Math.pow((z-70)/(FAR-70),1.25));
       img32[i]=c;zb[i]=z;}}
 }
-export function renderFPV(){
-  const fx=Math.cos(cam.yaw),fy=Math.sin(cam.yaw),rx=-fy,ry=fx;
-  const f=Math.max(W*.72,H*.5),hz=Math.round(H*.4+cam.pitch*H);
+/** draws the perspective view; overlay: map overlay pixels ([x, y, r, g, b, a] in low-res pixels) for the close view */
+export function renderFPV(overlay=null){
+  const{fx,fy,rx,ry,f,hz}=perspFrame(W,H);
   RF=f;RFX=fx;RFY=fy;RRX=rx;RRY=ry;RHZ=hz;
   const t=clock.time,cox=Math.floor(t*7),coy=Math.floor(t*3.2),ring=t*.3,tq=Math.floor(t*3);
   const mcx=Math.floor((cam.x-FAR)/CS),mcy=Math.floor((cam.y-FAR)/CS),gw=Math.floor((cam.x+FAR)/CS)-mcx+1,gh=Math.floor((cam.y+FAR)/CS)-mcy+1;
@@ -156,19 +158,21 @@ export function renderFPV(){
       for(const sd of[-1,1])for(let k=-1;k<=1;k++){const wx=tp.x+px*spread*sd+Math.cos(tp.hd)*k*.6-cam.x,wy=tp.y+py*spread*sd+Math.sin(tp.hd)*k*.6-cam.y,dz=wx*fx+wy*fy;if(dz<.5)continue;
         const X=Math.round(W/2+(wx*rx+wy*ry)*f/dz),Y=Math.round(hz+cam.z*f/dz);if(X<0||Y<0||X>=W||Y>=H)continue;const i=Y*W+X;if(zb[i]<dz)continue;img32[i]=mixPix(img32[i],FOAM,a);}}}
   // sprites: trees and ground clutter, depth-tested
-  const list=[];
+  const list=[],cut=Math.max(.6,cam.closeView?cam.closeView.cut:0);
   const c0x=Math.floor((cam.x-TREE_R)/CS),c1x=Math.floor((cam.x+TREE_R)/CS),c0y=Math.floor((cam.y-TREE_R)/CS),c1y=Math.floor((cam.y+TREE_R)/CS);
   for(let cy=c0y;cy<=c1y;cy++)for(let cx=c0x;cx<=c1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch)continue;const T=ch.trees;
-    for(let i=0;i<T.length;i+=7){const ox=T[i]-cam.x,oy=T[i+1]-cam.y,d=ox*fx+oy*fy;if(d<.6||d>=TREE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;
+    for(let i=0;i<T.length;i+=7){const ox=T[i]-cam.x,oy=T[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=TREE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;
       const hs=T[i+4]*sc;if(sx<-hs||sx>W+hs)continue;list.push(d,sx,hz+(cam.z-T[i+2])*sc,hs,T[i+3],T[i+6],(T[i]*7+T[i+1]*13)&3,T[i],T[i+1]);}}
   const h0x=Math.floor((cam.x-HEDGE_R)/CS),h1x=Math.floor((cam.x+HEDGE_R)/CS),h0y=Math.floor((cam.y-HEDGE_R)/CS),h1y=Math.floor((cam.y+HEDGE_R)/CS);
   for(let cy=h0y;cy<=h1y;cy++)for(let cx=h0x;cx<=h1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.hedge.length)continue;const Hg=ch.hedge;
-    for(let i=0;i<Hg.length;i+=4){const ox=Hg[i]-cam.x,oy=Hg[i+1]-cam.y,d=ox*fx+oy*fy;if(d<.6||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-30||sx>W+30)continue;
+    for(let i=0;i<Hg.length;i+=4){const ox=Hg[i]-cam.x,oy=Hg[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-30||sx>W+30)continue;
       const ht=1.7+Hg[i+3]*.18;list.push(d,sx,hz+(cam.z-Hg[i+2])*sc,ht*sc,200,0,Hg[i+3],Hg[i],Hg[i+1]);}}
-  const CRr=17,CG=.8;
-  for(let gy=Math.floor((cam.y-CRr)/CG);gy<=Math.floor((cam.y+CRr)/CG);gy++)for(let gx=Math.floor((cam.x-CRr)/CG);gx<=Math.floor((cam.x+CRr)/CG);gx++){
+  // grass tufts around the camera (first person) or around the close view's focus
+  const CRr=17,CG=.8,det=cam.closeView,tx0=det?det.x:cam.x,ty0=det?det.y:cam.y,TR=det?det.r:CRr;
+  if(TR>0)for(let gy=Math.floor((ty0-TR)/CG);gy<=Math.floor((ty0+TR)/CG);gy++)for(let gx=Math.floor((tx0-TR)/CG);gx<=Math.floor((tx0+TR)/CG);gx++){
     const hp=h32(gx,gy,70);if(hp>.42)continue;
-    const wx=(gx+.1+.8*h32(gx,gy,71))*CG,wy=(gy+.1+.8*h32(gx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1||d>CRr)continue;
+    const wx=(gx+.1+.8*h32(gx,gy,71))*CG,wy=(gy+.1+.8*h32(gx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1)continue;
+    if(det?(wx-tx0)**2+(wy-ty0)**2>TR*TR:d>CRr)continue;
     const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
     const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
     if(g<.15||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue;
@@ -185,6 +189,7 @@ export function renderFPV(){
     for(let X=X0;X<=X1;X++){let u=((X-x0)/ws*sp.w)|0;if(u>=sp.w)u=sp.w-1;if(sunR)u=sp.w-1-u;
       for(let Y=Y0;Y<=Y1;Y++){const v=Math.min(sp.h-1,((Y-y0)/hs*sp.h)|0);let c=sp.px[v*sp.w+u];if(!c)continue;const i=Y*W+X;if(zb[i]<=d)continue;
         if(cl&&kind!==300)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;}}}
+  if(overlay)blendOverlay(overlay);
   bctx.putImageData(img,0,0);
   vctx.imageSmoothingEnabled=false;vctx.drawImage(buf,0,0,W,H,0,0,W*S,H*S);
 }

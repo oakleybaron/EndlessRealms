@@ -50,6 +50,11 @@ with sync_playwright() as p:
     map_shot("map_village_z2_rot", 302.4073, -338.9668, 2, 1.2)
     stp = J("""()=>{const r=window.__realm;for(let i=0;i<20000;i++){const a=i*2.39996,rr=60+i*4,x=Math.cos(a)*rr,y=Math.sin(a)*rr,q=r.probe(x,y);if(q.st>.7&&q.h>8&&q.h<30&&q.t>.45)return[x,y];}return null}""")
     map_shot("map_steppe", stp[0], stp[1], 2)
+    def close_shot(name, x, y, d, a=.35):
+        J("([x,y,d,a])=>{const r=window.__realm;if(r.mode!=='map')r.enterMap();r.MC.x=x;r.MC.y=y;r.MC.a=a;r.closeAt(d);}", x, y, d, a); settle(900)
+        J("([x,y,d])=>{const r=window.__realm;r.MC.x=x;r.MC.y=y;r.closeAt(d);}", x, y, d); shot(name)
+    close_shot("close_village_42", 302.4073, -338.9668, 42)
+    close_shot("close_village_18", 322.4, -334.9, 18, 2.1)
     bx, by = 4161.71, 186.15; x, y = bx + 9.415, by + 13.0
     fpv_shot("fpv_barn", x, y, math.atan2(by - y, bx - x), .05)
     hx, hy = 331.5, -331.5; a = math.atan2(-338.97 - hy, 302.41 - hx); x, y = hx + 9 * math.cos(a), hy + 9 * math.sin(a)

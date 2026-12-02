@@ -34,7 +34,7 @@ with sync_playwright() as p:
     v = J("([x,y])=>window.__realm.placementCheck('house',[x+30,y],0)", bx, by); check(not v["ok"] and "claim" in v["reason"], f"outside the claim: {v}")
     v = J("([x,y])=>window.__realm.placementCheck('house',[x-1,y-1],0)", bx, by); check(not v["ok"], f"on the banner: {v}")
     # place a house and a storehouse
-    hs = J("""([bx,by])=>{const r=window.__realm;for(let i=0;i<3000;i++){const a=i*2.39996,d=5+i*.004,x=Math.round(bx+Math.cos(a)*d),y=Math.round(by+Math.sin(a)*d);if(r.placementCheck('house',[x,y],0).ok){r.placeBuilding('house',[x,y],0);return[x,y];}}return null}""", bx, by)
+    hs = J("""([bx,by])=>{const r=window.__realm;for(let i=0;i<3000;i++){const a=i*2.39996,d=9+i*.004,x=Math.round(bx+Math.cos(a)*d),y=Math.round(by+Math.sin(a)*d);if(r.placementCheck('house',[x,y],0).ok){r.placeBuilding('house',[x,y],0);return[x,y];}}return null}""", bx, by)
     check(hs is not None, f"house placed {hs}")
     v = J("([x,y])=>window.__realm.placementCheck('house',[x,y],0)", *hs); check(not v["ok"] and "already" in v["reason"], f"no overlap: {v}")
     check(J("()=>window.__realm.game.settlement.locked"), "the first building locks the settlement")

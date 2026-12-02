@@ -1,20 +1,14 @@
-// game/player.js — The explorer: walking/flying physics, collision and the first-person camera.
+// game/player.js — The explorer: walking/flying physics, collision, and where the first-person camera sits
+// (render/perspcam.ts holds the camera itself).
 import {clamp} from '../core/math';
 import {updateShips} from './ships';
 import {keys} from '../input/input';
-import {CM,CS,CSH} from '../world/chunk';
-import {chunkAt,chunks,ck,gndAt} from '../world/stream';
+import {CSH} from '../world/chunk';
+import {chunks,ck,groundAt} from '../world/stream';
+import {cam} from '../render/perspcam';
 
 export const EYE=1.6,WALK=3.2,RUN=6.4,GRAV=22,JUMP=7.2;
-export const cam={x:0,y:0,z:20,yaw:0,pitch:0};
 export const P={x:0,y:0,z:0,vz:0,ground:true,fly:false,bob:0,bobA:0,dip:0,yaw:0,pitch:0,placed:false};
-// ground under the feet: smooth terrain (continuous across chunks), building tops, floating in deep water
-export function groundAt(x,y){
-  const ix=Math.floor(x),iy=Math.floor(y),ch=chunkAt(ix,iy);if(!ch)return null;
-  const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx;if(ch.side[ci]>=8&&ch.top[ci]>=0)return ch.top[ci];
-  const g=ch.gnd,a=g[ci],b=lx<CM?g[ci+1]:gndAt(ix+1,iy),c=ly<CM?g[ci+CS]:gndAt(ix,iy+1),d=(lx<CM&&ly<CM)?g[ci+CS+1]:gndAt(ix+1,iy+1),u=x-ix,v=y-iy;
-  return Math.max(a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v,-1.25);
-}
 function treeHit(x,y){const cx=Math.floor(x)>>CSH,cy=Math.floor(y)>>CSH;
   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const ch=chunks.get(ck(cx+i,cy+j));if(!ch)continue;const T=ch.trees;for(let k=0;k<T.length;k+=7){const dx=T[k]-x,dy=T[k+1]-y;if(dx*dx+dy*dy<.42)return true;}}
   return false;}
@@ -49,5 +43,5 @@ export function updateFPV(dt){
   }
   P.dip+=(0-P.dip)*Math.min(1,dt*6);
   const b=P.bobA,bz=Math.abs(Math.sin(P.bob))*.07*b-.035*b,sw=Math.sin(P.bob)*.045*b;
-  cam.x=P.x+rx*sw;cam.y=P.y+ry*sw;cam.z=P.z+EYE+bz-P.dip;cam.yaw=P.yaw;cam.pitch=P.pitch+Math.sin(P.bob*2)*.004*b;
+  cam.x=P.x+rx*sw;cam.y=P.y+ry*sw;cam.z=P.z+EYE+bz-P.dip;cam.yaw=P.yaw;cam.pitch=P.pitch+Math.sin(P.bob*2)*.004*b;cam.closeView=null;
 }

@@ -1,6 +1,9 @@
-// app/modes.js — Switching between the map and first-person views.
+// app/modes.js — Switching between the map and first-person views. The map mode comes back in whichever of its
+// cameras (overview or close view) was showing.
 import {app} from './state';
-import {P,fpvCtl,groundAt,updateFPV} from '../game/player';
+import {P,fpvCtl,updateFPV} from '../game/player';
+import {groundAt} from '../world/stream';
+import {snapClose} from '../render/closecam';
 import {clearPointers} from '../input/input';
 import {resize} from '../render/cpu/display';
 import {MC} from '../render/mapcam';
@@ -14,5 +17,5 @@ export function enterFPV(x,y,drop){
 export function enterMap(){
   app.mode='map';document.body.classList.replace('fpv','map');clearPointers(false);fpvCtl.joy=fpvCtl.look=null;showJoy();
   try{if(document.pointerLockElement)document.exitPointerLock();}catch(_){}
-  MC.x=P.x;MC.y=P.y;MC.a=P.yaw+Math.PI/2;setCruise(false);resize();showHint();
+  MC.x=P.x;MC.y=P.y;MC.a=P.yaw+Math.PI/2;if(app.close)snapClose();setCruise(false);resize();showHint();
 }

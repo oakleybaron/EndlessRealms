@@ -10,16 +10,20 @@ src/
   game/        game rules and state: state.ts (what a save holds), save.ts (versioned format),
                settlement.ts (founding), buildingTypes.ts + build.ts (placing, construction, roads),
                player movement, ships                                    ← ports as-is (target)
-  render/      mapcam.ts: map camera, framing and picking shared by all renderers
+  render/      mapcam.ts: the map overview's camera, framing and picking shared by all renderers
+               perspcam.ts: the perspective camera (first person and the close view), projection, picking
+               closecam.ts: the map's close view, a perspective camera placed over the map focus
   render/gl/   WebGL2 renderer, the default; same look on the GPU          ← rebuilt in Godot
   render/cpu/  software renderer: fallback without WebGL2, and the pixel reference (#cpu in the URL, G toggles)
-  input/       keyboard, mouse, touch                                     ← rebuilt as Godot input
+  input/       keyboard, mouse, touch; zoom.ts: one zoom from the map overview into the close view
+                                                                          ← rebuilt as Godot input
   ui/          HUD, map tools (tool.ts: one active tool + prompt bar), banner placement, build bar
                (build.ts), realm menu (menu.ts)                          ← rebuilt as Godot scenes
   app/         seed and world start (world.ts), save storage (storage.ts: browser + cloud), the
                current view (session.ts), mode switching, shared clock    ← glue
   render/models/ renderer-neutral model descriptions (banner, campfire, construction sites)
-  render/overlays.ts map overlay pixels shared by both renderers (marker, banner, claim, placement preview)
+  render/overlays.ts map overlay pixels shared by both renderers and both map cameras (marker, banner, claim,
+               placement preview, build footprints)
   main.ts      boot and frame loop
 web/index.html page shell (CSS, buttons); the build injects the bundle at /*__BUNDLE__*/
 ```
@@ -48,6 +52,27 @@ web/index.html page shell (CSS, buttons); the build injects the bundle at /*__BU
 - **Side-effect modules must be imported bare** (`import './app/worldsync'`). esbuild drops TypeScript imports
   whose names are unused, which silently removes the module's top-level registrations.
 
+## Views and cameras
+
+`app.mode` is `map` or `fpv`. The map mode has two cameras, and `app.close` says which is showing:
+
+- **Overview** (`render/mapcam.ts`): parallel oblique projection, one world unit per low-res pixel. Drawn by
+  the map renderers (`render/cpu/map.js`, `render/gl/mapgl.ts`).
+- **Close view** (`render/closecam.ts`): a perspective camera hovering over the same focus point (`MC`),
+  drawn by the first-person renderers so buildings are full models. It sets `cam.closeView`, which moves the
+  grass tufts to the focus and cuts away trees standing between the camera and the visible ground.
+
+`input/zoom.ts` is the one zoom control for both. Its value is device pixels per world unit at the focus, so
+widths match at the hand-over. Past the overview's closest zoom it becomes a camera distance (14 to 80). Targets
+that land in the gap between the two glide on in the direction of travel. Build tools only work in the close
+view: picking one glides there, and zooming back to the overview puts it away.
+
+The perspective camera `cam` (`render/perspcam.ts`) is set by whoever owns the view: `game/player.js` in
+first person, `closecam.ts` in the close view (in `draw()`, so tests can move `MC` and render). Both renderers
+call `perspFrame()` for the projection. Picking (`pickPersp`) and the overlays (`projectPersp`) use the same
+frame, so a tap lands where the pixel shows. `groundAt` (`world/stream.ts`) is the surface used by walking,
+picking and the close view's overlays.
+
 ## Data
 
 `world/chunk.ts` documents the chunk format: per-cell arrays (heights, colours, water flags) and flat record
@@ -68,10 +93,11 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
   (`mapgl.ts`), ships/sails/marker (`mapextras.ts`), haze and the nearest-neighbour upscale (`core.ts`).
   An earlier version drew every cell as an instanced box: about a million sub-pixel triangles, which ran
   slower than the CPU renderer on a real GPU. Avoid sub-pixel geometry.
-- **First person:** geometry. Smooth ground meshes with bordered per-chunk data textures for chunks within
+- **First person and the close view:** geometry. Smooth ground meshes with bordered per-chunk data textures for chunks within
   150 units (`nearchunk.ts`), instanced boxes beyond that, coarsened to 2×2 / 4×4 blocks with distance
   (`chunkgl.ts`), billboards from one sprite atlas (`spriteatlas.ts`), model meshes with per-model atlases
-  (`models.ts`). The camera shifts the horizon for pitch instead of tilting, like the CPU view.
+  (`models.ts`). The camera shifts the horizon for pitch instead of tilting, like the CPU view. Near chunks
+  whose ground mesh isn't built yet are drawn as boxes meanwhile (the close view brings many in at once).
 - Shaders reproduce the CPU's integer maths (seeded hash, dither, cloud shadows, water) in `glsl.ts`, so both
   renderers agree on patterns. Tests keep separate reference frames for each renderer.
 
@@ -80,11 +106,11 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 - GL reuses model and sprite builders from `render/cpu/` (models.js, ships.js, sprites.js). Move them to a
   renderer-neutral `render/models/`.
 
-- `game/player.js` reads `keys` from input and owns the first-person camera `cam`; split into
-  input → intent → player rules → camera when the game-rules layer is built (step 1).
+- `game/player.js` reads `keys` from input and places the first-person camera (`render/perspcam.ts`); split
+  into input → intent → player rules → camera when the game-rules layer is built (step 1).
 - `game/ships.js` uses `Math.random` and the render clock; give it a seeded RNG and the fixed tick.
-- The map camera `MC` lives in `render/cpu/map.js` but input and modes use it; move it to app or game state
-  with the WebGL2 renderer.
+- The map camera `MC` (`render/mapcam.ts`) and the map zoom `scale` (`render/cpu/display.js`) are used by
+  input, modes and the close view; move them to a view-state module in app/.
 - A few unused variables in `render/cpu/fpv.js` and `models.js` (lint warnings); they go away with the renderer.
 
 ## Porting to Godot (sketch)

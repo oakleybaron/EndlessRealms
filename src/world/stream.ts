@@ -66,3 +66,11 @@ export function pumpGen(){
 export const chunkAt=(ix:number,iy:number)=>chunks.get(ck(ix>>CSH,iy>>CSH));
 export function gndAt(ix:number,iy:number){const ch=chunkAt(ix,iy);return ch?ch.gnd[((iy&CM)<<CSH)|(ix&CM)]:0;}
 export function topAt(x:number,y:number){const ch=chunkAt(Math.floor(x),Math.floor(y));if(!ch)return null;return ch.top[((Math.floor(y)&CM)<<CSH)|(Math.floor(x)&CM)];}
+/** the surface you stand on and see up close: smooth ground (continuous across chunks), building tops, and no
+ *  deeper than -1.25 in water (null where the chunk isn't loaded) */
+export function groundAt(x:number,y:number){
+  const ix=Math.floor(x),iy=Math.floor(y),ch=chunkAt(ix,iy);if(!ch)return null;
+  const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx;if(ch.side[ci]>=8&&ch.top[ci]>=0)return ch.top[ci];
+  const g=ch.gnd,a=g[ci],b=lx<CM?g[ci+1]:gndAt(ix+1,iy),c=ly<CM?g[ci+CS]:gndAt(ix,iy+1),d=(lx<CM&&ly<CM)?g[ci+CS+1]:gndAt(ix+1,iy+1),u=x-ix,v=y-iy;
+  return Math.max(a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v,-1.25);
+}

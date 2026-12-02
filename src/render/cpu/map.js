@@ -76,7 +76,9 @@ export function renderMap(){
   vctx.imageSmoothingEnabled=false;vctx.drawImage(buf,0,0,W,H,0,0,W*S,H*S);
 }
 // marker, settlement banner, claim border and placement preview (render/overlays.ts)
-function drawOverlay(){const o=mapOverlay(W,H);
+function drawOverlay(){blendOverlay(mapOverlay(W,H));}
+/** blends overlay pixels ([x, y, r, g, b, a] in low-res pixels) into the frame (map and close view) */
+export function blendOverlay(o){
   for(let i=0;i<o.length;i+=6){const k=o[i+1]*W+o[i],c=(0xff000000|(Math.round(o[i+4]*255)<<16)|(Math.round(o[i+3]*255)<<8)|Math.round(o[i+2]*255))>>>0;
     img32[k]=o[i+5]>=1?c:mixPix(img32[k],c,o[i+5]);}}
 

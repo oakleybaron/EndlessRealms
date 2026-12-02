@@ -75,7 +75,7 @@ surprising details, rich lighting, long view distance, an interactive world and 
 ## Decisions: build mode (2026-12-02)
 
 - **Starter buildings** (data table `game/buildingTypes.ts`): house 4×3, farm field 8×6, lumber camp 5×4,
-  quarry 6×6 (needs a hillside), storehouse 5×4. Placed from the map view on the one-square grid with four rotations,
+  quarry 6×6 (needs a hillside), storehouse 5×4. Placed from the map (now its close view) on the one-square grid with four rotations,
   fully inside the claim, not in water or on steep ground, not on roads, the banner or other buildings. Trees in the
   way are cleared. The first building fixes the settlement; demolishing the last one frees the banner again.
 - **Free for now.** Costs are in the table and switch on with resources. Demolishing is free.
@@ -88,6 +88,22 @@ surprising details, rich lighting, long view distance, an interactive world and 
   following gentle ground) or Manual (road tool: tap squares to lay or lift). Both store road squares the same way.
 - **World integration:** player buildings and roads are world edits applied inside chunk generation, so the map,
   first person and a future port all read one source of truth.
+
+## Decisions: close view for building (2026-12-02)
+
+- **The overview was too far out to see buildings.** Zooming in past the map's closest level hands over to a
+  **close view**: the first-person renderer, hovering over the same spot and looking down at 34°–42° (steeper
+  further out), so buildings, scaffolding, fences and grass show as they do on foot. Walls stay upright on screen.
+- **One zoom.** Wheel, pinch and the +/− buttons run from the farthest map zoom through to 14 squares from the
+  focus. Zooming in from the closest map level glides down to a comfortable working distance (42); zooming out
+  past 80 glides back up to the map. Same controls as the map: drag to pan, Q/E or the buttons to rotate, tap to
+  drop in. The map button in first person returns to whichever map camera you left.
+- **Building happens in the close view.** Picking a building, the road tool or demolish glides you there, over
+  the settlement if you're away from it. Zooming back out to the overview puts the tool away. The overview stays
+  the place to look around, found the settlement and see sites going up.
+- **Readability up close:** footprints get a light wash as well as an outline; trees between the camera and the
+  ground in view are cut away; the planted banner is the 3D model rather than the map's flag icon.
+- The close view's distance is saved with the view, so a reload comes back to it.
 
 ## Open questions
 

@@ -10,7 +10,7 @@ export interface SaveFile {
   savedAt: string;
   seed: number;
   state: Omit<GameState, 'seed'>;
-  view: { mode: 'map' | 'fpv'; player: { x: number; y: number; z: number; yaw: number; placed: boolean }; camera: { x: number; y: number; a: number; zoom: number } };
+  view: { mode: 'map' | 'fpv'; player: { x: number; y: number; z: number; yaw: number; placed: boolean }; camera: { x: number; y: number; a: number; zoom: number; close?: number } };
 }
 
 export function makeSave(view: SaveFile['view']): SaveFile {
