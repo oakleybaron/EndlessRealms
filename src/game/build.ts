@@ -110,7 +110,7 @@ export function autoRoad(b: Building): boolean {
   const ox = s.cell[0] - R, oy = s.cell[1] - R, N = R * 2 + 1, idx = (x: number, y: number) => (y - oy) * N + (x - ox);
   const ban = bannerRect(), segs = roadsNear(ox, oy, ox + N, oy + N);
   const isGoal = (x: number, y: number) => rs.has(x + ',' + y) || (x >= ban.x0 - 1 && x < ban.x1 + 1 && y >= ban.y0 - 1 && y < ban.y1 + 1) || (segs.length > 0 && roadDist(segs, x + .5, y + .5) < 1);
-  const cost = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), open: [number, number][] = [];
+  const cost = new Float64Array(N * N).fill(Infinity) /* full precision: queue entries are compared with these */, from = new Int32Array(N * N).fill(-1), open: [number, number][] = [];
   cost[idx(sx, sy)] = 0; open.push([0, idx(sx, sy)]);
   let goal = -1;
   while (open.length) {

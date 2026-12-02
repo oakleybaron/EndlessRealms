@@ -23,12 +23,17 @@ const limit=(u:number)=>clamp(u,scale.min,uOf(CLOSE.min));
 /** is the zoom on its way into (or already in) the close view? */
 export const headingClose=()=>zoom.t>top();
 
-/** keeps the target out of the gap between the map and the close view, gliding on in the direction of travel */
-function settle(dir:number){if(zoom.t>top()&&zoom.t<uOf(CLOSE.exit))zoom.t=dir>0?uOf(CLOSE.home):top();zoom.t=limit(zoom.t);}
+/** keeps the target out of the gap between the map and the close view, gliding on in the direction of travel.
+ *  Steps that stay on the map overview happen at once (its pixel scale only takes whole steps anyway). */
+function settle(dir:number){if(zoom.t>top()&&zoom.t<uOf(CLOSE.exit))zoom.t=dir>0?uOf(CLOSE.home):top();zoom.t=limit(zoom.t);
+  if(zoom.t<=top()&&zoom.u<=top()){zoom.u=zoom.t;apply();}}
+/** the zoom range moves when the window or the internal resolution changes: stay inside it */
+function sync(){if(!zoom.u)zoom.u=zoom.t=scale.zoom||scale.min;zoom.u=limit(zoom.u);zoom.t=limit(zoom.t);}
 /** wheel: multiply the target */
-export function zoomBy(k:number){zoom.t*=k;settle(k>1?1:-1);}
+export function zoomBy(k:number){sync();zoom.t*=k;settle(k>1?1:-1);}
 /** buttons and +/- keys: on the map at least one whole pixel step, in the close view a fixed ratio */
 export function zoomStep(dir:number){
+  sync();
   if(zoom.t<=top())zoom.t=dir>0?Math.max(zoom.t*1.25,Math.round(zoom.t)+1):Math.min(zoom.t/1.25,Math.round(zoom.t)-1);
   else zoom.t*=dir>0?1.25:.8;
   settle(dir);
@@ -52,7 +57,7 @@ export const cancelGoto=()=>{goto=null;};
 
 /** eases the zoom toward its target (exponentially, with a minimum speed so glides finish crisply) */
 export function tickZoom(dt:number){
-  if(!zoom.u)zoom.u=zoom.t=scale.zoom||scale.min;
+  sync();
   const L=Math.log(zoom.t/zoom.u);
   if(L){const step=Math.max(Math.abs(L)*Math.min(1,dt*6),dt*2.5);zoom.u=Math.abs(L)<=step?zoom.t:zoom.u*Math.exp(Math.sign(L)*step);apply();}
   if(goto){const k=Math.min(1,dt*4);MC.x+=(goto[0]-MC.x)*k;MC.y+=(goto[1]-MC.y)*k;if(Math.hypot(goto[0]-MC.x,goto[1]-MC.y)<.2)goto=null;}

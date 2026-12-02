@@ -50,6 +50,7 @@ with sync_playwright() as p:
     map_shot("map_village_z2_rot", 302.4073, -338.9668, 2, 1.2)
     stp = J("""()=>{const r=window.__realm;for(let i=0;i<20000;i++){const a=i*2.39996,rr=60+i*4,x=Math.cos(a)*rr,y=Math.sin(a)*rr,q=r.probe(x,y);if(q.st>.7&&q.h>8&&q.h<30&&q.t>.45)return[x,y];}return null}""")
     map_shot("map_steppe", stp[0], stp[1], 2)
+    map_shot("map_snow_coast", 22354, 430, 3)  # cold steppe: rolling, no terrace stripes
     def close_shot(name, x, y, d, a=.35):
         J("([x,y,d,a])=>{const r=window.__realm;if(r.mode!=='map')r.enterMap();r.MC.x=x;r.MC.y=y;r.MC.a=a;r.closeAt(d);}", x, y, d, a); settle(900)
         J("([x,y,d])=>{const r=window.__realm;r.MC.x=x;r.MC.y=y;r.closeAt(d);}", x, y, d); shot(name)

@@ -105,6 +105,13 @@ surprising details, rich lighting, long view distance, an interactive world and 
   ground in view are cut away; the planted banner is the 3D model rather than the map's flag icon.
 - The close view's distance is saved with the view, so a reload comes back to it.
 
+## Decisions: world look fixes (2026-12-02)
+
+- **No terraces on snowy steppe.** Steppe terraces (stepped escarpments) belong to the dry grassland. Where the
+  steppe is snowy they fade out and the land rolls, because their risers read as stripes on snow. Warm steppe
+  and the hill mesas (snow-capped ones included) keep their terraces. This reshapes snowy steppe in existing
+  worlds; nothing else moves.
+
 ## Open questions
 
 - How does the claim grow (by level, by population, by buildings)?

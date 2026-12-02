@@ -22,7 +22,10 @@ export function height(x,y){
     gPM=0;gRV=0;return -depth;
   }
   let h=e<.22?e*30:e<.55?6.6+(e-.22)*60:26.4+(e-.55)*70;
-  const pm=Math.max(smooth(.55,.63,fbm(x*.0028+40,y*.0028-12,3))*smooth(4,10,h)*(1-smooth(44,60,h))*(1-smooth(.05,.3,mm)),stp*smooth(2.5,7,h)*(1-smooth(50,64,h)));gPM=pm;
+  // terraces: mesas in the hills, and stepped escarpments across the steppe. Steppe terraces belong to the dry
+  // grassland: where the steppe is snowy they fade out (their risers read as stripes on snow) and the land rolls
+  let stpT=stp*smooth(2.5,7,h)*(1-smooth(50,64,h));if(stpT>0)stpT*=smooth(.28,.36,tempAt(x,y)-h/230);
+  const pm=Math.max(smooth(.55,.63,fbm(x*.0028+40,y*.0028-12,3))*smooth(4,10,h)*(1-smooth(44,60,h))*(1-smooth(.05,.3,mm)),stpT);gPM=pm;
   if(pm>0){const s=stp>.5?12:15,n=(fbm(x*.016+3,y*.016,2)-.5)*(stp>.5?11:6),t=(h+n)/s,i=Math.floor(t),ht=(i+smooth(.93,.985,t-i))*s-n;h+=(ht-h)*pm;}
   // rivers: winding channels carved down to sea level through the lowlands
   gRV=0;const rs=(1-smooth(.16,.4,e))*(1-mm);
