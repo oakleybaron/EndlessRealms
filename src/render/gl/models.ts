@@ -7,8 +7,8 @@ export interface Tex { w:number; h:number; px:Uint32Array }
 export interface Face { pts:number[][]; tex:Tex; n:number[]; dbl?:unknown }
 export interface Mesh { vao:WebGLVertexArrayObject; buf:WebGLBuffer; count:number; atlas:WebGLTexture }
 
-/** vertex: position xyz, atlas uv (texels), atlas rect (x0,y0,x1,y1), normal xyz — 12 floats */
-export const STRIDE=12;
+/** vertex: position xyz, atlas uv (texels), atlas rect (x0,y0,x1,y1), normal xyz, double-sided flag — 13 floats */
+export const STRIDE=13;
 export function vaoFor(buf:WebGLBuffer):WebGLVertexArrayObject{
   const vao=gl.createVertexArray()!;gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
   const B=STRIDE*4;
@@ -16,6 +16,7 @@ export function vaoFor(buf:WebGLBuffer):WebGLVertexArrayObject{
   gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,B,12);
   gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,4,gl.FLOAT,false,B,20);
   gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,3,gl.FLOAT,false,B,36);
+  gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,1,gl.FLOAT,false,B,48);
   gl.bindVertexArray(null);return vao;
 }
 
@@ -38,7 +39,7 @@ export function makeAtlas(texs:Tex[]):Atlas{
 /** Appends fan-triangulated faces to a float array (positions relative to ox,oy). */
 export function pushFaces(out:number[],faces:Face[],atlas:Atlas,ox=0,oy=0){
   for(const f of faces){const[ax,ay]=atlas.place.get(f.tex)!,r=[ax,ay,ax+f.tex.w,ay+f.tex.h],P=f.pts;
-    for(let i=1;i<P.length-1;i++)for(const p of[P[0],P[i],P[i+1]])out.push(p[0]-ox,p[1]-oy,p[2],ax+p[3],ay+p[4],r[0],r[1],r[2],r[3],f.n[0],f.n[1],f.n[2]);}
+    for(let i=1;i<P.length-1;i++)for(const p of[P[0],P[i],P[i+1]])out.push(p[0]-ox,p[1]-oy,p[2],ax+p[3],ay+p[4],r[0],r[1],r[2],r[3],f.n[0],f.n[1],f.n[2],f.dbl?1:0);}
 }
 export function buildMesh(faces:Face[],ox=0,oy=0):Mesh{
   const atlas=makeAtlas(faces.map(f=>f.tex)),v:number[]=[];pushFaces(v,faces,atlas,ox,oy);

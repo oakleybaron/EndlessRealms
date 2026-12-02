@@ -17,6 +17,7 @@ import {$,showHint,setCruise,setFly} from './ui/hud';
 import {enterFPV,enterMap} from './app/modes';
 import {initGL,showGL} from './render/gl/core';
 import {initMapGL,renderMapGL} from './render/gl/mapgl';
+import {renderFPVGL} from './render/gl/fpvgl';
 import {W,H} from './render/cpu/display';
 
 /** Debug flags read by the loop (set by tests): __pause freezes updates, __noAuto keeps the resolution fixed. */
@@ -42,14 +43,14 @@ function toggleHud(on:boolean){if(on&&!hud){hud=document.createElement('div');hu
 toggleHud(__DEBUG_HUD__||/(^|[#&])debug\b/.test(location.hash));
 addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();toggleHud(!hud);}});
 function hudTick(now:number){fpsN++;if(now-fpsT>=500){fps=fpsN*1000/(now-fpsT);fpsN=0;fpsT=now;
-  if(hud)hud.textContent=`${app.renderer==='gl'&&app.mode==='map'?'WebGL2':'CPU'} · ${app.mode==='map'?'map':'first person'}\n${fps.toFixed(0)} fps · ${rt.toFixed(1)} ms JS · ${W}×${H} px\nG switches renderer · F3 hides this`;}}
+  if(hud)hud.textContent=`${app.renderer==='gl'?'WebGL2':'CPU'} · ${app.mode==='map'?'map':'first person'}\n${fps.toFixed(0)} fps · ${rt.toFixed(1)} ms JS · ${W}×${H} px\nG switches renderer · F3 hides this`;}}
 addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!(e.target as HTMLElement).closest('input,textarea'))setRenderer(app.renderer==='gl'?'cpu':'gl');});
-/** draws the current view with the active renderer (first person stays on the CPU renderer until it is ported) */
+/** draws the current view with the active renderer */
 function draw(full=false){
-  const useGL=app.renderer==='gl'&&app.mode==='map';
+  const useGL=app.renderer==='gl';
   if(glReady)showGL(useGL);
   if(app.mode==='map'){if(useGL)renderMapGL(W,H,S,full);else renderMap();}
-  else renderFPV();
+  else{if(useGL)renderFPVGL(W,H,S,full);else renderFPV();}
 }
 
 /** a stretch of coast to start over: low land with sea to the north and higher ground inland */

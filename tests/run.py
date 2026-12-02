@@ -7,10 +7,13 @@ OUT = os.path.join(T, "out"); REF = os.path.join(T, "reference")
 def py(*a): subprocess.run([sys.executable, *a], check=True, cwd=ROOT)
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 py(f"{T}/golden.py", HTML, f"{OUT}/golden"); py(f"{T}/motion.py", HTML, f"{OUT}/motion.json"); py(f"{T}/ui_smoke.py", HTML)
+# the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
+subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#gl"})
 if "--update" in sys.argv:
-    shutil.rmtree(REF, ignore_errors=True); shutil.copytree(f"{OUT}/golden", f"{REF}/golden"); shutil.copy(f"{OUT}/motion.json", f"{REF}/motion.json")
+    shutil.rmtree(REF, ignore_errors=True); shutil.copytree(f"{OUT}/golden", f"{REF}/golden"); shutil.copytree(f"{OUT}/golden-gl", f"{REF}/golden-gl"); shutil.copy(f"{OUT}/motion.json", f"{REF}/motion.json")
     print("reference updated"); sys.exit(0)
 ok = subprocess.run([sys.executable, f"{T}/compare.py", f"{REF}/golden", f"{OUT}/golden"], cwd=ROOT).returncode == 0
+print("-- WebGL2 renderer"); ok = subprocess.run([sys.executable, f"{T}/compare.py", f"{REF}/golden-gl", f"{OUT}/golden-gl"], cwd=ROOT).returncode == 0 and ok
 a = json.load(open(f"{REF}/motion.json")); b = json.load(open(f"{OUT}/motion.json"))
 diff = [k for k in a if a[k] != b.get(k)]
 print("motion identical" if not diff else f"MOTION DIFF in {diff}")

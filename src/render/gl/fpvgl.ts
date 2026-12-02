@@ -1,0 +1,236 @@
+// render/gl/fpvgl.ts — first person on the GPU. Mirrors the CPU view: sky with clouds, distant terrain as
+// boxes, smooth ground near the camera with dithered colour, water, billboard trees/hedges/tufts, textured
+// buildings, windmill sails, ships and wakes, distance fog. Camera: planar depth, horizon line hz (pitch
+// shifts the horizon instead of tilting, so verticals stay vertical).
+import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
+import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
+import type {Program} from './glutil';
+import {HEAD,COMMON,WATER} from './glsl';
+import {boxFor,sweepCache} from './mapgl';
+import {buildNear,freeNear,N_IDX} from './nearchunk';
+import type {NearMesh} from './nearchunk';
+import {atlasTex,spriteRect} from './spriteatlas';
+import {buildMesh,freeMesh,makeAtlas,pushFaces,vaoFor,STRIDE} from './models';
+import type {Mesh,Atlas} from './models';
+import {bladeFaces,MODEL_FS_BODY} from './mapextras';
+import {abgr,lightRGB} from '../../core/color';
+import {CLOUD} from '../cpu/clouds';
+import {h32} from '../../core/noise';
+import {SIDEPAL} from '../../world/palette';
+import {L3,LXY} from '../../world/sun';
+import {CS,CSH,CM,BLD_STRIDE} from '../../world/chunk';
+import type {Chunk} from '../../world/chunk';
+import {chunks,chunkAt,ck,focus,qset,queue} from '../../world/stream';
+import {clock} from '../../app/state';
+import {cam,groundAt} from '../../game/player';
+import {SHIPS} from '../../game/ships';
+import {shipModel,shipPose} from '../cpu/ships';
+import {buildHouse,BLADE,STOCK} from '../cpu/models';
+import {tuftSprite} from '../cpu/sprites';
+import {FOGC,SKYT,SKYH,CLW,CLS,FOUND,FOAM} from '../cpu/palette';
+
+const FAR=420,TREE_R=150,NEAR=.1,FARCLIP=600;
+const CAM=`
+uniform vec4 u_fr;uniform vec4 u_pp;uniform vec3 u_cz;
+vec4 projF(vec2 rel,float z){float d=rel.x*u_fr.x+rel.y*u_fr.y,lat=rel.x*u_fr.z+rel.y*u_fr.w,n=u_cz.y,fa=u_cz.z;
+  return vec4(lat*u_pp.x/(u_pp.z*.5),d*(1.-2.*(u_pp.y-.5)/u_pp.w)+(z-u_cz.x)*2.*u_pp.x/u_pp.w,d*(fa+n)/(fa-n)-2.*fa*n/(fa-n),d);}
+float zndc(float d){float n=u_cz.y,fa=u_cz.z;return (fa+n)/(fa-n)-2.*fa*n/((fa-n)*d);}
+`;
+const FOG=`uniform vec3 u_FOGC,u_SKYH;const float FAR=${FAR}.;
+vec3 fog(vec3 c,float d){if(d<=70.)return c;return mixPix(c,u_FOGC,min(1.,pow((d-70.)/(FAR-70.),1.25)));}`;
+const FS_HEAD=HEAD+COMMON+FOG+CAM;
+
+// ── sky
+const SKY_FS=FS_HEAD+`uniform vec2 u_cxy;uniform vec3 u_SKYT,u_CLW,u_CLS;out vec4 o;
+void main(){int x=int(gl_FragCoord.x),yd=int(u_pp.w)-1-int(gl_FragCoord.y);float hz=u_pp.y;
+  if(float(yd)>=hz){o=vec4(u_FOGC,1.);return;}
+  float dyp=hz-float(yd),f=u_pp.x;vec3 skyc=floor(mix(u_SKYH,u_SKYT,clamp(dyp/(u_pp.w*.5),0.,1.))*255.+.5)/255.;
+  float tc=(260.-u_cz.x)*f/dyp,haze=clamp(tc/2600.,0.,1.),k=(float(x)+.5-u_pp.z*.5)/f;
+  ivec2 c=ivec2(floor(u_cxy+(u_fr.xy+u_fr.zw*k)*tc))+${OFF};
+  vec3 p=skyc;float cv=cloudCV(c);if(cv>114.){p=cv>140.?u_CLW:u_CLS;if(haze>0.)p=mixPix(p,skyc,haze);}
+  o=vec4(p,1.);}`;
+
+// ── distant terrain (box instances shared with the map view)
+const BOX_VS_HEAD=HEAD+CAM+`layout(location=0) in uvec4 a_b;layout(location=1) in vec4 a_col;layout(location=2) in vec2 a_f;
+uniform vec2 u_org;uniform ivec2 u_orgCell;flat out uvec4 v_b;flat out vec4 v_col;flat out vec2 v_f;flat out ivec2 v_c;out float v_d;
+void pass(vec2 rel){v_b=a_b;v_col=a_col;v_f=a_f;v_c=u_orgCell+ivec2(a_b.xy);v_d=rel.x*u_fr.x+rel.y*u_fr.y;}`;
+const BOXTOP_VS=BOX_VS_HEAD+`void main(){vec2 rel=u_org+vec2(a_b.xy)+vec2(float(gl_VertexID&1),float(gl_VertexID>>1));gl_Position=projF(rel,max(a_f.x,0.));pass(rel);}`;
+const BOXWALL_VS=BOX_VS_HEAD+`out float v_dpx;
+void main(){int d=int(a_b.z);float t=float(gl_VertexID&1),hs=float(gl_VertexID>>1);vec2 p0,p1;
+  if(d==0){p0=vec2(1,0);p1=vec2(1,1);}else if(d==1){p0=vec2(0,1);p1=vec2(0,0);}else if(d==2){p0=vec2(1,1);p1=vec2(0,1);}else{p0=vec2(0,0);p1=vec2(1,0);}
+  vec2 rel=u_org+vec2(a_b.xy)+mix(p0,p1,t);float z=mix(a_f.x,a_f.y,hs);gl_Position=projF(rel,z);pass(rel);
+  v_dpx=(a_f.x-z)*u_pp.x/max(v_d,.1);}`;
+const BOX_FS_HEAD=FS_HEAD+WATER+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;out vec4 o;`;
+const BOXTOP_FS=BOX_FS_HEAD+`void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);vec3 p;
+  if(v_f.x<0.){p=waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}else p=v_col.rgb;
+  o=vec4(fog(cloudMul(p,cl),d),1.);}`;
+const STRIPES=`vec3 cliff(vec3 q,int cl,float d,ivec2 c){q=fog(cloudMul(q,cl),d);vec3 q2=mulPix(q,vec3(.88,.88,.92));int yd=int(u_pp.w)-1-int(gl_FragCoord.y);
+  return ((yd+((c.x*7+c.y*3)&3))&7)==0?q2:q;}`;
+const BOXWALL_FS=BOX_FS_HEAD+`in float v_dpx;uniform vec3 u_FS[11];`+STRIPES+`
+void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);float rise=v_f.x-v_f.y,step=d<3.2?.03:d*.0095;
+  bool steep=rise>max(.5,step*1.5)&&rise*u_pp.x/d>4.&&v_dpx>=2.;
+  o=vec4(steep?cliff(u_FS[int(v_b.w)],cl,d,v_c):fog(cloudMul(v_col.rgb,cl),d),1.);}`;
+
+// ── smooth ground near the camera
+const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;out vec2 v_l;out vec2 v_rel;out float v_d;
+void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;gl_Position=projF(rel,max(a_h,0.));v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;}`;
+const GROUND_FS=FS_HEAD+WATER+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[11];
+in vec2 v_l;in vec2 v_rel;in float v_d;out vec4 o;`+STRIPES+`
+void main(){float d=v_d;if(d>FAR)discard;
+  ivec2 lc=clamp(ivec2(floor(v_l)),ivec2(0),ivec2(63));vec2 fr=v_l-vec2(lc);ivec2 t=lc+1;
+  uvec4 inf=texelFetch(u_inf,t,0);vec4 fl=texelFetch(u_fl,t,0);ivec2 wc=u_oc+lc+${OFF};int cl=cloudLevel(wc);vec3 p;
+  if((inf.a&3u)!=0u){p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
+  else if(inf.b>=8u&&inf.b<10u)p=u_FOUND;
+  else{ivec2 tj=t;
+    if(d<40.){ivec2 s8=u_oc*6+ivec2(floor(v_l*6.));float of=BAY[((s8.y&3)<<2)|(s8.x&3)]-.5;vec2 j=fr+of*.9;
+      tj=lc+ivec2(j.x>=1.?1:j.x<0.?-1:0,j.y>=1.?1:j.y<0.?-1:0)+1;uvec4 ni=texelFetch(u_inf,tj,0);if((ni.a&5u)!=0u||(ni.b>=8u&&ni.b<10u))tj=t;}
+    p=texelFetch(u_gc,tj,0).rgb;
+    if(d<55.){int sub=d<9.?16:8;ivec2 hc=u_oc*sub+ivec2(floor(v_l*float(sub)))+${OFF}*sub;float kf=.9+h32(hc.x,hc.y,5)*.1;p=mulPix(p,vec3(kf));}
+    float a=fl.x,b=texelFetch(u_fl,t+ivec2(1,0),0).x,c=texelFetch(u_fl,t+ivec2(0,1),0).x,e=texelFetch(u_fl,t+ivec2(1,1),0).x;
+    vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x);float step=d<3.2?.03:d*.0095,rise=dot(g,v_rel/d)*step;
+    if(rise>max(.5,step*1.5)&&rise*u_pp.x/d>4.){o=vec4(cliff(u_FS[inf.b],cl,d,wc),1.);return;}}
+  o=vec4(fog(cloudMul(p,cl),d),1.);}`;
+
+// ── billboards (trees, hedges, tufts): instance = chunk-local x,y, ground, height + atlas rect
+const BB_VS=HEAD+CAM+`layout(location=0) in vec4 a_i;layout(location=1) in vec4 a_r;uniform vec2 u_org;uniform ivec2 u_oc;uniform int u_flip;
+out vec2 v_uv;flat out vec4 v_r;flat out ivec2 v_c;flat out float v_d;
+void main(){vec2 rel=u_org+a_i.xy;float d=rel.x*u_fr.x+rel.y*u_fr.y;v_r=a_r;v_c=u_oc+ivec2(floor(a_i.xy))+${OFF};v_d=d;
+  if(d<.6){gl_Position=vec4(2.,2.,2.,1.);return;}
+  float lat=rel.x*u_fr.z+rel.y*u_fr.w,sc=u_pp.x/d,sx=u_pp.z*.5+lat*sc,by=u_pp.y+(u_cz.x-a_i.z)*sc,hs=a_i.w*sc,ws=hs*a_r.z/a_r.w;
+  float cx=float(gl_VertexID&1),cy=float(gl_VertexID>>1),x=sx-ws*.5+cx*ws,y=by-hs+cy*hs;
+  gl_Position=vec4(x/u_pp.z*2.-1.,1.-y/u_pp.w*2.,zndc(d),1.);
+  v_uv=vec2((u_flip==1?1.-cx:cx)*a_r.z,cy*a_r.w);}`;
+const BB_FS=FS_HEAD+`uniform sampler2D u_atlas;in vec2 v_uv;flat in vec4 v_r;flat in ivec2 v_c;flat in float v_d;out vec4 o;
+void main(){if(v_d>FAR)discard;ivec2 t=ivec2(v_r.xy)+clamp(ivec2(floor(v_uv)),ivec2(0),ivec2(v_r.zw)-1);vec4 c=texelFetch(u_atlas,t,0);if(c.a<.5)discard;
+  o=vec4(fog(cloudMul(c.rgb,cloudLevel(v_c)),v_d),1.);}`;
+
+// ── textured models (buildings, sails, ships)
+const MODEL_VS=HEAD+CAM+`layout(location=0) in vec3 a_p;layout(location=1) in vec2 a_uv;layout(location=2) in vec4 a_rect;layout(location=3) in vec3 a_n;layout(location=4) in float a_dbl;
+uniform mat4 u_m;uniform vec2 u_nrot;out vec2 v_uv;flat out vec4 v_rect;flat out vec3 v_n;flat out float v_dbl;out float v_d;out vec3 v_w;
+void main(){vec4 w=u_m*vec4(a_p,1.);v_w=w.xyz;v_dbl=a_dbl;gl_Position=projF(w.xy,w.z);v_d=w.x*u_fr.x+w.y*u_fr.y;v_uv=a_uv;v_rect=a_rect;
+  v_n=vec3(a_n.x*u_nrot.x-a_n.y*u_nrot.y,a_n.x*u_nrot.y+a_n.y*u_nrot.x,a_n.z);}`;
+const MODEL_FS=FS_HEAD+MODEL_FS_BODY+`in float v_d;in vec3 v_w;uniform int u_cl;out vec4 o;
+void main(){if(v_dbl<.5&&dot(v_n,vec3(-v_w.xy,u_cz.x-v_w.z))<=0.)discard;vec4 c=modelTexel();if(c.a<.5)discard;o=vec4(fog(cloudMul(modelLight(c.rgb),u_cl),v_d),1.);}`;
+
+// ── wake foam: screen pixels with a depth
+const PTS_VS=HEAD+CAM+`layout(location=0) in vec3 a_p;layout(location=1) in vec4 a_c;out vec4 v_c;
+void main(){gl_PointSize=1.;gl_Position=vec4((a_p.x+.5)/u_pp.z*2.-1.,1.-(a_p.y+.5)/u_pp.w*2.,zndc(a_p.z),1.);v_c=a_c;}`;
+const PTS_FS=HEAD+`in vec4 v_c;out vec4 o;void main(){o=v_c;}`;
+
+let P_sky:Program,P_top:Program,P_wall:Program,P_gnd:Program,P_bb:Program,P_model:Program,P_pts:Program,ready=false;
+const near=new Map<Chunk,NearMesh>();const bldMeshes=new Map<number,Mesh>();const shipMeshes:Mesh[]=[];
+let bladeAtlas:Atlas,dynBuf:WebGLBuffer,dynVao:WebGLVertexArrayObject,tuftBuf:WebGLBuffer,tuftVao:WebGLVertexArrayObject,ptsBuf:WebGLBuffer,ptsVao:WebGLVertexArrayObject;
+let sweepN=0;
+function init(){
+  P_sky=program(gl,FULLSCREEN_VS,SKY_FS,'fpv-sky');P_top=program(gl,BOXTOP_VS,BOXTOP_FS,'fpv-tops');P_wall=program(gl,BOXWALL_VS,BOXWALL_FS,'fpv-walls');
+  P_gnd=program(gl,GROUND_VS,GROUND_FS,'fpv-ground');P_bb=program(gl,BB_VS,BB_FS,'fpv-billboards');P_model=program(gl,MODEL_VS,MODEL_FS,'fpv-model');
+  P_pts=program(gl,PTS_VS,PTS_FS,'fpv-points');
+  bladeAtlas=makeAtlas([BLADE,STOCK]);dynBuf=gl.createBuffer()!;dynVao=vaoFor(dynBuf);
+  tuftBuf=gl.createBuffer()!;tuftVao=gl.createVertexArray()!;gl.bindVertexArray(tuftVao);gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,32,0);gl.vertexAttribDivisor(0,1);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,32,16);gl.vertexAttribDivisor(1,1);
+  ptsBuf=gl.createBuffer()!;ptsVao=gl.createVertexArray()!;gl.bindVertexArray(ptsVao);gl.bindBuffer(gl.ARRAY_BUFFER,ptsBuf);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
+  gl.bindVertexArray(null);ready=true;
+}
+function sweepNear(){if(++sweepN%60)return;for(const[ch,m]of near)if(chunks.get(ck(ch.cx,ch.cy))!==ch){freeNear(m);near.delete(ch);}}
+
+export function renderFPVGL(W:number,H:number,S:number,buildAll=false){
+  if(!ready)init();
+  targets(W,H);sweepCache();sweepNear();
+  const fx=Math.cos(cam.yaw),fy=Math.sin(cam.yaw),rx=-fy,ry=fx,f=Math.max(W*.72,H*.5),hz=Math.round(H*.4+cam.pitch*H),t=clock.time;
+  // chunks in range: request missing ones, split into near (smooth ground + billboards) and far (boxes)
+  const mcx=Math.floor((cam.x-FAR)/CS),mcy=Math.floor((cam.y-FAR)/CS),gw=Math.floor((cam.x+FAR)/CS)-mcx+1,gh=Math.floor((cam.y+FAR)/CS)-mcy+1;
+  focus.x=cam.x;focus.y=cam.y;focus.r=FAR/CS+3;
+  const nearList:Chunk[]=[],farList:Chunk[]=[];
+  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const cx=mcx+i,cy=mcy+j;const dx=Math.max(0,Math.abs(cam.x-(cx+.5)*CS)-CS/2),dy=Math.max(0,Math.abs(cam.y-(cy+.5)*CS)-CS/2),dd=Math.hypot(dx,dy);if(dd>FAR)continue;
+    const k=ck(cx,cy),ch=chunks.get(k);if(!ch){if(!qset.has(k)){qset.add(k);queue.push([cx,cy]);}continue;}
+    // skip chunks entirely behind the camera
+    const ccx=(cx+.5)*CS-cam.x,ccy=(cy+.5)*CS-cam.y;if(ccx*fx+ccy*fy<-CS*.75)continue;
+    (dd<TREE_R?nearList:farList).push(ch);}
+  const t0=performance.now(),budget=()=>buildAll||performance.now()-t0<6;
+  nearList.sort((a,b)=>dist(a)-dist(b));
+  for(const ch of nearList){const m=near.get(ch);if(!m&&budget())near.set(ch,buildNear(ch));else if(m&&!m.complete&&budget()&&neighboursReady(ch)){freeNear(m);near.set(ch,buildNear(ch));}}
+  // passes
+  gl.bindFramebuffer(gl.FRAMEBUFFER,T.postFbo);gl.viewport(0,0,W,H);gl.clearBufferfi(gl.DEPTH_STENCIL,0,1,0);
+  gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+  const camU=(p:Program)=>{gl.useProgram(p.prog);commonUniforms(p,t);gl.uniform4f(p.u.u_fr,fx,fy,rx,ry);gl.uniform4f(p.u.u_pp,f,hz,W,H);gl.uniform3f(p.u.u_cz,cam.z,NEAR,FARCLIP);
+    if(p.u.u_FOGC)gl.uniform3fv(p.u.u_FOGC,rgbOfABGR(FOGC));if(p.u.u_SKYH)gl.uniform3fv(p.u.u_SKYH,rgbOfHex(SKYH));};
+  // sky
+  gl.disable(gl.DEPTH_TEST);camU(P_sky);gl.uniform2f(P_sky.u.u_cxy,cam.x,cam.y);gl.uniform3fv(P_sky.u.u_SKYT,rgbOfHex(SKYT));
+  gl.uniform3fv(P_sky.u.u_CLW,rgbOfHex(CLW));gl.uniform3fv(P_sky.u.u_CLS,rgbOfHex(CLS));gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
+  // distant boxes
+  const fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY),FS=flatRGB(SIDEPAL.map(c=>rgbOfABGR(abgr(lightRGB(c,fsd)))));
+  for(const p of[P_top,P_wall]){camU(p);if(p===P_wall)gl.uniform3fv(p.u.u_FS,FS);
+    for(const ch of farList){const m=boxFor(ch,budget());if(!m)continue;gl.uniform2f(p.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(p.u.u_orgCell,ch.cx*CS+OFF,ch.cy*CS+OFF);
+      if(p===P_top){gl.bindVertexArray(m.tops);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTops);}else if(m.nWalls){gl.bindVertexArray(m.walls);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nWalls);}}}
+  // near ground
+  camU(P_gnd);gl.uniform3fv(P_gnd.u.u_FOUND,rgbOfABGR(FOUND));gl.uniform3fv(P_gnd.u.u_FS,FS);
+  gl.uniform1i(P_gnd.u.u_gc,0);gl.uniform1i(P_gnd.u.u_inf,1);gl.uniform1i(P_gnd.u.u_fl,2);
+  for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_gnd.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(P_gnd.u.u_oc,ch.cx*CS,ch.cy*CS);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,m.gc);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,m.inf);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,m.fl);
+    gl.bindVertexArray(m.ground);gl.drawElements(gl.TRIANGLES,N_IDX,gl.UNSIGNED_SHORT,0);}
+  // buildings, sails, ships
+  camU(P_model);gl.uniform3f(P_model.u.u_L3,L3.x,L3.y,L3.z);gl.uniform1i(P_model.u.u_atlas,0);gl.activeTexture(gl.TEXTURE0);
+  const cloudAt=(x:number,y:number)=>cloudLevelJS(Math.floor(x)+OFF,Math.floor(y)+OFF,t);
+  gl.uniform1i(P_model.u.u_lit,0);gl.uniform2f(P_model.u.u_nrot,1,0);
+  const mills:Chunk[]=[];
+  for(const ch of nearList){const Bl=ch.bld;if(!Bl.length)continue;let hasMill=false;
+    for(let i=0;i<Bl.length;i+=BLD_STRIDE){const ox=Bl[i]-cam.x,oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
+      if(Bl[i+8]===4)hasMill=true;
+      const id=Bl[i+10]*7+Bl[i+8];let m=bldMeshes.get(id);
+      if(!m){if(!budget())continue;m=buildMesh(buildHouse(Array.from(Bl.subarray(i,i+BLD_STRIDE))),Bl[i],Bl[i+1]);bldMeshes.set(id,m);
+        if(bldMeshes.size>260){const k0=bldMeshes.keys().next().value!;freeMesh(bldMeshes.get(k0)!);bldMeshes.delete(k0);}}
+      gl.uniformMatrix4fv(P_model.u.u_m,false,translate(ox,oy,0));gl.uniform1i(P_model.u.u_cl,cloudAt(Bl[i],Bl[i+1]));
+      gl.bindTexture(gl.TEXTURE_2D,m.atlas);gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.count);}
+    if(hasMill)mills.push(ch);}
+  if(mills.length){const faces=bladeFaces(mills,t);gl.bindTexture(gl.TEXTURE_2D,bladeAtlas.tex);gl.uniformMatrix4fv(P_model.u.u_m,false,translate(0,0,0));
+    for(let k=0;k<faces.length;k+=4){const v:number[]=[];pushFaces(v,faces.slice(k,k+4),bladeAtlas,cam.x,cam.y);const hub=faces[k].pts[0];
+      gl.uniform1i(P_model.u.u_cl,cloudAt(hub[0],hub[1]));gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);
+      gl.bindVertexArray(dynVao);gl.drawArrays(gl.TRIANGLES,0,v.length/STRIDE);}}
+  gl.uniform1i(P_model.u.u_lit,1);gl.uniform1i(P_model.u.u_cl,0);
+  const foam=rgbOfABGR(FOAM),pts:number[]=[];
+  for(const sh of SHIPS){const ox=sh.x-cam.x,oy=sh.y-cam.y,d=ox*fx+oy*fy;if(d<-10||d>FAR)continue;
+    const m=shipMeshes[sh.v]||(shipMeshes[sh.v]=buildMesh(shipModel(sh.v)));const ps=shipPose(sh);
+    gl.uniformMatrix4fv(P_model.u.u_m,false,new Float32Array([ps.c,ps.s,0,0,-ps.s,ps.c,ps.rl,0,0,0,1,0,ox,oy,ps.z,1]));gl.uniform2f(P_model.u.u_nrot,ps.c,ps.s);
+    gl.bindTexture(gl.TEXTURE_2D,m.atlas);gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.count);
+    for(const tp of sh.trail){const age=t-tp.t;if(age>8)continue;const a=(1-age/8)*.8,spread=1.5+age*1.1,px=-Math.sin(tp.hd),py=Math.cos(tp.hd);
+      for(const sd of[-1,1])for(let k=-1;k<=1;k++){const wx=tp.x+px*spread*sd+Math.cos(tp.hd)*k*.6-cam.x,wy=tp.y+py*spread*sd+Math.sin(tp.hd)*k*.6-cam.y,dz=wx*fx+wy*fy;if(dz<.5)continue;
+        const X=Math.round(W/2+(wx*rx+wy*ry)*f/dz),Y=Math.round(hz+cam.z*f/dz);if(X<0||Y<0||X>=W||Y>=H)continue;pts.push(X,Y,dz,foam[0],foam[1],foam[2],a);}}}
+  // billboards: trees and hedges per near chunk, then tufts around the feet
+  camU(P_bb);gl.uniform1i(P_bb.u.u_atlas,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex());
+  gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);
+  for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_bb.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(P_bb.u.u_oc,ch.cx*CS,ch.cy*CS);
+    if(m.trees){gl.bindVertexArray(m.trees);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTrees);}
+    if(m.hedges){gl.bindVertexArray(m.hedges);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nHedges);}}
+  const tufts=tuftList(fx,fy,rx,ry,f,W);
+  if(tufts.length){gl.uniform2f(P_bb.u.u_org,-cam.x+Math.floor(cam.x),-cam.y+Math.floor(cam.y));gl.uniform2i(P_bb.u.u_oc,Math.floor(cam.x),Math.floor(cam.y));
+    gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tufts),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,tufts.length/8);}
+  // wake foam last, blended, depth-tested
+  if(pts.length){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);camU(P_pts);
+    gl.bindBuffer(gl.ARRAY_BUFFER,ptsBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pts),gl.DYNAMIC_DRAW);gl.bindVertexArray(ptsVao);gl.drawArrays(gl.POINTS,0,pts.length/7);
+    gl.depthMask(true);gl.disable(gl.BLEND);}
+  gl.bindVertexArray(null);
+  blit(T.colB!,S,false);
+}
+const dist=(c:Chunk)=>Math.hypot((c.cx+.5)*CS-cam.x,(c.cy+.5)*CS-cam.y);
+function neighboursReady(ch:Chunk){for(const[dx,dy]of[[1,0],[0,1],[1,1],[-1,0],[0,-1],[-1,-1],[1,-1],[-1,1]])if(!chunks.get(ck(ch.cx+dx,ch.cy+dy)))return false;return true;}
+const translate=(x:number,y:number,z:number)=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1]);
+function cloudLevelJS(ix:number,iy:number,t:number){const cox=Math.floor(t*7),coy=Math.floor(t*3.2);
+  const cv=CLOUD[((((iy+coy)>>2)&255)<<8)|(((ix-cox)>>2)&255)];return cv>140?2:cv>114?1:0;}
+
+/** grass and heather tufts on a jittered grid around the camera (same choice rules as the CPU view) */
+function tuftList(fx:number,fy:number,rx:number,ry:number,f:number,W:number):number[]{
+  const out:number[]=[],CRr=17,CG=.8,bx=Math.floor(cam.x),by=Math.floor(cam.y);
+  for(let gy=Math.floor((cam.y-CRr)/CG);gy<=Math.floor((cam.y+CRr)/CG);gy++)for(let gx=Math.floor((cam.x-CRr)/CG);gx<=Math.floor((cam.x+CRr)/CG);gx++){
+    const hp=h32(gx,gy,70);if(hp>.42)continue;
+    const wx=(gx+.1+.8*h32(gx,gy,71))*CG,wy=(gy+.1+.8*h32(gx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1||d>CRr)continue;
+    const lat=ox*rx+oy*ry,sx=W/2+lat*f/d;if(sx<-20||sx>W+20)continue;
+    const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
+    if(g<.15||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue;
+    let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
+    const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
+    const r=spriteRect(tuftSprite(cls,((gx*3+gy)&3)%3));out.push(wx-bx,wy-by,z,ht,...r);}
+  return out;
+}

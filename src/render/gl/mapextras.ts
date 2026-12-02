@@ -17,18 +17,18 @@ import {FOAM} from '../cpu/palette';
 import {L3} from '../../world/sun';
 import {abgr} from '../../core/color';
 
-const MODEL_VS=HEAD+`layout(location=0) in vec3 a_p;layout(location=1) in vec2 a_uv;layout(location=2) in vec4 a_rect;layout(location=3) in vec3 a_n;
+const MODEL_VS=HEAD+`layout(location=0) in vec3 a_p;layout(location=1) in vec2 a_uv;layout(location=2) in vec4 a_rect;layout(location=3) in vec3 a_n;layout(location=4) in float a_dbl;
 uniform mat4 u_m;uniform vec2 u_nrot;uniform vec4 u_cam;uniform vec4 u_scr;uniform vec2 u_dr;const float FY=${FY},FZ=${FZ};
-out vec2 v_uv;flat out vec4 v_rect;flat out vec3 v_n;
-void main(){vec4 w=u_m*vec4(a_p,1.);float u=w.x*u_cam.x+w.y*u_cam.y,v=w.x*u_cam.z+w.y*u_cam.w;
+out vec2 v_uv;flat out vec4 v_rect;flat out vec3 v_n;flat out float v_dbl;
+void main(){v_dbl=a_dbl;vec4 w=u_m*vec4(a_p,1.);float u=w.x*u_cam.x+w.y*u_cam.y,v=w.x*u_cam.z+w.y*u_cam.w;
   float sx=u_scr.z+u,sy=u_scr.w-v*FY-w.z*FZ-.5;
   gl_Position=vec4(sx/u_scr.x*2.-1.,1.-sy/u_scr.y*2.,((FZ*v-FY*w.z)-u_dr.x)*u_dr.y*2.-1.,1.);
   v_uv=a_uv;v_rect=a_rect;v_n=vec3(a_n.x*u_nrot.x-a_n.y*u_nrot.y,a_n.x*u_nrot.y+a_n.y*u_nrot.x,a_n.z);}`;
 export const MODEL_FS_BODY=`
-in vec2 v_uv;flat in vec4 v_rect;flat in vec3 v_n;uniform sampler2D u_atlas;uniform int u_lit;uniform vec3 u_L3;
+in vec2 v_uv;flat in vec4 v_rect;flat in vec3 v_n;flat in float v_dbl;uniform sampler2D u_atlas;uniform int u_lit;uniform vec3 u_L3;
 vec4 modelTexel(){ivec2 t=clamp(ivec2(floor(v_uv)),ivec2(v_rect.xy),ivec2(v_rect.zw)-1);return texelFetch(u_atlas,t,0);}
 vec3 modelLight(vec3 p){if(u_lit==0)return p;float lf=clamp(1.+.85*(dot(v_n,u_L3)-u_L3.z),.5,1.3);return lf==1.?p:mulPix(p,vec3(lf,lf,lf*1.02));}`;
-const MODEL_FS=HEAD+COMMON+MODEL_FS_BODY+`out vec4 o;void main(){vec4 c=modelTexel();if(c.a<.5)discard;o=vec4(modelLight(c.rgb),1.);}`;
+const MODEL_FS=HEAD+COMMON+MODEL_FS_BODY+`uniform vec3 u_view;out vec4 o;void main(){if(v_dbl<.5&&dot(v_n,u_view)>=0.)discard;vec4 c=modelTexel();if(c.a<.5)discard;o=vec4(modelLight(c.rgb),1.);}`;
 const PTS_VS=HEAD+`layout(location=0) in vec2 a_xy;layout(location=1) in vec4 a_c;uniform vec2 u_wh;out vec4 v_c;
 void main(){gl_PointSize=1.;gl_Position=vec4((a_xy.x+.5)/u_wh.x*2.-1.,1.-(a_xy.y+.5)/u_wh.y*2.,0.,1.);v_c=a_c;}`;
 const PTS_FS=HEAD+`in vec4 v_c;uniform sampler2D u_mask;uniform int u_onWater;out vec4 o;
@@ -51,7 +51,7 @@ export function bladeFaces(grid:(import('../../world/chunk').Chunk|null)[],t:num
   const out:Face[]=[];
   for(const ch of grid){if(!ch||!ch.bld.length)continue;const Bl=ch.bld;
     for(let i=0;i<Bl.length;i+=11){if(Bl[i+8]!==4)continue;const qs=millBlades(millInfo(Bl,i),t,[]);
-      qs.forEach((q:number[][],k:number)=>out.push({pts:q.map((p,j)=>[p[0],p[1],p[2],k&1?[0,3,3,0][j]:[0,0,BLADE.w,BLADE.w][j],k&1?[0,0,8,8][j]:[0,BLADE.h,BLADE.h,0][j]]),tex:k&1?STOCK:BLADE,n:[0,0,1]}));}}
+      qs.forEach((q:number[][],k:number)=>out.push({pts:q.map((p,j)=>[p[0],p[1],p[2],k&1?[0,3,3,0][j]:[0,0,BLADE.w,BLADE.w][j],k&1?[0,0,8,8][j]:[0,BLADE.h,BLADE.h,0][j]]),tex:k&1?STOCK:BLADE,n:[0,0,1],dbl:1}));}}
   return out;
 }
 
@@ -62,7 +62,7 @@ export function drawMapExtras(mf:MapFrame,W:number,H:number,dmin:number,dmax:num
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
   gl.useProgram(modelP.prog);commonUniforms0(modelP);
   gl.uniform4f(modelP.u.u_cam,Rx,Ry,Fx,Fy);gl.uniform4f(modelP.u.u_scr,W,H,cx,cy);gl.uniform2f(modelP.u.u_dr,dmin,1/(dmax-dmin));
-  gl.uniform3f(modelP.u.u_L3,L3.x,L3.y,L3.z);gl.uniform1i(modelP.u.u_atlas,0);gl.activeTexture(gl.TEXTURE0);
+  gl.uniform3f(modelP.u.u_L3,L3.x,L3.y,L3.z);gl.uniform3f(modelP.u.u_view,Fx*FZ,Fy*FZ,-FY);gl.uniform1i(modelP.u.u_atlas,0);gl.activeTexture(gl.TEXTURE0);
   // windmill sails (unlit, double-sided)
   const blades=bladeFaces(grid,t);
   if(blades.length){const v:number[]=[];pushFaces(v,blades,bladeAtlas,MC.x,MC.y);

@@ -15,10 +15,9 @@ float h32(int x,int y,int s){
 uniform sampler2D u_cloud;   // 256×256 cloud cover (R8)
 uniform ivec2 u_co;          // cloud drift: (cox, coy)
 // 0 = sun, 1 = thin cloud shadow, 2 = thick; c = world cell + OFF (positive)
-int cloudLevel(ivec2 c){
-  float cv=texelFetch(u_cloud,ivec2(((c.x-u_co.x)>>2)&255,((c.y+u_co.y)>>2)&255),0).r*255.+BAY[((c.y&3)<<2)|(c.x&3)]*22.;
-  return cv>140.5?2:cv>114.5?1:0;
-}
+float cloudCV(ivec2 c){return texelFetch(u_cloud,ivec2(((c.x-u_co.x)>>2)&255,((c.y+u_co.y)>>2)&255),0).r*255.+BAY[((c.y&3)<<2)|(c.x&3)]*22.;}
+int cloudLevel(ivec2 c){float cv=cloudCV(c);return cv>140.?2:cv>114.?1:0;}
+vec3 mixPix(vec3 p,vec3 q,float t){return floor((p+(q-p)*t)*255.+.001)/255.;}
 vec3 mulPix(vec3 c,vec3 f){return floor(min(c*255.*f,255.)+.001)/255.;}
 vec3 cloudMul(vec3 c,int cl){return cl==2?mulPix(c,vec3(.72,.77,.85)):cl==1?mulPix(c,vec3(.86,.88,.92)):c;}
 `;
