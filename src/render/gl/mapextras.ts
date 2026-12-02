@@ -15,6 +15,7 @@ import {BLADE,STOCK,millBlades} from '../cpu/models';
 import {FOAM} from '../cpu/palette';
 import {L3} from '../../world/sun';
 import {mapOverlay} from '../overlays';
+import {constructionSites} from '../models/construction';
 
 const MODEL_VS=HEAD+`layout(location=0) in vec3 a_p;layout(location=1) in vec2 a_uv;layout(location=2) in vec4 a_rect;layout(location=3) in vec3 a_n;layout(location=4) in float a_dbl;
 uniform mat4 u_m;uniform vec2 u_nrot;uniform vec4 u_cam;uniform vec4 u_scr;uniform vec2 u_dr;const float FY=${FY},FZ=${FZ};
@@ -44,6 +45,11 @@ function init(){
   gl.bindVertexArray(null);ready=true;
 }
 const ID=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+/** texture atlases for buildings under construction, by building id (shared with first person) */
+const siteAtlases=new Map<number,{n:number,a:Atlas}>();
+export function siteAtlas(id:number,texs:import('./models').Tex[]):Atlas{const c=siteAtlases.get(id);if(c&&c.n===texs.length&&texs.every(t=>c.a.place.has(t)))return c.a;
+  if(c)gl.deleteTexture(c.a.tex);const a=makeAtlas(texs);siteAtlases.set(id,{n:texs.length,a});
+  if(siteAtlases.size>24){const k=siteAtlases.keys().next().value!;gl.deleteTexture(siteAtlases.get(k)!.a.tex);siteAtlases.delete(k);}return a;}
 
 /** the four sails of every visible windmill, as textured quads (same geometry as the CPU view) */
 export function bladeFaces(grid:(import('../../world/chunk').Chunk|null)[],t:number):Face[]{
@@ -68,6 +74,11 @@ export function drawMapExtras(mf:MapFrame,W:number,H:number,dmin:number,dmax:num
     gl.bindBuffer(gl.ARRAY_BUFFER,bladeBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);
     gl.uniformMatrix4fv(modelP.u.u_m,false,ID);gl.uniform2f(modelP.u.u_nrot,1,0);gl.uniform1i(modelP.u.u_lit,0);
     gl.bindTexture(gl.TEXTURE_2D,bladeAtlas.tex);gl.bindVertexArray(bladeVao);gl.drawArrays(gl.TRIANGLES,0,v.length/STRIDE);}
+  // buildings going up (pre-lit like the building models)
+  gl.uniformMatrix4fv(modelP.u.u_m,false,ID);gl.uniform2f(modelP.u.u_nrot,1,0);gl.uniform1i(modelP.u.u_lit,0);
+  for(const st of constructionSites()){const at=siteAtlas(st.id,st.texs),v:number[]=[];pushFaces(v,st.faces,at,MC.x,MC.y);
+    gl.bindTexture(gl.TEXTURE_2D,at.tex);gl.bindBuffer(gl.ARRAY_BUFFER,bladeBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(bladeVao);gl.drawArrays(gl.TRIANGLES,0,v.length/STRIDE);}
   // ships
   const pts:number[]=[];const foam=rgbOfABGR(FOAM);
   gl.uniform1i(modelP.u.u_lit,1);

@@ -4,6 +4,8 @@ import {genChunk} from './chunkgen';
 import {CS,CSH,CM} from './chunk';
 import type {Chunk} from './chunk';
 import {clamp} from '../core/math';
+import {setEdits,edits,changedChunks} from './edits';
+import type {Edits} from './edits';
 
 /** The worker bundle (src/world/worker.ts), inlined as text by the build so the page stays a single file. */
 declare const __WORKER_SRC__: string;
@@ -25,19 +27,40 @@ export function startWorkers(seed:number){
     const url=URL.createObjectURL(new Blob([__WORKER_SRC__],{type:'text/javascript'}));
     const n=clamp((navigator.hardwareConcurrency||4)-1,1,3);
     for(let i=0;i<n;i++){const w=new Worker(url) as GenWorker;w.busy=0;w.postMessage({seed});
-      w.onmessage=e=>{const c:Chunk=e.data,k=ck(c.cx,c.cy);chunks.set(k,c);qset.delete(k);w.busy--;inflight--;};
+      w.onmessage=e=>{const c:Chunk=e.data,k=ck(c.cx,c.cy);w.busy--;inflight--;receive(k,c);};
       w.onerror=()=>{for(const x of WORKERS)x.terminate();WORKERS.length=0;inflight=0;qset.clear();queue.length=0;};
       WORKERS.push(w);}
   }catch(_){WORKERS.length=0;}
 }
 
+// ── player edits: changing them regenerates the affected chunks in place (the old chunk stays until the new one lands)
+/** chunk key → edits version its contents must reflect */
+const needV=new Map<number,number>();const regen=new Set<number>();
+export function setWorldEdits(e:Edits){
+  const prev=edits();setEdits(e);for(const w of WORKERS)w.postMessage({edits:e});
+  for(const[cx,cy]of changedChunks(prev,e,CS)){const k=ck(cx,cy);needV.set(k,e.version);if(chunks.has(k))regen.add(k);}
+}
+function receive(k:number,c:Chunk){
+  qset.delete(k);
+  if((needV.get(k)??0)>(c.v??0)){if(!chunks.has(k))chunks.set(k,c);regen.add(k);return;} // made before the latest edit: show it, but redo it
+  chunks.set(k,c);
+}
+function pumpRegen(){
+  for(const k of regen){
+    const cx=Math.floor(k/65536)-32768,cy=(k%65536)-32768;
+    if(WORKERS.length){const w=WORKERS.reduce((a,b)=>a.busy<=b.busy?a:b);if(w.busy>=4)return;w.busy++;inflight++;w.postMessage({cx,cy});}
+    else{const c=genChunk(cx,cy);c.v=edits().version;receive(k,c);}
+    regen.delete(k);
+  }
+}
 export function pumpGen(){
+  if(regen.size)pumpRegen();
   if(!queue.length)return;
   const ccx=focus.x/CS,ccy=focus.y/CS,R=focus.r;
   queue.sort((a,b)=>((b[0]-ccx)**2+(b[1]-ccy)**2)-((a[0]-ccx)**2+(a[1]-ccy)**2));
   const next=()=>{while(queue.length){const q=queue.pop()!;if(Math.hypot(q[0]+.5-ccx,q[1]+.5-ccy)<R)return q;qset.delete(ck(q[0],q[1]));}return null;};
   if(WORKERS.length){for(const w of WORKERS)while(w.busy<3){const q=next();if(!q)break;w.busy++;inflight++;w.postMessage({cx:q[0],cy:q[1]});}}
-  else{const t0=performance.now();while(performance.now()-t0<9){const q=next();if(!q)break;const k=ck(q[0],q[1]);qset.delete(k);if(!chunks.has(k))chunks.set(k,genChunk(q[0],q[1]));}}
+  else{const t0=performance.now();while(performance.now()-t0<9){const q=next();if(!q)break;const k=ck(q[0],q[1]);qset.delete(k);if(!chunks.has(k)){const c=genChunk(q[0],q[1]);c.v=edits().version;chunks.set(k,c);}}}
   if(chunks.size>1000)for(const[k,ch]of chunks)if(Math.hypot(ch.cx+.5-ccx,ch.cy+.5-ccy)>R+8)chunks.delete(k);
 }
 export const chunkAt=(ix:number,iy:number)=>chunks.get(ck(ix>>CSH,iy>>CSH));

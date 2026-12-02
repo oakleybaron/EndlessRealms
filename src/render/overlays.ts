@@ -5,6 +5,7 @@ import {projectMap,MV} from './mapcam';
 import {P} from '../game/player';
 import {game} from '../game/state';
 import {placing} from '../ui/placement';
+import {ghost} from '../ui/build';
 import {clock} from '../app/state';
 import {topAt} from '../world/stream';
 
@@ -38,6 +39,14 @@ export function mapOverlay(W:number,H:number):number[]{
   const s=game.settlement;
   if(s){claim(s.cell[0]+.5,s.cell[1]+.5,s.radius,0xf6e7b8,.9);if(!(placing.active&&placing.moving&&placing.ghost))banner(s.cell[0]+.5,s.cell[1]+.5,null,1);}
   if(placing.active&&placing.ghost){const[gx,gy]=placing.ghost,c=placing.ok?0x8fe07a:0xe0614f;claim(gx+.5,gy+.5,s?s.radius:20,c,.85);banner(gx+.5,gy+.5,c,.85);}
+  // build tools: the footprint being placed, the square under the road tool, the building picked for demolition
+  const rect=(r:{x0:number,y0:number,x1:number,y1:number},c:number,a:number,dash:boolean)=>{const col=rgb(c),sh=rgb(0x1f2c38);let k=0;
+    const edge=(ax:number,ay:number,bx:number,by:number)=>{const L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.ceil(L/.7));
+      for(let i=0;i<n;i++,k++){if(dash&&k%4===3)continue;const x=ax+(bx-ax)*i/n,y=ay+(by-ay)*i/n,z=ground(x,y);if(z===null)continue;const[sx,sy]=projectMap(x,y,z);put(sx,sy+1,sh,.45*a);put(sx,sy,col,a);}};
+    edge(r.x0,r.y0,r.x1,r.y0);edge(r.x1,r.y0,r.x1,r.y1);edge(r.x1,r.y1,r.x0,r.y1);edge(r.x0,r.y1,r.x0,r.y0);};
+  if(ghost.mode==='building'&&ghost.rect)rect(ghost.rect,ghost.ok?0x8fe07a:0xe0614f,.95,false);
+  if(ghost.mode==='road'&&ghost.cell)rect({x0:ghost.cell[0],y0:ghost.cell[1],x1:ghost.cell[0]+1,y1:ghost.cell[1]+1},0xf6e7b8,.95,false);
+  if(ghost.mode==='demolish'&&ghost.sel)rect(ghost.sel,0xe8a33a,.95,true);
   // the explorer marker, where you last stood
   if(P.placed){const[sx,sy]=projectMap(P.x,P.y,Math.max(0,P.z)),bob=Math.round(Math.sin(clock.time*4)*1.2),C:Record<string,[number,number,number]>={w:rgb(0xf1d6b0),r:rgb(0xb8402f)};
     for(let r=0;r<5;r++)for(let c=0;c<5;c++){const k=MK[r][c];if(k!=='.')put(sx-2+c,sy-5+r,C[k],1);}

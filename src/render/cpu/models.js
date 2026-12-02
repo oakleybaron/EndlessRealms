@@ -2,6 +2,7 @@
 import {abgr,lightRGB,mix} from '../../core/color';
 import {TAU,clamp,mulberry32} from '../../core/math';
 import {h32} from '../../core/noise';
+import {height} from '../../world/terrain';
 import {L3} from '../../world/sun';
 
 // ── 3D buildings: pixel-art textured walls and roofs, rasterised with a depth buffer
@@ -71,9 +72,10 @@ function roofTex(rs,col,lenU,slope,snow,seed){
 function litTex(t,l){const out=new Uint32Array(t.w*t.h);for(let i=0;i<out.length;i++)out[i]=t.px[i]<0?0:abgr(lightRGB(t.px[i],l));return{w:t.w,h:t.h,px:out};}
 export const faceLight=(nx,ny,nz)=>clamp(1+.85*(nx*L3.x+ny*L3.y+nz*L3.z-L3.z),.5,1.3);
 export function buildHouse(B){
-  const[x,y,a,b,rot,roof,wall,h,kind,snow,id]=B;const[ws,rs]=styleOf(wall,roof);
+  const[x,y,a,b,rot,roof,wall,h,kind,flags,id]=B;const[ws,rs]=styleOf(wall,roof),snow=flags&1,player=flags&4;
+  if(kind>=5)return buildPlayerKind(B,rs);
   const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
-  const faces=[],R=mulberry32(id),shutter=[0x4c6b4a,0x5a6f8c,0x8c4a3a,0x6e5a3a][(R()*4)|0];
+  const faces=[],R=mulberry32(id),shutter=player?0x3a5a9a:[0x4c6b4a,0x5a6f8c,0x8c4a3a,0x6e5a3a][(R()*4)|0];
   const face=(pts,uv,tex,n)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n});
   if(kind===2){ // church tower with a pyramid spire
     const top=h+11,apex=top+a*2.6;
@@ -87,7 +89,7 @@ export function buildHouse(B){
   }
   if(kind===4)return buildMill(B,ws,rs);
   const WH=kind===1?4.2:kind===3?3.1:2.6,zw=h+WH,zr=zw+b*.95+.5,o=.35,ze=zw-o*.95,winN=Math.max(1,Math.round(a*2/2.3)),seed=id&65535;
-  const church=kind===1,doorSide=R()<.5?1:-1;
+  const church=kind===1,rd=R(),doorSide=player?((flags&2)?1:-1):rd<.5?1:-1;
   for(const sv of[1,-1]){ // long walls
     const t=wallTex(ws,2*a,WH,WH,{door:kind!==3&&(sv===doorSide||church&&sv===1),windows:kind===3?0:winN,church,seed:seed+sv*13,shutter,red:wall===0x8a4a32}),tw=t.w,th=t.h;
     const p0=Pt(-a*sv,sv*b,h),p1=Pt(a*sv,sv*b,h);
@@ -107,7 +109,7 @@ export function buildHouse(B){
   return faces;
 }
 function buildMill(B,ws,rs){
-  const[x,y,a,,rot,roof,wall,h,,snow,id]=B,faces=[],TOP=h+8.6,r0=a,r1=a*.68,N=8;
+  const[x,y,a,,rot,roof,wall,h,,flags,id]=B,snow=flags&1,faces=[],TOP=h+8.6,r0=a,r1=a*.68,N=8;
   const face=(pts,uv,tex,n)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n});
   const side=2*r0*Math.sin(Math.PI/N),t=wallTex(ws==='stone'?'stone':'white',side,TOP-h,TOP-h,{seed:id&65535});
   const doorF=Math.floor(h32(id,1,3)*N);
@@ -130,3 +132,62 @@ export function millBlades(m,t,out){const ang=m.ph+t*m.spd,[hx,hy,hz]=m.hub,S=[m
     const P=(r,w)=>[hx+S[0]*(ds*r+es*w),hy+S[1]*(ds*r+es*w),hz+dz*r+ez*w];
     out.push([P(.3,0),P(6.2,0),P(6.2,.95),P(.3,.95)],[P(-.1,-.12),P(6.4,-.12),P(6.4,.08),P(-.1,.08)]);}
   return out;}
+
+// ── buildings only the player builds: lumber camp (5), quarry (6), farm field fence (7)
+const rgbTex=(w,h,f)=>{const px=new Int32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)px[y*w+x]=f(x,y);return{w,h,px};};
+export const POST=rgbTex(4,24,(x,y)=>y%8===7?0x4e3520:x===0?0x7f5a36:x===3?0x4e3520:0x6b4a2c);
+const LOGSIDE=rgbTex(24,6,(x,y)=>y===0?0x8a6440:y===5?0x3e2a19:(x*3+y)%7===0?0x4e3520:0x6b4a2c);
+const LOGEND=rgbTex(6,6,(x,y)=>{const d=Math.hypot(x-2.5,y-2.5);return d>2.9?-1:d>2.2?0x5a3e26:((d*2)|0)%2?0xc9a46a:0xb58c55;});
+const STONEB=rgbTex(8,8,(x,y)=>(x===0||y===0)?0xe0dacb:(x===7||y===7)?0x9e988a:((x*5+y*3)%7===0?0xb9b3a4:0xcfc8b6));
+const ROPE=rgbTex(2,8,()=>0xb9a27a);
+/** a prism around the segment p0→p1 with half-width r (beams, legs, ropes) */
+function beam(face,p0,p1,r,tex){
+  const d=[p1[0]-p0[0],p1[1]-p0[1],p1[2]-p0[2]],L=Math.hypot(...d),u=d.map(v=>v/L),ref=Math.abs(u[2])<.9?[0,0,1]:[1,0,0];
+  let a=[u[1]*ref[2]-u[2]*ref[1],u[2]*ref[0]-u[0]*ref[2],u[0]*ref[1]-u[1]*ref[0]];const al=Math.hypot(...a);a=a.map(v=>v/al);
+  const b=[u[1]*a[2]-u[2]*a[1],u[2]*a[0]-u[0]*a[2],u[0]*a[1]-u[1]*a[0]];
+  const off=(s,t)=>[a[0]*s+b[0]*t,a[1]*s+b[1]*t,a[2]*s+b[2]*t],C=[off(-r,-r),off(r,-r),off(r,r),off(-r,r)];
+  for(let i=0;i<4;i++){const A=C[i],B=C[(i+1)%4],n=[(A[0]+B[0]),(A[1]+B[1]),(A[2]+B[2])],nl=Math.hypot(...n);
+    face([[p0[0]+A[0],p0[1]+A[1],p0[2]+A[2]],[p0[0]+B[0],p0[1]+B[1],p0[2]+B[2]],[p1[0]+B[0],p1[1]+B[1],p1[2]+B[2]],[p1[0]+A[0],p1[1]+A[1],p1[2]+A[2]]],
+      [[0,tex.h],[tex.w,tex.h],[tex.w,0],[0,0]],tex,n.map(v=>v/nl));}
+}
+function buildPlayerKind(B,rs){
+  const[x,y,a,b,rot,roof,,h,kind,flags,id]=B,snow=flags&1,faces=[];
+  const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
+  const face=(pts,uv,tex,n,dbl)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n,dbl});
+  const box=(lu0,lv0,lu1,lv1,z0,z1,side,top,end)=>{const c=[[lu0,lv0],[lu1,lv0],[lu1,lv1],[lu0,lv1]];
+    for(let i=0;i<4;i++){const A=c[i],B2=c[(i+1)%4],du=B2[0]-A[0],dv=B2[1]-A[1],L=Math.hypot(du,dv),nu=dv/L,nv=-du/L,t=end&&Math.abs(du)<1e-6?end:side;
+      face([Pt(A[0],A[1],z1),Pt(B2[0],B2[1],z1),Pt(B2[0],B2[1],z0),Pt(A[0],A[1],z0)],[[0,0],[t.w,0],[t.w,t.h],[0,t.h]],t,[U[0]*nu+V[0]*nv,U[1]*nu+V[1]*nv,0]);}
+    face([Pt(lu0,lv0,z1),Pt(lu1,lv0,z1),Pt(lu1,lv1,z1),Pt(lu0,lv1,z1)],[[0,0],[top.w,0],[top.w,top.h],[0,top.h]],top,[0,0,1]);};
+  if(kind===5){ // lumber camp: open shed with a thatched roof, a log pile in front
+    const s0=-a,s1=-a*.15,zw=h+2.4,ze=zw+.3,zr=ze+b*.8,seed=id&65535;
+    for(const[lu,lv]of[[s0+.2,b-.25],[s0+.2,-b+.25],[s1-.15,b-.25],[s1-.15,-b+.25]])box(lu-.1,lv-.1,lu+.1,lv+.1,h,zw,POST,POST);
+    const pt=wallTex('plank',2*b,zw-h,zw-h,{seed});box(s0,-b+.15,s0+.12,b-.15,h,zw,pt,pt);
+    const rt=roofTex(rs,roof,s1-s0+.4,Math.hypot(b+.3,zr-ze),snow,seed),nn=Math.hypot(.8,1);
+    for(const sv of[1,-1])face([Pt(s0-.2,sv*(b+.3),ze),Pt(s1+.2,sv*(b+.3),ze),Pt(s1+.2,0,zr),Pt(s0-.2,0,zr)],[[0,rt.h],[rt.w,rt.h],[rt.w,0],[0,0]],rt,[V[0]*sv*.8/nn,V[1]*sv*.8/nn,1/nn],1);
+    const gt=wallTex('plank',2*b,zr-zw,zr-zw,{seed:seed+3});face([Pt(s0,b,zw),Pt(s0,-b,zw),Pt(s0,0,zr)],[[0,gt.h],[gt.w,gt.h],[gt.w/2,0]],gt,[-U[0],-U[1],0],1);
+    const l0=a*.3,l1=a-.1,W=b*.75;
+    for(let layer=0;layer<3;layer++){const n=4-layer,w=(2*W)/4;for(let i=0;i<n;i++){const lv=-W+w*(i+.5+layer*.5),z0=h+layer*.32;box(l0+layer*.1,lv-w*.45,l1-layer*.1,lv+w*.45,z0,z0+.32,LOGSIDE,LOGSIDE,LOGEND);}}
+    box(-a*.05,b*.35,a*.15,b*.55,h,h+.45,LOGSIDE,LOGEND);
+  }else if(kind===6){ // quarry: a wooden crane over stacks of cut stone (the cut itself is terrain)
+    for(let gy=Math.floor((y-b)/2);gy<=Math.floor((y+b)/2);gy++)for(let gx=Math.floor((x-a)/2);gx<=Math.floor((x+a)/2);gx++){
+      const cx=gx*2+1,cy=gy*2+1;if(Math.abs(cx-x)>a-1.5||Math.abs(cy-y)>b-1.5||h32(gx,gy,88)>=.28)continue;const t=h+.6+h32(gx,gy,89)*.5;
+      const X0=gx*2+.15,X1=gx*2+1.85,Y0=gy*2+.15,Y1=gy*2+1.85;
+      for(const[A,B2,n]of[[[X0,Y0],[X1,Y0],[0,-1]],[[X1,Y0],[X1,Y1],[1,0]],[[X1,Y1],[X0,Y1],[0,1]],[[X0,Y1],[X0,Y0],[-1,0]]])
+        face([[A[0],A[1],t],[B2[0],B2[1],t],[B2[0],B2[1],h],[A[0],A[1],h]],[[0,0],[8,0],[8,8],[0,8]],STONEB,[n[0],n[1],0]);
+      face([[X0,Y0,t],[X1,Y0,t],[X1,Y1,t],[X0,Y1,t]],[[0,0],[8,0],[8,8],[0,8]],STONEB,[0,0,1]);}
+    const c=Pt(-a*.45,0,h),apex=Pt(-a*.45,0,h+4.6),tip=Pt(a*.2,0,h+4.1);
+    beam(face,Pt(-a*.45-1,-1.3,h),apex,.09,POST);beam(face,Pt(-a*.45-1,1.3,h),apex,.09,POST);beam(face,apex,tip,.08,POST);beam(face,Pt(-a*.45-1.1,0,h+3.2),apex,.06,POST);
+    beam(face,tip,[tip[0],tip[1],h+1.3],.03,ROPE);
+    const bx=tip[0],by=tip[1];for(const[A,B2,n]of[[[bx-.4,by-.4],[bx+.4,by-.4],[0,-1]],[[bx+.4,by-.4],[bx+.4,by+.4],[1,0]],[[bx+.4,by+.4],[bx-.4,by+.4],[0,1]],[[bx-.4,by+.4],[bx-.4,by-.4],[-1,0]]])
+      face([[A[0],A[1],h+1.3],[B2[0],B2[1],h+1.3],[B2[0],B2[1],h+.55],[A[0],A[1],h+.55]],[[0,0],[8,0],[8,8],[0,8]],STONEB,[n[0],n[1],0]);
+    void c;
+  }else{ // farm field: a post-and-rail fence following the ground, with a gate gap at the front
+    const ground=(lu,lv)=>{const p=Pt(lu,lv,0);return height(p[0],p[1]);};
+    const posts=[];const step=2,A=a-.1,Bv=b-.1;
+    const path=[];for(let u=-A;u<A;u+=step)path.push([u,-Bv]);for(let v=-Bv;v<Bv;v+=step)path.push([A,v]);for(let u=A;u>-A;u-=step)path.push([u,Bv]);for(let v=Bv;v>-Bv;v-=step)path.push([-A,v]);
+    for(const[lu,lv]of path){const g=ground(lu,lv);posts.push([lu,lv,g]);box(lu-.07,lv-.07,lu+.07,lv+.07,g,g+.95,POST,POST);}
+    for(let i=0;i<posts.length;i++){const p0=posts[i],p1=posts[(i+1)%posts.length];if(p0[0]>A-.5&&p1[0]>A-.5&&Math.abs((p0[1]+p1[1])/2)<1.3)continue; // gate
+      for(const hz of[.42,.8])beam(face,Pt(p0[0],p0[1],p0[2]+hz),Pt(p1[0],p1[1],p1[2]+hz),.04,POST);}
+  }
+  return faces;
+}

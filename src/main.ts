@@ -5,9 +5,13 @@ import {currentView,applyView} from './app/session';
 import {game,newGameState,takeDirty,changed} from './game/state';
 import {applySave} from './game/save';
 import {foundingCheck,foundSettlement} from './game/settlement';
-import {tickPlacement,updateTown,startPlacing,placing} from './ui/placement';
+import {updateTown,startPlacing,placing} from './ui/placement';
+import {tickTool} from './ui/tool';
+import {startBuilding,ghost} from './ui/build';
 import './ui/menu';
 import {say} from './ui/hud';
+import './app/worldsync'; // keeps world edits in step with the game state (side-effect import: must stay bare)
+import {placeBuilding,placementCheck,demolish,toggleRoad,tickConstruction,buildings} from './game/build';
 import {app,clock} from './app/state';
 import {height} from './world/terrain';
 import {probe,findSet,genChunk} from './world/generator';
@@ -15,7 +19,8 @@ import {chunks,queue,inflight,WORKERS,pumpGen} from './world/stream';
 import {buildClouds} from './render/cpu/clouds';
 import {resize,scale,applyZoom,S} from './render/cpu/display';
 import {renderMap} from './render/cpu/map';
-import {pickMap,MC} from './render/mapcam';
+import {pickMap,MC,projectMap} from './render/mapcam';
+import {topAt} from './world/stream';
 import {renderFPV} from './render/cpu/fpv';
 import {updateMap} from './input/mapControls';
 import {P,cam,updateFPV,groundAt} from './game/player';
@@ -68,7 +73,7 @@ function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   if(app.mode==='map')updateMap(dt);else updateFPV(dt);
-  game.playTime+=dt;tickPlacement(dt);autosave(dt);
+  game.playTime+=dt;tickConstruction(dt);tickTool(dt);autosave(dt);
   pumpGen();const a=performance.now();draw();rt=rt*.9+(performance.now()-a)*.1;
   // after ~2 s, drop the internal resolution on slow devices: by script time for the software renderer,
   // by frame interval for WebGL2 (where the work happens on the graphics card)
@@ -95,13 +100,14 @@ async function boot(){
   startWorld(session.seed);
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
+  changed('loaded'); // UI picks up the loaded state; also syncs the world edits // the player's buildings and roads, before any chunk is generated
   buildClouds();setRenderer(wantRenderer);
   // 2. where to start: the saved view, else above a stretch of coast
   const fresh=!session.save||(!session.save.state.settlement&&!session.save.view.player.placed&&session.save.view.camera.x===0&&session.save.view.camera.y===0);
   if(!fresh)applyView(session.save!.view);
   else{const st=findStart();MC.x=st[0];MC.y=st[1]+40;P.x=MC.x;P.y=MC.y;}
   lastView=JSON.stringify(currentView());updateTown();
-  document.body.className='map';resize();showHint();
+  document.body.classList.remove('fpv');document.body.classList.add('map');resize();showHint();
   draw();const total=Math.max(1,queue.length),pct=$('pct');
   const step=()=>{pumpGen();draw();const left=queue.length+inflight;pct.textContent=Math.round(100*(1-left/total))+'%';
     if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);}};
@@ -112,6 +118,9 @@ async function boot(){
     zoom(v:number){scale.zoom=v;applyZoom();},setTime(t:number){clock.time=t;},
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
     step(dt:number){clock.time+=dt;if(app.mode==='map')updateMap(dt);else updateFPV(dt);},gen:genChunk,height,
-    game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed};
+    game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
+    placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
+    /** CSS pixel position of a world point in the map view (tests) */
+    screenOf(x:number,y:number){const[sx,sy]=projectMap(x,y,Math.max(0,topAt(x,y)??0));const k=S/(devicePixelRatio||1);return[(sx+.5)*k,(sy+.5)*k];}};
 }
 setTimeout(boot,30);

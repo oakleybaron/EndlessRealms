@@ -35,7 +35,8 @@ export function readSave(text: string): { save: SaveFile | null; error?: string 
     game: 'endless-realm', version: SAVE_VERSION, savedAt: String(s.savedAt || ''), seed: s.seed >>> 0,
     state: { ...base, settlement, buildings: Array.isArray(st.buildings) ? st.buildings : [], roads: Array.isArray(st.roads) ? st.roads : [],
       resources: st.resources && typeof st.resources === 'object' ? st.resources : {},
-      settings: { roadMode: st.settings?.roadMode === 'manual' ? 'manual' : 'auto' }, playTime: Number(st.playTime) || 0 },
+      settings: { roadMode: st.settings?.roadMode === 'manual' ? 'manual' : 'auto' }, playTime: Number(st.playTime) || 0,
+      nextId: Math.max(Number(st.nextId) || 1, 1 + (Array.isArray(st.buildings) ? st.buildings.reduce((m: number, b: any) => Math.max(m, Number(b?.id) || 0), 0) : 0)) },
     view: s.view && s.view.player && s.view.camera ? s.view : { mode: 'map', player: { x: 0, y: 0, z: 0, yaw: 0, placed: false }, camera: { x: 0, y: 0, a: .35, zoom: 0 } },
   };
   return { save };

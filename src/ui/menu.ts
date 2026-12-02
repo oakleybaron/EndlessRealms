@@ -5,6 +5,7 @@ import {makeSave,readSave,freshSave} from '../game/save';
 import {store,exportSave,replaceSave,saveNow} from '../app/storage';
 import {currentView} from '../app/session';
 import {startPlacing} from './placement';
+import {setRoadMode} from './build';
 import {say} from './hud';
 
 const $=(id:string)=>document.getElementById(id)!;
@@ -15,13 +16,16 @@ function refresh(){
   $('saveTxt').textContent=store.conflict?'This realm was saved on another device after you opened it. Reload to continue from there.'
     :store.where==='none'?`You’re visiting seed ${game.seed}. Nothing is saved — choose “New world” and enter this seed to keep it.`
     :(store.where==='cloud'?'Saved to your Claude account and this browser':'Saved in this browser')+(store.lastSaved?` · ${ago(store.lastSaved)}`:'');
-  ($('moveTown') as HTMLButtonElement).disabled=!canMove();($('exportSave') as HTMLButtonElement).disabled=store.where==='none';
+  ($('moveTown') as HTMLButtonElement).disabled=!canMove();
+  $('roadAuto').setAttribute('aria-pressed',String(game.settings.roadMode==='auto'));$('roadManual').setAttribute('aria-pressed',String(game.settings.roadMode==='manual'));($('exportSave') as HTMLButtonElement).disabled=store.where==='none';
 }
 function open(on:boolean){menu.hidden=!on;btn.setAttribute('aria-expanded',String(on));if(on){box.hidden=true;refresh();}}
 btn.addEventListener('click',()=>open(!!menu.hidden));
 setInterval(()=>{if(!menu.hidden)refresh();},1000);
 $('seedCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(String(game.seed));say('Seed copied');}catch{say(`Seed ${game.seed}`);}});
 $('moveTown').addEventListener('click',()=>{if(!canMove())return;open(false);startPlacing(true);});
+$('roadAuto').addEventListener('click',()=>{setRoadMode('auto');refresh();say('Roads: automatic');});
+$('roadManual').addEventListener('click',()=>{setRoadMode('manual');refresh();say('Roads: manual');});
 $('exportSave').addEventListener('click',async()=>{await saveNow(currentView());if(!(await exportSave(currentView())))say('Export didn’t go through');});
 $('importSave').addEventListener('click',()=>file.click());
 file.addEventListener('change',async()=>{const f=file.files&&file.files[0];file.value='';if(!f)return;

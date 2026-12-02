@@ -12,6 +12,8 @@ for a in ([f"{T}/golden.py", HTML, f"{OUT}/golden"], [f"{T}/motion.py", HTML, f"
     subprocess.run([sys.executable, *a], check=True, cwd=ROOT, env=cpu)
 # founding and saving (rules, placement flow, persistence across reloads)
 py(f"{T}/settlement.py", HTML, f"{OUT}/settlement")
+# build mode (rules, construction, roads, demolish, persistence)
+py(f"{T}/build.py", HTML)
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
 subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#seed=7331&gl"})
 if "--update" in sys.argv:

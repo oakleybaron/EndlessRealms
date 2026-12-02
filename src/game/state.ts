@@ -14,17 +14,20 @@ export interface Settlement {
 export interface GameState {
   seed: number;
   settlement: Settlement | null;
-  /** reserved for the next steps (build mode, roads, resources) */
+  /** the player's buildings (game/build.ts: Building) */
   buildings: unknown[];
+  /** road squares, flat x,y pairs */
   roads: unknown[];
   resources: Record<string, number>;
   settings: { roadMode: 'auto' | 'manual' };
+  /** next building id (ids are never reused, so caches keyed by id stay valid) */
+  nextId: number;
   /** seconds played in this world */
   playTime: number;
 }
 
 export function newGameState(seed: number): GameState {
-  return { seed, settlement: null, buildings: [], roads: [], resources: {}, settings: { roadMode: 'auto' }, playTime: 0 };
+  return { seed, settlement: null, buildings: [], roads: [], resources: {}, settings: { roadMode: 'auto' }, nextId: 1, playTime: 0 };
 }
 
 /** The live game state. Replace its contents with load(), never the object itself (other modules hold it). */

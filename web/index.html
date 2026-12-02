@@ -59,6 +59,19 @@ body.fpv #view{cursor:crosshair}
 #placebar #placeOk{background:#4f6b2e}
 #placebar #placeOk:disabled{opacity:.45;cursor:default}
 body.fpv #menuBtn,body.fpv #menu{display:none}
+#buildbar{position:fixed;left:12px;bottom:16px;display:none;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 90px)}
+body.map.settled #buildbar{display:flex}
+#buildbar button{width:44px;height:44px;border:0;background:#1f2c38d0;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink),3px 3px 0 #1f2c3870;display:grid;place-items:center;cursor:pointer;padding:0}
+#buildbar button svg{width:22px;height:22px}
+#buildbar button[aria-pressed=true]{background:#7a5f22e0}
+#buildbar button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#buildbar .sep{width:6px}
+#buildbar .manual-only{display:none}
+body.roads-manual #buildbar .manual-only{display:grid}
+#menu button[aria-pressed=true]{background:#7a5f22}
+#placebar button.danger{background:#7a3328}
+body.map.settled #placebar{bottom:76px}
+@media (max-width:600px){body.map.settled #placebar,#placebar{top:62px;bottom:auto;max-width:calc(100vw - 24px)}}
 </style>
 </head>
 <body class="map">
@@ -91,6 +104,7 @@ body.fpv #menuBtn,body.fpv #menu{display:none}
   <div class="row"><span>Seed <b id="seedTxt"></b></span><button id="seedCopy" class="mini">Copy</button></div>
   <div id="saveTxt" class="note"></div>
   <button id="moveTown" class="wide">Move settlement</button>
+  <div class="row" role="group" aria-label="Roads"><span>Roads</span><button id="roadAuto" class="wide" aria-pressed="true">Automatic</button><button id="roadManual" class="wide" aria-pressed="false">Manual</button></div>
   <div class="row"><button id="exportSave" class="wide">Export save</button><button id="importSave" class="wide">Import save</button></div>
   <input id="importFile" type="file" accept=".json,application/json" hidden>
   <button id="newWorld" class="wide">New world…</button>
@@ -100,7 +114,17 @@ body.fpv #menuBtn,body.fpv #menu{display:none}
     <div class="row"><button id="newWorldGo" class="wide warn">New world</button><button id="newWorldNo" class="wide">Keep this one</button></div>
   </div>
 </div>
-<div id="placebar" class="px" hidden><span id="placeTxt"></span><span class="row"><button id="placeOk">Plant banner</button><button id="placeNo">Cancel</button></span></div>
+<div id="placebar" class="px" hidden><span id="placeTxt"></span><span class="row"><button id="placeOk">Plant banner</button><button id="placeRot" hidden>Rotate</button><button id="placeNo">Cancel</button></span></div>
+<div id="buildbar" class="px" role="toolbar" aria-label="Build">
+  <button id="b-house" aria-label="House" aria-pressed="false" title="House (1)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="5" width="10" height="1"/><rect x="2" y="4" width="8" height="1"/><rect x="3" y="3" width="6" height="1"/><rect x="4" y="2" width="4" height="1"/><rect x="5" y="1" width="2" height="1"/><rect x="2" y="6" width="8" height="5"/><rect x="5" y="8" width="2" height="3" fill="#1f2c38"/></svg></button>
+  <button id="b-field" aria-label="Farm field" aria-pressed="false" title="Farm field (2)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="2" width="10" height="1"/><rect x="1" y="5" width="10" height="1"/><rect x="1" y="8" width="10" height="1"/><rect x="0" y="1" width="1" height="10"/><rect x="11" y="1" width="1" height="10"/><rect x="1" y="11" width="10" height="1"/></svg></button>
+  <button id="b-lumber" aria-label="Lumber camp" aria-pressed="false" title="Lumber camp (3)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="6" width="8" height="2"/><rect x="1" y="9" width="8" height="2"/><rect x="9" y="6" width="2" height="2" fill="#e8c66a"/><rect x="9" y="9" width="2" height="2" fill="#e8c66a"/><rect x="6" y="1" width="1" height="5"/><rect x="7" y="1" width="3" height="2"/></svg></button>
+  <button id="b-quarry" aria-label="Quarry" aria-pressed="false" title="Quarry (4)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="2" y="2" width="8" height="1"/><rect x="1" y="3" width="2" height="1"/><rect x="9" y="3" width="2" height="1"/><rect x="5" y="3" width="2" height="8"/><rect x="1" y="9" width="3" height="2" fill="#e8c66a"/><rect x="8" y="9" width="3" height="2" fill="#e8c66a"/></svg></button>
+  <button id="b-storehouse" aria-label="Storehouse" aria-pressed="false" title="Storehouse (5)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="4" width="10" height="7"/><rect x="2" y="3" width="8" height="1"/><rect x="3" y="2" width="6" height="1"/><rect x="4" y="6" width="4" height="5" fill="#1f2c38"/><rect x="4" y="6" width="1" height="1"/><rect x="7" y="6" width="1" height="1"/><rect x="5" y="7" width="2" height="2"/><rect x="4" y="9" width="1" height="1"/><rect x="7" y="9" width="1" height="1"/></svg></button>
+  <span class="sep"></span>
+  <button id="b-road" class="manual-only" aria-label="Lay roads" aria-pressed="false" title="Lay roads"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="3" y="0" width="2" height="2"/><rect x="4" y="3" width="2" height="2"/><rect x="5" y="6" width="2" height="2"/><rect x="6" y="9" width="2" height="2"/><rect x="0" y="11" width="12" height="1" opacity=".5"/></svg></button>
+  <button id="b-demolish" aria-label="Demolish" aria-pressed="false" title="Demolish"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="1" width="2" height="2"/><rect x="3" y="3" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/><rect x="9" y="9" width="2" height="2"/><rect x="9" y="1" width="2" height="2"/><rect x="7" y="3" width="2" height="2"/><rect x="3" y="7" width="2" height="2"/><rect x="1" y="9" width="2" height="2"/></svg></button>
+</div>
 <div id="joy"><i></i></div>
 <div id="toast" class="px"></div>
 <div id="load" class="px">Charting the realm… <span id="pct"></span></div>

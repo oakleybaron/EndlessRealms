@@ -19,10 +19,13 @@ export interface Chunk {
   mx: number;
   /** trees, stride TREE_STRIDE: x, y, ground, kind (bit0 deciduous, bit1 snowy), height, crown radius, colour */
   trees: Float32Array;
-  /** buildings, stride BLD_STRIDE: x, y, half-length a, half-width b, rotation, roof colour, wall colour, wall height, kind, snow, id */
+  /** buildings, stride BLD_STRIDE: x, y, half-length a, half-width b, rotation, roof colour, wall colour, ground height, kind,
+   *  flags (BLD_FLAG in edits.ts: snow, door side, player-built), id */
   bld: Float64Array;
   /** hedge cells, stride HEDGE_STRIDE: x, y, ground, variant */
   hedge: Float32Array;
+  /** version of the player edits this chunk was generated with (world/edits.ts) */
+  v?: number;
 }
 export const TREE_STRIDE=7,BLD_STRIDE=11,HEDGE_STRIDE=4;
 /** building kinds stored in bld[i+8] */

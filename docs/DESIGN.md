@@ -46,7 +46,7 @@ surprising details, rich lighting, long view distance, an interactive world and 
 0. Code cleanup into modules, TypeScript build, regression tests — **done**
 1. WebGL2 renderer — **done**: default since 2026-12-02, 60 fps in both views on the director's phone
 2. Save system and founding a settlement — **done** (2026-12-02)
-3. Build mode with about five starter buildings (+ roads toggle)
+3. Build mode with five starter buildings (+ roads toggle) — **done** (2026-12-02)
 4. Resources and production
 5. Expeditions, loot and the market
 6. Later: first-person dungeons and combat, neighbour relations, NPC routines, day/night and lighting
@@ -72,8 +72,25 @@ surprising details, rich lighting, long view distance, an interactive world and 
   asks for a reload). Export/import of a save file as a backup.
 - In first person the settlement is a blue-and-gold banner on a pole beside a campfire.
 
+## Decisions: build mode (2026-12-02)
+
+- **Starter buildings** (data table `game/buildingTypes.ts`): house 4×3, farm field 8×6, lumber camp 5×4,
+  quarry 6×6 (needs a hillside), storehouse 5×4. Placed from the map view on the one-square grid with four rotations,
+  fully inside the claim, not in water or on steep ground, not on roads, the banner or other buildings. Trees in the
+  way are cleared. The first building fixes the settlement; demolishing the last one frees the banner again.
+- **Free for now.** Costs are in the table and switch on with resources. Demolishing is free.
+- **Look:** same style as the villages, with the banner's blue on doors and shutters.
+- **Construction takes work, not time.** Each building stores the work it has received; the table says how much
+  each type needs. For now a placeholder crew adds 1 work per second (houses take ~3 s); later NPC builders add the
+  work, so build time grows with size and value without changing saves. Work only advances while the game is open.
+  While building: a levelled bare-earth site, the building rising inside scaffolding (walls first, roof last).
+- **Roads:** menu setting Automatic (each new building gets a path from its door to the nearest road or the banner,
+  following gentle ground) or Manual (road tool: tap squares to lay or lift). Both store road squares the same way.
+- **World integration:** player buildings and roads are world edits applied inside chunk generation, so the map,
+  first person and a future port all read one source of truth.
+
 ## Open questions
 
 - How does the claim grow (by level, by population, by buildings)?
-- Which five starter buildings?
+- What do NPC builders look like, and how many work on a building at once?
 - Expedition length and risk: minutes or hours of real time? Can parties fail or die?

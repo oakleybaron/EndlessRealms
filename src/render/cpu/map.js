@@ -12,6 +12,7 @@ import {SIDEPAL} from '../../world/palette';
 import {L3,LXY} from '../../world/sun';
 import {FY,FZ,BASEZ,MC,MV,mapFrame} from '../mapcam';
 import {mapOverlay} from '../overlays';
+import {constructionSites} from '../models/construction';
 
 // ════════════════════════════════ MAP VIEW (oblique, high camera)
 const NSP=11,SIDE1=new Uint32Array(NSP*3),SIDE2=new Uint32Array(NSP*3);
@@ -68,6 +69,7 @@ export function renderMap(){
     img32[row+x]=mixPix(img32[row+x],mulPix(img32[mi],.78,.83,.9),.52*(1-d/RW));}}
   drawMillsMap(grid,gw,gh);
   drawShips(Rx,Ry,Fx,Fy,cx,cy);
+  for(const st of constructionSites())mapPolys(st.faces.map(f=>({pts:f.pts,tex:f.tex,lf:1,n:f.n,dbl:f.dbl})));
   drawOverlay();
   bctx.putImageData(img,0,0);
   const g=bctx.createLinearGradient(0,0,0,H*.45);g.addColorStop(0,'rgba(176,196,210,.42)');g.addColorStop(1,'rgba(176,196,210,0)');bctx.fillStyle=g;bctx.fillRect(0,0,W,H*.45);

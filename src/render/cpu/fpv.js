@@ -11,6 +11,7 @@ import {millInfo} from './mills';
 import {BLADE,BLD,STOCK,buildHouse,millBlades,faceLight} from './models';
 import {game} from '../../game/state';
 import {settlementFaces,FLAME,FIRE_OFFSET} from '../models/settlement';
+import {constructionSites} from '../models/construction';
 import {CALM,CEDGE,CLS,CLW,FOAM,FOAM2,FOGC,FOUND,GLINT,RIVC,SKYH,SKYT,WC,WLINE} from './palette';
 import {shipPolys} from './ships';
 import {hedgeSprite,treeSprite,tuftSprite} from './sprites';
@@ -144,6 +145,10 @@ export function renderFPV(){
       const wx=(x|0)+OFF,wy=(y|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
       for(const F of settlementFaces(x,y,gz,clock.time,gzF))drawPoly(F.pts,F.tex,faceLight(F.n[0],F.n[1],F.n[2]),F.dbl?null:F.n,cl);
       fire=[fxw,fyw,gzF];}}
+  // buildings going up
+  for(const st of constructionSites()){const ox=st.x-cam.x,oy=st.y-cam.y,d=ox*fx+oy*fy;if(d<-14||d>FAR)continue;
+    const wx=(st.x|0)+OFF,wy=(st.y|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
+    for(const F of st.faces)drawPoly(F.pts,F.tex,1,F.dbl?null:F.n,cl);}
   // ships, with their wakes
   for(const sh of SHIPS){const ox=sh.x-cam.x,oy=sh.y-cam.y,d=ox*fx+oy*fy;if(d<-10||d>FAR)continue;
     for(const q of shipPolys(sh))drawPoly(q.pts,q.tex,q.lf,q.dbl?null:q.n,0);

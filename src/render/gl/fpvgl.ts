@@ -12,7 +12,8 @@ import type {NearMesh} from './nearchunk';
 import {atlasTex,spriteRect} from './spriteatlas';
 import {buildMesh,freeMesh,makeAtlas,pushFaces,vaoFor,STRIDE} from './models';
 import type {Mesh,Atlas} from './models';
-import {bladeFaces,MODEL_FS_BODY} from './mapextras';
+import {bladeFaces,MODEL_FS_BODY,siteAtlas} from './mapextras';
+import {constructionSites} from '../models/construction';
 import {abgr,lightRGB} from '../../core/color';
 import {CLOUD} from '../cpu/clouds';
 import {h32} from '../../core/noise';
@@ -191,6 +192,12 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false){
     for(let k=0;k<faces.length;k+=4){const v:number[]=[];pushFaces(v,faces.slice(k,k+4),bladeAtlas,cam.x,cam.y);const hub=faces[k].pts[0];
       gl.uniform1i(P_model.u.u_cl,cloudAt(hub[0],hub[1]));gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);
       gl.bindVertexArray(dynVao);gl.drawArrays(gl.TRIANGLES,0,v.length/STRIDE);}}
+  // buildings going up (pre-lit like the building models)
+  gl.uniform1i(P_model.u.u_lit,0);gl.uniform2f(P_model.u.u_nrot,1,0);gl.uniformMatrix4fv(P_model.u.u_m,false,translate(0,0,0));
+  for(const st of constructionSites()){const d=(st.x-cam.x)*fx+(st.y-cam.y)*fy;if(d<-14||d>FAR)continue;
+    const at=siteAtlas(st.id,st.texs),v:number[]=[];pushFaces(v,st.faces,at,cam.x,cam.y);gl.uniform1i(P_model.u.u_cl,cloudAt(st.x,st.y));
+    gl.bindTexture(gl.TEXTURE_2D,at.tex);gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(dynVao);gl.drawArrays(gl.TRIANGLES,0,v.length/STRIDE);}
   // the player's settlement: banner and campfire (lit like the ships)
   gl.uniform1i(P_model.u.u_lit,1);gl.uniform1i(P_model.u.u_cl,0);gl.uniform2f(P_model.u.u_nrot,1,0);
   let fire:number[]|null=null;const town=game.settlement;
