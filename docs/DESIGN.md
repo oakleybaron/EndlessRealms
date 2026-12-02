@@ -45,7 +45,7 @@ surprising details, rich lighting, long view distance, an interactive world and 
 
 0. Code cleanup into modules, TypeScript build, regression tests — **done**
 1. WebGL2 renderer — **done**: default since 2026-12-02, 60 fps in both views on the director's phone
-2. Save system and founding a settlement
+2. Save system and founding a settlement — **done** (2026-12-02)
 3. Build mode with about five starter buildings (+ roads toggle)
 4. Resources and production
 5. Expeditions, loot and the market
@@ -56,8 +56,24 @@ surprising details, rich lighting, long view distance, an interactive world and 
 - WebGL2 is the default renderer; the software renderer stays as a fallback and as the pixel reference.
 - Lesson: avoid sub-pixel geometry on the GPU. The map view runs its column march per pixel instead.
 
+## Decisions: saving and founding (2026-12-02)
+
+- **Claim:** the first claim is a circle 40 squares across (radius 20), shown as a dashed border on the map.
+  It will grow with the settlement's level.
+- **Moving:** the banner can be moved until the first building goes down; then the settlement is fixed.
+- **Founding rules:** dry land (not water or the water's edge), not steep (≤ 2.2 height difference within two
+  squares), below the snowy peaks, no tree within reach of the banner, not on a road, at least 8 squares from any
+  generated building and **100 squares from the centre of any generated village or farm**.
+- **Worlds:** each new game gets a random seed; "New world" in the menu takes an optional seed to replay or share
+  a world. A `#seed=N` link opens that world as a visit (nothing saved) unless your save is on that seed.
+- **Saves:** one realm per player. Saved every 5 s when something changed and when the page is hidden, to this
+  browser and — when the game runs inside Claude — to the player's private cloud space, so a realm follows the
+  player between devices (newest wins on start; if another device saves meanwhile, this one stops writing and
+  asks for a reload). Export/import of a save file as a backup.
+- In first person the settlement is a blue-and-gold banner on a pole beside a campfire.
+
 ## Open questions
 
-- How large is the first claim, and how does it grow?
+- How does the claim grow (by level, by population, by buildings)?
 - Which five starter buildings?
 - Expedition length and risk: minutes or hours of real time? Can parties fail or die?

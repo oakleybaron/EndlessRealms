@@ -1,0 +1,39 @@
+// game/state.ts — the persistent game state: everything a save file holds beyond the world seed.
+// Plain data only (no DOM, no renderer types), so it serialises directly and ports as-is.
+
+export interface Settlement {
+  /** banner position: a whole-number grid square */
+  cell: [number, number];
+  /** claim radius in world units */
+  radius: number;
+  level: number;
+  /** fixed once the first building goes down; until then the banner can be moved */
+  locked: boolean;
+  foundedAt: string;
+}
+export interface GameState {
+  seed: number;
+  settlement: Settlement | null;
+  /** reserved for the next steps (build mode, roads, resources) */
+  buildings: unknown[];
+  roads: unknown[];
+  resources: Record<string, number>;
+  settings: { roadMode: 'auto' | 'manual' };
+  /** seconds played in this world */
+  playTime: number;
+}
+
+export function newGameState(seed: number): GameState {
+  return { seed, settlement: null, buildings: [], roads: [], resources: {}, settings: { roadMode: 'auto' }, playTime: 0 };
+}
+
+/** The live game state. Replace its contents with load(), never the object itself (other modules hold it). */
+export const game: GameState = newGameState(0);
+
+type Listener = (what: string) => void;
+const listeners: Listener[] = [];
+let dirty = false;
+/** Something in the game state changed: listeners update the UI, the autosaver picks it up. */
+export function changed(what: string) { dirty = true; for (const l of listeners) l(what); }
+export function onChange(l: Listener) { listeners.push(l); }
+export function takeDirty(): boolean { const d = dirty; dirty = false; return d; }

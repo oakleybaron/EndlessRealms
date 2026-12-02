@@ -1,0 +1,52 @@
+// game/save.ts — save files: a versioned, plain JSON snapshot of the game state plus where the player was.
+// Pure functions (no storage, no DOM); app/storage.ts decides where saves live.
+import { game, newGameState } from './state';
+import type { GameState, Settlement } from './state';
+
+export const SAVE_VERSION = 1;
+export interface SaveFile {
+  game: 'endless-realm';
+  version: number;
+  savedAt: string;
+  seed: number;
+  state: Omit<GameState, 'seed'>;
+  view: { mode: 'map' | 'fpv'; player: { x: number; y: number; z: number; yaw: number; placed: boolean }; camera: { x: number; y: number; a: number; zoom: number } };
+}
+
+export function makeSave(view: SaveFile['view']): SaveFile {
+  const { seed, ...state } = game;
+  return { game: 'endless-realm', version: SAVE_VERSION, savedAt: new Date().toISOString(), seed, state: JSON.parse(JSON.stringify(state)), view };
+}
+
+/** Parses and checks a save; returns null (with a reason) if it isn't one we can read. Upgrades old versions. */
+export function readSave(text: string): { save: SaveFile | null; error?: string } {
+  let s: any;
+  try { s = JSON.parse(text); } catch { return { save: null, error: 'That file isn’t a save.' }; }
+  if (!s || s.game !== 'endless-realm' || typeof s.seed !== 'number') return { save: null, error: 'That file isn’t an Endless Realm save.' };
+  if (typeof s.version !== 'number' || s.version > SAVE_VERSION) return { save: null, error: 'That save is from a newer version of the game.' };
+  // (future versions migrate here: if (s.version === 1) { …; s.version = 2; })
+  const base = newGameState(s.seed);
+  const st = s.state || {};
+  const settlement: Settlement | null = st.settlement && Array.isArray(st.settlement.cell) ? {
+    cell: [Math.floor(st.settlement.cell[0]), Math.floor(st.settlement.cell[1])],
+    radius: Number(st.settlement.radius) || 20, level: Number(st.settlement.level) || 1,
+    locked: !!st.settlement.locked, foundedAt: String(st.settlement.foundedAt || '') } : null;
+  const save: SaveFile = {
+    game: 'endless-realm', version: SAVE_VERSION, savedAt: String(s.savedAt || ''), seed: s.seed >>> 0,
+    state: { ...base, settlement, buildings: Array.isArray(st.buildings) ? st.buildings : [], roads: Array.isArray(st.roads) ? st.roads : [],
+      resources: st.resources && typeof st.resources === 'object' ? st.resources : {},
+      settings: { roadMode: st.settings?.roadMode === 'manual' ? 'manual' : 'auto' }, playTime: Number(st.playTime) || 0 },
+    view: s.view && s.view.player && s.view.camera ? s.view : { mode: 'map', player: { x: 0, y: 0, z: 0, yaw: 0, placed: false }, camera: { x: 0, y: 0, a: .35, zoom: 0 } },
+  };
+  return { save };
+}
+
+/** Loads a save's state into the live game object. */
+export function applySave(s: SaveFile) { Object.assign(game, newGameState(s.seed), s.state, { seed: s.seed }); }
+
+/** a save for a brand-new world on the given seed */
+export function freshSave(seed: number): SaveFile {
+  const { seed: _s, ...state } = newGameState(seed);
+  return { game: 'endless-realm', version: SAVE_VERSION, savedAt: new Date().toISOString(), seed, state,
+    view: { mode: 'map', player: { x: 0, y: 0, z: 0, yaw: 0, placed: false }, camera: { x: 0, y: 0, a: .35, zoom: 0 } } };
+}

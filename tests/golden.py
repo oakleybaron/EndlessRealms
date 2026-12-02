@@ -18,7 +18,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     pg.add_init_script("window.__noAuto=true;")
-    pg.goto("file://" + os.path.abspath(HTML) + os.environ.get("HASH",""))
+    pg.goto("file://" + os.path.abspath(HTML) + os.environ.get("HASH","#seed=7331"))
     pg.wait_for_function("window.__realm && document.getElementById('load').classList.contains('gone')", timeout=120000)
     J = lambda c, *a: pg.evaluate(c, list(a))
     J("()=>window.__realm.setCruise(false)")

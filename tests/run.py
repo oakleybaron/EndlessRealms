@@ -7,11 +7,13 @@ OUT = os.path.join(T, "out"); REF = os.path.join(T, "reference")
 def py(*a): subprocess.run([sys.executable, *a], check=True, cwd=ROOT)
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 # software renderer (exact reference) and game logic; input/motion checks run on it because software GL is slow here
-cpu = {**os.environ, "HASH": "#cpu"}
+cpu = {**os.environ, "HASH": "#seed=7331&cpu"}
 for a in ([f"{T}/golden.py", HTML, f"{OUT}/golden"], [f"{T}/motion.py", HTML, f"{OUT}/motion.json"], [f"{T}/ui_smoke.py", HTML]):
     subprocess.run([sys.executable, *a], check=True, cwd=ROOT, env=cpu)
+# founding and saving (rules, placement flow, persistence across reloads)
+py(f"{T}/settlement.py", HTML, f"{OUT}/settlement")
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
-subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#gl"})
+subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#seed=7331&gl"})
 if "--update" in sys.argv:
     shutil.rmtree(REF, ignore_errors=True); shutil.copytree(f"{OUT}/golden", f"{REF}/golden"); shutil.copytree(f"{OUT}/golden-gl", f"{REF}/golden-gl"); shutil.copy(f"{OUT}/motion.json", f"{REF}/motion.json")
     print("reference updated"); sys.exit(0)

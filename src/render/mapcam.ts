@@ -42,3 +42,9 @@ export function pickMap(bx:number,by:number,H:number):[number,number]|null{
     if(by>=Math.max(0,sy)&&by<yb)return[px,py];yb=sy;if(yb<=0)break;}
   return null;
 }
+
+/** low-res screen position of a world point in the last map frame */
+export function projectMap(x:number,y:number,z:number):[number,number]{
+  const{Rx,Ry,Fx,Fy,cx,cy}=MV,dx=x-MC.x,dy=y-MC.y;
+  return[Math.round(cx+dx*Rx+dy*Ry),Math.round(cy-(dx*Fx+dy*Fy)*FY-z*FZ)];
+}

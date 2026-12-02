@@ -8,7 +8,9 @@ import {SHIPS} from '../../game/ships';
 import {CLOUD} from './clouds';
 import {H,S,W,bctx,buf,img,img32,vctx,zb} from './display';
 import {millInfo} from './mills';
-import {BLADE,BLD,STOCK,buildHouse,millBlades} from './models';
+import {BLADE,BLD,STOCK,buildHouse,millBlades,faceLight} from './models';
+import {game} from '../../game/state';
+import {settlementFaces,FLAME,FIRE_OFFSET} from '../models/settlement';
 import {CALM,CEDGE,CLS,CLW,FOAM,FOAM2,FOGC,FOUND,GLINT,RIVC,SKYH,SKYT,WC,WLINE} from './palette';
 import {shipPolys} from './ships';
 import {hedgeSprite,treeSprite,tuftSprite} from './sprites';
@@ -135,6 +137,13 @@ export function renderFPV(){
       const wx=(Bl[i]|0)+OFF,wy=(Bl[i+1]|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
       for(const F of model)drawFace(F,cl);
       if(Bl[i+8]===4){const qs=millBlades(millInfo(Bl,i),clock.time,[]);qs.forEach((q,k)=>drawPoly(q.map((p,j)=>[p[0],p[1],p[2],k&1?[0,3,3,0][j]:[0,0,BLADE.w,BLADE.w][j],k&1?[0,0,8,8][j]:[0,BLADE.h,BLADE.h,0][j]]),k&1?STOCK:BLADE,1,null,cl));}}}
+  // the player's settlement: banner and campfire
+  const town=game.settlement;let fire=null;
+  if(town){const x=town.cell[0]+.5,y=town.cell[1]+.5,ox=x-cam.x,oy=y-cam.y,d=ox*fx+oy*fy;
+    if(d>-10&&d<BUILD_R){const gz=groundAt(x,y)??0,fxw=x+FIRE_OFFSET[0],fyw=y+FIRE_OFFSET[1],gzF=groundAt(fxw,fyw)??gz;
+      const wx=(x|0)+OFF,wy=(y|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
+      for(const F of settlementFaces(x,y,gz,clock.time,gzF))drawPoly(F.pts,F.tex,faceLight(F.n[0],F.n[1],F.n[2]),F.dbl?null:F.n,cl);
+      fire=[fxw,fyw,gzF];}}
   // ships, with their wakes
   for(const sh of SHIPS){const ox=sh.x-cam.x,oy=sh.y-cam.y,d=ox*fx+oy*fy;if(d<-10||d>FAR)continue;
     for(const q of shipPolys(sh))drawPoly(q.pts,q.tex,q.lf,q.dbl?null:q.n,0);
@@ -161,15 +170,16 @@ export function renderFPV(){
     let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
     const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
     list.push(d,sx,hz+(cam.z-z)*sc,ht*sc,100+cls,0,(gx*3+gy)&3,wx,wy);}
+  if(fire){const ox=fire[0]-cam.x,oy=fire[1]-cam.y,d=ox*fx+oy*fy;if(d>.6){const sc=f/d;list.push(d,W/2+(ox*rx+oy*ry)*sc,hz+(cam.z-fire[2]-.05)*sc,.95*sc,300,0,Math.floor(clock.time*8)%3,fire[0],fire[1]);}}
   const n=list.length/9,ord=new Int32Array(n).map((_,i)=>i);ord.sort((a,b)=>list[b*9]-list[a*9]);
   for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
-    const sp=kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
+    const sp=kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
     const X0=Math.max(0,Math.ceil(x0)),X1=Math.min(W-1,Math.floor(x0+ws)),Y0=Math.max(0,Math.ceil(y0)),Y1=Math.min(H-1,Math.floor(by));if(X1<X0||Y1<Y0)continue;
     const fg=d>70?Math.pow((d-70)/(FAR-70),1.25):0,wx=(list[q+7]|0)+OFF,wy=(list[q+8]|0)+OFF;
     const cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
     for(let X=X0;X<=X1;X++){let u=((X-x0)/ws*sp.w)|0;if(u>=sp.w)u=sp.w-1;if(sunR)u=sp.w-1-u;
       for(let Y=Y0;Y<=Y1;Y++){const v=Math.min(sp.h-1,((Y-y0)/hs*sp.h)|0);let c=sp.px[v*sp.w+u];if(!c)continue;const i=Y*W+X;if(zb[i]<=d)continue;
-        if(cl)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;}}}
+        if(cl&&kind!==300)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;}}}
   bctx.putImageData(img,0,0);
   vctx.imageSmoothingEnabled=false;vctx.drawImage(buf,0,0,W,H,0,0,W*S,H*S);
 }

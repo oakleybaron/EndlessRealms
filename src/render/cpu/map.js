@@ -2,7 +2,6 @@
 import {clock} from '../../app/state';
 import {BAY,abgr,lightRGB,mixPix,mulPix} from '../../core/color';
 import {h32} from '../../core/noise';
-import {P} from '../../game/player';
 import {CLOUD} from './clouds';
 import {H,S,W,bctx,buf,img,img32,vctx,wl,wmask} from './display';
 import {drawMillsMap} from './mills';
@@ -12,6 +11,7 @@ import {CM,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
 import {L3,LXY} from '../../world/sun';
 import {FY,FZ,BASEZ,MC,MV,mapFrame} from '../mapcam';
+import {mapOverlay} from '../overlays';
 
 // ════════════════════════════════ MAP VIEW (oblique, high camera)
 const NSP=11,SIDE1=new Uint32Array(NSP*3),SIDE2=new Uint32Array(NSP*3);
@@ -68,19 +68,15 @@ export function renderMap(){
     img32[row+x]=mixPix(img32[row+x],mulPix(img32[mi],.78,.83,.9),.52*(1-d/RW));}}
   drawMillsMap(grid,gw,gh);
   drawShips(Rx,Ry,Fx,Fy,cx,cy);
-  drawMarker(Rx,Ry,Fx,Fy,cx,cy);
+  drawOverlay();
   bctx.putImageData(img,0,0);
   const g=bctx.createLinearGradient(0,0,0,H*.45);g.addColorStop(0,'rgba(176,196,210,.42)');g.addColorStop(1,'rgba(176,196,210,0)');bctx.fillStyle=g;bctx.fillRect(0,0,W,H*.45);
   vctx.imageSmoothingEnabled=false;vctx.drawImage(buf,0,0,W,H,0,0,W*S,H*S);
 }
-// a small explorer marker where you last stood
-const MK=['..w..','.wrw.','..r..','.rrr.','.r.r.'];
-function drawMarker(Rx,Ry,Fx,Fy,cx,cy){
-  if(!P.placed)return;const dx=P.x-MC.x,dy=P.y-MC.y,sx=Math.round(cx+dx*Rx+dy*Ry),sy=Math.round(cy-(dx*Fx+dy*Fy)*FY-Math.max(0,P.z)*FZ);
-  const bob=Math.round(Math.sin(clock.time*4)*1.2),C={w:abgr(0xf1d6b0),r:abgr(0xb8402f)};
-  for(let r=0;r<5;r++)for(let c=0;c<5;c++){const ch=MK[r][c];if(ch==='.')continue;const X=sx-2+c,Y=sy-5+r;if(X>=0&&Y>=0&&X<W&&Y<H)img32[Y*W+X]=C[ch];}
-  const ay=sy-10+bob;for(let r=0;r<3;r++)for(let c=-2+r;c<=2-r;c++){const X=sx+c,Y=ay+r;if(X>=0&&Y>=0&&X<W&&Y<H)img32[Y*W+X]=abgr(0xffffff);}
-}
+// marker, settlement banner, claim border and placement preview (render/overlays.ts)
+function drawOverlay(){const o=mapOverlay(W,H);
+  for(let i=0;i<o.length;i+=6){const k=o[i+1]*W+o[i],c=(0xff000000|(Math.round(o[i+4]*255)<<16)|(Math.round(o[i+3]*255)<<8)|Math.round(o[i+2]*255))>>>0;
+    img32[k]=o[i+5]>=1?c:mixPix(img32[k],c,o[i+5]);}}
 
 // orthographic triangle fill for the map view (painter's order, affine texture)
 function rastOrtho(A,B,C,tex,lf){

@@ -8,14 +8,13 @@ import type {Mesh,Atlas,Face} from './models';
 import {MC,FY,FZ} from '../mapcam';
 import type {MapFrame} from '../mapcam';
 import {SHIPS} from '../../game/ships';
-import {P} from '../../game/player';
 import {clock} from '../../app/state';
 import {shipModel,shipPose} from '../cpu/ships';
 import {millInfo} from '../cpu/mills';
 import {BLADE,STOCK,millBlades} from '../cpu/models';
 import {FOAM} from '../cpu/palette';
 import {L3} from '../../world/sun';
-import {abgr} from '../../core/color';
+import {mapOverlay} from '../overlays';
 
 const MODEL_VS=HEAD+`layout(location=0) in vec3 a_p;layout(location=1) in vec2 a_uv;layout(location=2) in vec4 a_rect;layout(location=3) in vec3 a_n;layout(location=4) in float a_dbl;
 uniform mat4 u_m;uniform vec2 u_nrot;uniform vec4 u_cam;uniform vec4 u_scr;uniform vec2 u_dr;const float FY=${FY},FZ=${FZ};
@@ -88,17 +87,8 @@ export function drawMapExtras(mf:MapFrame,W:number,H:number,dmin:number,dmax:num
   gl.useProgram(ptsP.prog);gl.uniform2f(ptsP.u.u_wh,W,H);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,T.mask);gl.uniform1i(ptsP.u.u_mask,1);
   const drawPts=(list:number[],onWater:number)=>{if(!list.length)return;gl.uniform1i(ptsP.u.u_onWater,onWater);gl.bindBuffer(gl.ARRAY_BUFFER,ptsBuf);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(list),gl.DYNAMIC_DRAW);gl.bindVertexArray(ptsVao);gl.drawArrays(gl.POINTS,0,list.length/6);};
-  drawPts(pts,1);drawPts(markerPoints(Rx,Ry,Fx,Fy,cx,cy,W,H),0);
+  drawPts(pts,1);drawPts(mapOverlay(W,H),0);
   gl.disable(gl.BLEND);gl.bindVertexArray(null);
 }
 function commonUniforms0(p:Program){if(p.u.u_seed!==undefined)return;}
 
-const MK=['..w..','.wrw.','..r..','.rrr.','.r.r.'];
-function markerPoints(Rx:number,Ry:number,Fx:number,Fy:number,cx:number,cy:number,W:number,H:number):number[]{
-  if(!P.placed)return[];const out:number[]=[];
-  const dx=P.x-MC.x,dy=P.y-MC.y,sx=Math.round(cx+dx*Rx+dy*Ry),sy=Math.round(cy-(dx*Fx+dy*Fy)*FY-Math.max(0,P.z)*FZ);
-  const bob=Math.round(Math.sin(clock.time*4)*1.2),C:Record<string,[number,number,number]>={w:rgbOfABGR(abgr(0xf1d6b0)),r:rgbOfABGR(abgr(0xb8402f))};
-  for(let r=0;r<5;r++)for(let c=0;c<5;c++){const k=MK[r][c];if(k==='.')continue;const X=sx-2+c,Y=sy-5+r;if(X>=0&&Y>=0&&X<W&&Y<H)out.push(X,Y,...C[k],1);}
-  const ay=sy-10+bob;for(let r=0;r<3;r++)for(let c=-2+r;c<=2-r;c++){const X=sx+c,Y=ay+r;if(X>=0&&Y>=0&&X<W&&Y<H)out.push(X,Y,1,1,1,1);}
-  return out;
-}

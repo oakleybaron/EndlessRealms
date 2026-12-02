@@ -7,13 +7,17 @@ parts that **port almost line for line** and parts that are **rebuilt on purpose
 src/
   core/        math, seeded noise, colour helpers                         ← ports as-is
   world/       deterministic world generation, chunk layout, streaming    ← ports as-is (stream.ts excepted)
-  game/        game rules: player movement, ships (more to come)          ← ports as-is (target)
+  game/        game rules and state: state.ts (what a save holds), save.ts (versioned format),
+               settlement.ts (founding rules), player movement, ships     ← ports as-is (target)
   render/      mapcam.ts: map camera, framing and picking shared by all renderers
   render/gl/   WebGL2 renderer, the default; same look on the GPU          ← rebuilt in Godot
   render/cpu/  software renderer: fallback without WebGL2, and the pixel reference (#cpu in the URL, G toggles)
   input/       keyboard, mouse, touch                                     ← rebuilt as Godot input
-  ui/          HUD: hints, toasts, buttons                                ← rebuilt as Godot scenes
-  app/         seed, mode switching, shared clock                         ← glue
+  ui/          HUD, placement tool (placement.ts), realm menu (menu.ts)  ← rebuilt as Godot scenes
+  app/         seed and world start (world.ts), save storage (storage.ts: browser + cloud), the
+               current view (session.ts), mode switching, shared clock    ← glue
+  render/models/ renderer-neutral model descriptions (banner, campfire)
+  render/overlays.ts map overlay pixels shared by both renderers (marker, banner, claim, placement preview)
   main.ts      boot and frame loop
 web/index.html page shell (CSS, buttons); the build injects the bundle at /*__BUNDLE__*/
 ```
@@ -22,7 +26,8 @@ web/index.html page shell (CSS, buttons); the build injects the bundle at /*__BU
 
 1. **core/ and world/ never touch the browser** (no DOM, no canvas, no `Math.random`). They run in workers
    and must produce bit-identical results for the same seed. `tests/golden` checks this with fingerprints.
-2. **The world is a pure function of the seed.** Anything the player changes will be stored as a separate
+2. **The world is a pure function of the seed.** Boot picks the seed first (from the save being opened),
+   then starts the world; nothing may touch world/ before `startWorld()`. Anything the player changes will be stored as a separate
    list of changes (planned: building records on whole-number grid squares) and re-applied inside chunk
    generation, so both views and a future port read one source of truth.
 3. **Renderers only read** world and game state. The one exception: views ask the streamer for missing

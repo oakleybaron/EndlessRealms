@@ -6,7 +6,7 @@ import {touchy} from '../render/cpu/display';
 
 export const $=id=>document.getElementById(id);
 export const hint=$('hint'),toast=$('toast'),cruiseBtn=$('cruise'),flyBtn=$('fly'),joyEl=$('joy'),knob=joyEl.firstElementChild;
-const HINTS={map:touchy?'<b>Tap the land</b> to drop in · <b>drag</b> to fly · <b>pinch</b> to zoom · <b>twist</b> to rotate':'<b>Click the land</b> to drop in · <b>drag</b> or <b>WASD</b> to fly · <b>scroll</b> zoom · <b>Q / E</b> rotate',
+const HINTS={map:touchy?'<b>Tap the land</b> to drop in · <b>drag</b> to fly · <b>pinch</b> to zoom · <b>twist</b> to rotate · <b>⚑</b> plant your banner':'<b>Click the land</b> to drop in · <b>drag</b> or <b>WASD</b> to fly · <b>scroll</b> zoom · <b>Q / E</b> rotate · <b>B</b> plant your banner',
   fpv:touchy?'<b>Left thumb</b> walks · <b>right thumb</b> looks · <b>✈</b> fly · <b>map</b> to go back up':'<b>Click</b> to look · <b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>double-tap Space</b> fly · <b>M</b> map'};
 let hintT=0;export function showHint(){hint.innerHTML=HINTS[app.mode];hint.classList.remove('gone');clearTimeout(hintT);hintT=setTimeout(()=>hint.classList.add('gone'),7000);}
 let toastT=0;export function say(t){toast.textContent=t;toast.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toast.classList.remove('on'),1200);}
