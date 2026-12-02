@@ -136,6 +136,10 @@ surprising details, rich lighting, long view distance, an interactive world and 
   and the steps start inland; a terrace step never pulls land below the shoreline (it used to carve moats of water
   along the foot of a step). Mountains still meet the sea as rocky coasts.
 - **No grass tufts on ground drawn as rock.**
+- **Rivers fade by the smooth underlying height**, not the height after mountain crests and the steppe uplift are
+  added; otherwise a river reaching that steep added ground stopped within a few squares and its valley ended in
+  a cliff (the ridge along the shore at seed 4038400). Rivers now also run a little way into hills and mountains.
+  `tests/terrain.py` fails if more than a few sudden steps appear outside mountains and mesas.
 
 ## Open questions
 

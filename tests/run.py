@@ -16,6 +16,8 @@ py(f"{T}/settlement.py", HTML, f"{OUT}/settlement")
 py(f"{T}/build.py", HTML)
 # the close view (hand-over from the map, picking and panning in perspective, building there)
 py(f"{T}/close.py", HTML)
+# terrain sanity: no sudden steps outside mountains and mesas
+py(f"{T}/terrain.py", HTML)
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
 subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#seed=7331&gl"})
 if "--update" in sys.argv:

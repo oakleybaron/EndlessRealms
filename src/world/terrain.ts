@@ -9,6 +9,9 @@ export function height(x,y){
   const wx=x+qx*260,wy=y+qy*260;
   let e=(fbm(wx*.0011,wy*.0011,5)-.5)*2.8;gE0=e;
   e+=(fbm(wx*.0065,wy*.0065,4)-.5)*.34;
+  /** the smooth continental height, before mountain crests and the steppe uplift are added: rivers fade by this, so
+   *  a river reaching steep added ground still dies out gradually instead of ending in a step */
+  const eb=e;
   const mm=smooth(.1,.55,e+(fbm(x*.0017+20,y*.0017-9,3)-.5)*.8);gMM=mm;
   if(mm>0){ // ranges: warped ridged noise gives long, sharp crests and branching valleys
     const ux=wx+(fbm(wx*.006+9,wy*.006,3)-.5)*70,uy=wy+(fbm(wx*.006,wy*.006-4,3)-.5)*70;
@@ -34,11 +37,15 @@ export function height(x,y){
     // a step never pulls land below the shore (that would carve a moat of water along its foot)
     const ht=Math.max((i+smooth(.93-.31*soft,.985-.005*soft,t-i))*s-n,Math.min(h,.6));h+=(ht-h)*pm;}
   // rivers: winding channels carved down to sea level through the lowlands
-  gRV=0;const rs=(1-smooth(.16,.4,e))*(1-mm);
+  gRV=0;const rs=(1-smooth(.16,.4,eb))*(1-mm);
   // the channel narrows upstream (cw shrinks with rs); the banks keep a width that grows with the height they cut
-  // through, so a river running into higher ground carves a valley rather than a slot canyon
-  if(rs>.05){const rv=fbm(wx*.0017+50,wy*.0017-80,3),q=Math.abs(rv-.5),cw=.012*rs,bw=Math.max(.058*rs,h*.004);
-    if(q<cw+bw){if(q<cw){gRV=1;gPM=0;return -1.5*(1-q/cw*.65);}const k=smooth(cw,cw+bw,q);h=Math.max(.45+k*.8,h*k);if(q<cw+bw*.31)gPM=0;}}
+  // through, so a river running into higher ground carves a valley rather than a slot canyon. Toward its source
+  // (rs falling to .05) the whole river fades out (w), so neither the channel nor its valley ends in a step.
+  if(rs>.05){const rv=fbm(wx*.0017+50,wy*.0017-80,3),q=Math.abs(rv-.5),cw=.012*rs,bw=Math.max(.058*rs,h*.004),w=smooth(.05,.2,rs);
+    if(q<cw+bw){
+      if(q<cw){const hc=h+(-1.5*(1-q/cw*.65)-h)*w;if(hc<0){gRV=1;gPM=0;return hc;}h=hc;} // upstream: a dry gully
+      else{const k=smooth(cw,cw+bw,q);h+=(Math.max(.45+k*.8,h*k)-h)*w;}
+      if(q<cw+bw*.31)gPM=0;}}
   return h;
 }
 // climate
