@@ -25,7 +25,7 @@ import type {Chunk} from '../../world/chunk';
 import {chunks,chunkAt,ck,focus,qset,queue} from '../../world/stream';
 import {clock} from '../../app/state';
 import {cam,perspFrame} from '../perspcam';
-import {groundAt} from '../../world/stream';
+import {groundAt,gndAt} from '../../world/stream';
 import {SHIPS} from '../../game/ships';
 import {CLIFF_SLOPE,STRATA,STEEP_SIDE,FADE0,FADE1} from '../cpu/fpv';
 import {shipModel,shipPose} from '../cpu/ships';
@@ -275,6 +275,7 @@ function tuftList(fx:number,fy:number,rx:number,ry:number,f:number,W:number):num
     const lat=ox*rx+oy*ry,sx=W/2+lat*f/d;if(sx<-20||sx>W+20)continue;
     const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
     if(g<.15||sd===2||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue; // no tufts on paths, snow, cliffs, buildings
+    if(Math.hypot(gndAt(ix+1,iy)-g,gndAt(ix,iy+1)-g)>CLIFF_SLOPE)continue; // nor on ground drawn as rock
     let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
     const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
     const r=spriteRect(tuftSprite(cls,((gx*3+gy)&3)%3));out.push(wx-bx,wy-by,z,ht,...r);}

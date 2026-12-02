@@ -132,6 +132,10 @@ surprising details, rich lighting, long view distance, an interactive world and 
 - **Softer steppe terraces:** each steppe step now rises over about a third of its height range, so the steps
   are steep grassy banks a few squares wide instead of one-square walls. Mesas and mountains keep sheer cliffs.
 - **Water never colours a cliff:** where a river runs along the foot of a wall, the face is drawn as rock.
+- **Shores ramp up:** terraces fade out over roughly the first 30 squares from the sea, so land rises from the beach
+  and the steps start inland; a terrace step never pulls land below the shoreline (it used to carve moats of water
+  along the foot of a step). Mountains still meet the sea as rocky coasts.
+- **No grass tufts on ground drawn as rock.**
 
 ## Open questions
 

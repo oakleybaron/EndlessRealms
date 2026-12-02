@@ -15,6 +15,8 @@ export function height(x,y){
     const r=ridged(ux*.0031,uy*.0031,5),pk=fbm(wx*.0012+77,wy*.0012,2);
     e+=(Math.pow(r,2.4)*(1.05+pk*.9)+r*.12)*mm*1.35;}
   const stp=smooth(.52,.6,fbm(x*.0012+140,y*.0012-60,3))*(1-smooth(.08,.35,mm));gST=stp;
+  // terraces fade out toward the sea, so land ramps up from the beach and the steps begin inland (coast)
+  const coast=smooth(.03,.13,e);
   if(stp>0&&e>0)e+=stp*.3*smooth(0,.1,e);
   if(e<0){
     const d=-e;let depth=d<.1?d*16:1.6+(d-.1)*60;
@@ -25,11 +27,12 @@ export function height(x,y){
   // terraces: mesas in the hills, and stepped escarpments across the steppe. Steppe terraces belong to the dry
   // grassland: where the steppe is snowy they fade out (their risers read as stripes on snow) and the land rolls
   let stpT=stp*smooth(2.5,7,h)*(1-smooth(50,64,h));if(stpT>0)stpT*=smooth(.28,.36,tempAt(x,y)-h/230);
-  const mesa=smooth(.55,.63,fbm(x*.0028+40,y*.0028-12,3))*smooth(4,10,h)*(1-smooth(44,60,h))*(1-smooth(.05,.3,mm)),pm=Math.max(mesa,stpT);gPM=pm;
+  const mesa=smooth(.55,.63,fbm(x*.0028+40,y*.0028-12,3))*smooth(4,10,h)*(1-smooth(44,60,h))*(1-smooth(.05,.3,mm)),pm=Math.max(mesa,stpT)*coast;gPM=pm;
   // each step rises over a share of its height range: mesas keep sheer edges (5%), steppe steps are steep slopes a
   // few squares wide (36%), so they read as banks at eye level instead of one-square walls
   if(pm>0){const s=stp>.5?12:15,n=(fbm(x*.016+3,y*.016,2)-.5)*(stp>.5?11:6),t=(h+n)/s,i=Math.floor(t),soft=stpT/(stpT+mesa+1e-9);
-    const ht=(i+smooth(.93-.31*soft,.985-.005*soft,t-i))*s-n;h+=(ht-h)*pm;}
+    // a step never pulls land below the shore (that would carve a moat of water along its foot)
+    const ht=Math.max((i+smooth(.93-.31*soft,.985-.005*soft,t-i))*s-n,Math.min(h,.6));h+=(ht-h)*pm;}
   // rivers: winding channels carved down to sea level through the lowlands
   gRV=0;const rs=(1-smooth(.16,.4,e))*(1-mm);
   // the channel narrows upstream (cw shrinks with rs); the banks keep a width that grows with the height they cut
