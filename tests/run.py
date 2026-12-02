@@ -6,7 +6,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = os.path.
 OUT = os.path.join(T, "out"); REF = os.path.join(T, "reference")
 def py(*a): subprocess.run([sys.executable, *a], check=True, cwd=ROOT)
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
-py(f"{T}/golden.py", HTML, f"{OUT}/golden"); py(f"{T}/motion.py", HTML, f"{OUT}/motion.json"); py(f"{T}/ui_smoke.py", HTML)
+# software renderer (exact reference) and game logic; input/motion checks run on it because software GL is slow here
+cpu = {**os.environ, "HASH": "#cpu"}
+for a in ([f"{T}/golden.py", HTML, f"{OUT}/golden"], [f"{T}/motion.py", HTML, f"{OUT}/motion.json"], [f"{T}/ui_smoke.py", HTML]):
+    subprocess.run([sys.executable, *a], check=True, cwd=ROOT, env=cpu)
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
 subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#gl"})
 if "--update" in sys.argv:

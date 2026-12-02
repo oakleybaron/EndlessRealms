@@ -25,7 +25,8 @@ const dbg=window as unknown as {__pause?:boolean,__noAuto?:boolean,__realm?:unkn
 
 buildClouds();
 
-// renderer choice: #gl in the URL (or the G key) switches to WebGL2 when the browser supports it
+// renderer: WebGL2 by default; the software renderer is the fallback when WebGL2 is missing or fails to start.
+// #cpu / #gl in the URL force one; G switches at runtime (debugging and comparisons).
 let glReady=false;
 function setRenderer(r:string){
   if(r==='gl'&&!glReady){try{glReady=initGL();if(glReady)initMapGL();}catch(e){console.error(e);glReady=false;}}
@@ -56,22 +57,25 @@ function draw(full=false){
 /** a stretch of coast to start over: low land with sea to the north and higher ground inland */
 function findStart(){for(let i=0;i<4000;i++){const a=i*2.39996,r=40+i*9,x=Math.cos(a)*r,y=Math.sin(a)*r;const h=height(x,y);if(h>.5&&h<3&&height(x,y-90)<-4&&height(x+60,y+40)>2)return[x,y];}return[0,0];}
 
-let last=0,rt=0,frames=0,checked=false;
+let last=0,rt=0,frames=0,checked=false,dtAvg=1/60;
 function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
-  const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);
+  const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   if(app.mode==='map')updateMap(dt);else updateFPV(dt);
   pumpGen();const a=performance.now();draw();rt=rt*.9+(performance.now()-a)*.1;
-  // after ~2 s, drop the internal resolution on slow devices
-  if(!checked&&!dbg.__noAuto&&++frames>120){checked=true;if(rt>18){scale.perf=Math.max(.35,13/rt);resize();}}
+  // after ~2 s, drop the internal resolution on slow devices: by script time for the software renderer,
+  // by frame interval for WebGL2 (where the work happens on the graphics card)
+  if(!checked&&!dbg.__noAuto&&++frames>120){checked=true;
+    const slow=app.renderer==='gl'?dtAvg*1000:rt,limit=app.renderer==='gl'?24:18;
+    if(slow>limit){scale.perf=Math.max(.35,(limit-5)/slow);resize();}}
   requestAnimationFrame(frame);
 }
 
 setTimeout(()=>{
   const st=findStart();MC.x=st[0];MC.y=st[1]+40;P.x=MC.x;P.y=MC.y;
   document.body.className='map';resize();showHint();
-  renderMap();const total=Math.max(1,queue.length),pct=$('pct');
-  const step=()=>{pumpGen();renderMap();const left=queue.length+inflight;pct.textContent=Math.round(100*(1-left/total))+'%';
+  draw();const total=Math.max(1,queue.length),pct=$('pct');
+  const step=()=>{pumpGen();draw();const left=queue.length+inflight;pct.textContent=Math.round(100*(1-left/total))+'%';
     if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);}};
   step();
   // test/debug handle (used by tests/golden.py and the screenshot scripts)

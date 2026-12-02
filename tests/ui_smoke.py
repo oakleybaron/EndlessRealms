@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=os.environ.get("CHROME","/usr/bin/google-chrome"),args=["--no-sandbox"]);pg=b.new_page(viewport={"width":1148,"height":720});errs=[]
     pg.on("pageerror",lambda e:errs.append(str(e)))
-    pg.goto("file://"+os.path.abspath(sys.argv[1] if len(sys.argv)>1 else "dist/index.html"));pg.wait_for_function("window.__realm && document.getElementById('load').classList.contains('gone')",timeout=120000)
+    pg.goto("file://"+os.path.abspath(sys.argv[1] if len(sys.argv)>1 else "dist/index.html")+os.environ.get("HASH",""));pg.wait_for_function("window.__realm && document.getElementById('load').classList.contains('gone')",timeout=120000)
     R="window.__realm";E=pg.evaluate
     pg.mouse.click(574,420);pg.wait_for_timeout(1500);assert E(R+".mode")=="fpv", "click on land should drop into first person"
     pg.keyboard.down("KeyW");pg.wait_for_timeout(800);pg.keyboard.up("KeyW");

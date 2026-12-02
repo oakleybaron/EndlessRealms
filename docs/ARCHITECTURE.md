@@ -9,8 +9,8 @@ src/
   world/       deterministic world generation, chunk layout, streaming    ← ports as-is (stream.ts excepted)
   game/        game rules: player movement, ships (more to come)          ← ports as-is (target)
   render/      mapcam.ts: map camera, framing and picking shared by all renderers
-  render/cpu/  software renderer (map view + first person); still the default ← reference, then fallback
-  render/gl/   WebGL2 renderer (#gl in the URL, or G); same look on the GPU  ← rebuilt in Godot
+  render/gl/   WebGL2 renderer, the default; same look on the GPU          ← rebuilt in Godot
+  render/cpu/  software renderer: fallback without WebGL2, and the pixel reference (#cpu in the URL, G toggles)
   input/       keyboard, mouse, touch                                     ← rebuilt as Godot input
   ui/          HUD: hints, toasts, buttons                                ← rebuilt as Godot scenes
   app/         seed, mode switching, shared clock                         ← glue
@@ -64,7 +64,7 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 ## Known debt (fix when the area is next touched)
 
 - GL reuses model and sprite builders from `render/cpu/` (models.js, ships.js, sprites.js). Move them to a
-  renderer-neutral `render/models/` when the CPU renderer stops being the default.
+  renderer-neutral `render/models/`.
 
 - `game/player.js` reads `keys` from input and owns the first-person camera `cam`; split into
   input → intent → player rules → camera when the game-rules layer is built (step 1).

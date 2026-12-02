@@ -44,12 +44,17 @@ surprising details, rich lighting, long view distance, an interactive world and 
 ## Roadmap
 
 0. Code cleanup into modules, TypeScript build, regression tests — **done**
-1. WebGL2 renderer on a test page, then swap in (HD-2D groundwork)
+1. WebGL2 renderer — **done**: default since 2026-12-02, 60 fps in both views on the director's phone
 2. Save system and founding a settlement
 3. Build mode with about five starter buildings (+ roads toggle)
 4. Resources and production
 5. Expeditions, loot and the market
 6. Later: first-person dungeons and combat, neighbour relations, NPC routines, day/night and lighting
+
+## Decisions (2026-12-02, later)
+
+- WebGL2 is the default renderer; the software renderer stays as a fallback and as the pixel reference.
+- Lesson: avoid sub-pixel geometry on the GPU. The map view runs its column march per pixel instead.
 
 ## Open questions
 
