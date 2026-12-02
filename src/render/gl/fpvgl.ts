@@ -6,7 +6,7 @@ import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import type {Program} from './glutil';
 import {HEAD,COMMON,WATER} from './glsl';
-import {boxFor,sweepCache} from './mapgl';
+import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
 import type {NearMesh} from './nearchunk';
 import {atlasTex,spriteRect} from './spriteatlas';
@@ -52,13 +52,13 @@ void main(){int x=int(gl_FragCoord.x),yd=int(u_pp.w)-1-int(gl_FragCoord.y);float
 
 // ── distant terrain (box instances shared with the map view)
 const BOX_VS_HEAD=HEAD+CAM+`layout(location=0) in uvec4 a_b;layout(location=1) in vec4 a_col;layout(location=2) in vec2 a_f;
-uniform vec2 u_org;uniform ivec2 u_orgCell;flat out uvec4 v_b;flat out vec4 v_col;flat out vec2 v_f;flat out ivec2 v_c;out float v_d;
-void pass(vec2 rel){v_b=a_b;v_col=a_col;v_f=a_f;v_c=u_orgCell+ivec2(a_b.xy);v_d=rel.x*u_fr.x+rel.y*u_fr.y;}`;
-const BOXTOP_VS=BOX_VS_HEAD+`void main(){vec2 rel=u_org+vec2(a_b.xy)+vec2(float(gl_VertexID&1),float(gl_VertexID>>1));gl_Position=projF(rel,max(a_f.x,0.));pass(rel);}`;
+uniform vec2 u_org;uniform ivec2 u_orgCell;uniform float u_lod;flat out uvec4 v_b;flat out vec4 v_col;flat out vec2 v_f;flat out ivec2 v_c;out float v_d;
+void pass(vec2 rel){v_b=a_b;v_col=a_col;v_f=a_f;v_c=u_orgCell+ivec2(a_b.xy)*int(u_lod);v_d=rel.x*u_fr.x+rel.y*u_fr.y;}`;
+const BOXTOP_VS=BOX_VS_HEAD+`void main(){vec2 rel=u_org+(vec2(a_b.xy)+vec2(float(gl_VertexID&1),float(gl_VertexID>>1)))*u_lod;gl_Position=projF(rel,max(a_f.x,0.));pass(rel);}`;
 const BOXWALL_VS=BOX_VS_HEAD+`out float v_dpx;
 void main(){int d=int(a_b.z);float t=float(gl_VertexID&1),hs=float(gl_VertexID>>1);vec2 p0,p1;
   if(d==0){p0=vec2(1,0);p1=vec2(1,1);}else if(d==1){p0=vec2(0,1);p1=vec2(0,0);}else if(d==2){p0=vec2(1,1);p1=vec2(0,1);}else{p0=vec2(0,0);p1=vec2(1,0);}
-  vec2 rel=u_org+vec2(a_b.xy)+mix(p0,p1,t);float z=mix(a_f.x,a_f.y,hs);gl_Position=projF(rel,z);pass(rel);
+  vec2 rel=u_org+(vec2(a_b.xy)+mix(p0,p1,t))*u_lod;float z=mix(a_f.x,a_f.y,hs);gl_Position=projF(rel,z);pass(rel);
   v_dpx=(a_f.x-z)*u_pp.x/max(v_d,.1);}`;
 const BOX_FS_HEAD=FS_HEAD+WATER+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;out vec4 o;`;
 const BOXTOP_FS=BOX_FS_HEAD+`void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);vec3 p;
@@ -163,7 +163,7 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false){
   // distant boxes
   const fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY),FS=flatRGB(SIDEPAL.map(c=>rgbOfABGR(abgr(lightRGB(c,fsd)))));
   for(const p of[P_top,P_wall]){camU(p);if(p===P_wall)gl.uniform3fv(p.u.u_FS,FS);
-    for(const ch of farList){const m=boxFor(ch,budget());if(!m)continue;gl.uniform2f(p.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(p.u.u_orgCell,ch.cx*CS+OFF,ch.cy*CS+OFF);
+    for(const ch of farList){const L=lodOf(ch),m=boxFor(ch,L,budget());if(!m)continue;gl.uniform1f(p.u.u_lod,L);gl.uniform2f(p.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(p.u.u_orgCell,ch.cx*CS+OFF,ch.cy*CS+OFF);
       if(p===P_top){gl.bindVertexArray(m.tops);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTops);}else if(m.nWalls){gl.bindVertexArray(m.walls);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nWalls);}}}
   // near ground
   camU(P_gnd);gl.uniform3fv(P_gnd.u.u_FOUND,rgbOfABGR(FOUND));gl.uniform3fv(P_gnd.u.u_FS,FS);
@@ -215,6 +215,8 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false){
   blit(T.colB!,S,false);
 }
 const dist=(c:Chunk)=>Math.hypot((c.cx+.5)*CS-cam.x,(c.cy+.5)*CS-cam.y);
+/** distant chunks use coarser boxes, close to how sparsely the CPU view samples at that range */
+const lodOf=(c:Chunk)=>{const dx=Math.max(0,Math.abs(cam.x-(c.cx+.5)*CS)-CS/2),dy=Math.max(0,Math.abs(cam.y-(c.cy+.5)*CS)-CS/2),d=Math.hypot(dx,dy);return d<180?1:d<320?2:4;};
 function neighboursReady(ch:Chunk){for(const[dx,dy]of[[1,0],[0,1],[1,1],[-1,0],[0,-1],[-1,-1],[1,-1],[-1,1]])if(!chunks.get(ck(ch.cx+dx,ch.cy+dy)))return false;return true;}
 const translate=(x:number,y:number,z:number)=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1]);
 function cloudLevelJS(ix:number,iy:number,t:number){const cox=Math.floor(t*7),coy=Math.floor(t*3.2);

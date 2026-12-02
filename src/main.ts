@@ -49,7 +49,7 @@ addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!(e.target as HTML
 function draw(full=false){
   const useGL=app.renderer==='gl';
   if(glReady)showGL(useGL);
-  if(app.mode==='map'){if(useGL)renderMapGL(W,H,S,full);else renderMap();}
+  if(app.mode==='map'){if(useGL)renderMapGL(W,H,S);else renderMap();}
   else{if(useGL)renderFPVGL(W,H,S,full);else renderFPV();}
 }
 
