@@ -1,0 +1,7 @@
+// render/cpu/palette.js — CPU renderer — water, sky and fog colours.
+import {abgr} from '../../core/color';
+
+// ════════════════ palettes
+export const WC=[0x86a59b,0x6f9089,0x5e7f79,0x4b6d74,0x37526a,0x22394f].map(abgr),WLINE=[0xdfe8e2,0xd2e0db,0xbcd0cd,0xa6c0c3,0x8faabc,0x7690a8].map(abgr);
+export const CALM=[0x7c9ea6,0x6d8fa0,0x62849a,0x557790,0x466684,0x385474].map(abgr),CEDGE=abgr(0xb9c9c2),RIVC=[0x8d9e8f,0x7c9088,0x6e8584].map(abgr),RIVL=abgr(0xaebdb2);
+export const FOAM=abgr(0xe4ece6),FOAM2=abgr(0xbfd1cb),GLINT=abgr(0xffffff),BG=abgr(0xa9c3d6),FOGC=abgr(0xc6d4dc),SKYT=0x8fadc4,SKYH=0xc6d4dc,CLW=0xf1f3f0,CLS=0xc2ccd4,YARD=abgr(0x9d9870),FOUND=abgr(0x8f8c84);

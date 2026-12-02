@@ -1,0 +1,23 @@
+{
+  "name": "endless-realm",
+  "version": "1.0.0",
+  "description": "Endless Realm: an infinite pixel-art world (prototype of a kingdom-building game).",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:dev": "node build.mjs --dev",
+    "check": "tsc -p . && eslint src",
+    "test": "node build.mjs && python3 tests/run.py",
+    "test:update": "node build.mjs && python3 tests/run.py --update",
+    "perf": "node build.mjs && python3 tests/perf.py dist/index.html"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "eslint-scope": "^9.1.2",
+    "espree": "^11.2.0",
+    "globals": "^17.15.0",
+    "typescript": "^7.0.2"
+  },
+  "private": true,
+  "type": "module"
+}

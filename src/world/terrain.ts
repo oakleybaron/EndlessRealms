@@ -1,0 +1,36 @@
+// world/terrain.ts — Terrain height field: continents, mountain ranges, steppe terraces, rivers; plus climate fields.
+import {smooth} from '../core/math';
+import {fbm,ridged,vn} from '../core/noise';
+
+// ════════════════════════════════════ world shape
+export let gPM=0,gMM=0,gE0=0,gRV=0,gST=0;
+export function height(x,y){
+  const qx=fbm(x*.0019+3.1,y*.0019-1.7,3)-.5,qy=fbm(x*.0019-5.2,y*.0019+8.3,3)-.5;
+  const wx=x+qx*260,wy=y+qy*260;
+  let e=(fbm(wx*.0011,wy*.0011,5)-.5)*2.8;gE0=e;
+  e+=(fbm(wx*.0065,wy*.0065,4)-.5)*.34;
+  const mm=smooth(.1,.55,e+(fbm(x*.0017+20,y*.0017-9,3)-.5)*.8);gMM=mm;
+  if(mm>0){ // ranges: warped ridged noise gives long, sharp crests and branching valleys
+    const ux=wx+(fbm(wx*.006+9,wy*.006,3)-.5)*70,uy=wy+(fbm(wx*.006,wy*.006-4,3)-.5)*70;
+    const r=ridged(ux*.0031,uy*.0031,5),pk=fbm(wx*.0012+77,wy*.0012,2);
+    e+=(Math.pow(r,2.4)*(1.05+pk*.9)+r*.12)*mm*1.35;}
+  const stp=smooth(.52,.6,fbm(x*.0012+140,y*.0012-60,3))*(1-smooth(.08,.35,mm));gST=stp;
+  if(stp>0&&e>0)e+=stp*.3*smooth(0,.1,e);
+  if(e<0){
+    const d=-e;let depth=d<.1?d*16:1.6+(d-.1)*60;
+    if(d<.32){const sb=1-Math.abs(fbm(wx*.011+31,wy*.011-17,2)*2-1);depth-=Math.pow(sb,6)*3.4*(1-d/.32);}
+    gPM=0;gRV=0;return -depth;
+  }
+  let h=e<.22?e*30:e<.55?6.6+(e-.22)*60:26.4+(e-.55)*70;
+  const pm=Math.max(smooth(.55,.63,fbm(x*.0028+40,y*.0028-12,3))*smooth(4,10,h)*(1-smooth(44,60,h))*(1-smooth(.05,.3,mm)),stp*smooth(2.5,7,h)*(1-smooth(50,64,h)));gPM=pm;
+  if(pm>0){const s=stp>.5?12:15,n=(fbm(x*.016+3,y*.016,2)-.5)*(stp>.5?11:6),t=(h+n)/s,i=Math.floor(t),ht=(i+smooth(.93,.985,t-i))*s-n;h+=(ht-h)*pm;}
+  // rivers: winding channels carved down to sea level through the lowlands
+  gRV=0;const rs=(1-smooth(.16,.4,e))*(1-mm);
+  if(rs>.05){const rv=fbm(wx*.0017+50,wy*.0017-80,3),dr=Math.abs(rv-.5)/rs;
+    if(dr<.07){if(dr<.012){gRV=1;gPM=0;return -1.5*(1-dr/.012*.65);}const k=smooth(.012,.07,dr);h=Math.max(.45+k*.8,h*k);if(dr<.03)gPM=0;}}
+  return h;
+}
+// climate
+export const moistAt=(x,y)=>fbm(x*.0042+100,y*.0042-50,3)+(fbm(x*.03,y*.03,2)-.5)*.16;
+export const tempAt=(x,y)=>fbm(x*.00045-300,y*.00045+200,3)+(vn(x*.06,y*.06)-.5)*.05;
+export const autumnAt=(x,y)=>smooth(.42,.66,fbm(x*.0018+9,y*.0018-4,2));

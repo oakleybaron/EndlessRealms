@@ -1,0 +1,175 @@
+// render/cpu/fpv.js — CPU renderer — the first-person view: perspective voxel march, sprites, textured 3D buildings, ships.
+import {clock} from '../../app/state';
+import {BAY,abgr,lightRGB,mix,mixPix,mulPix} from '../../core/color';
+import {clamp} from '../../core/math';
+import {h32} from '../../core/noise';
+import {cam,groundAt} from '../../game/player';
+import {SHIPS} from '../../game/ships';
+import {CLOUD} from './clouds';
+import {H,S,W,bctx,buf,img,img32,vctx,zb} from './display';
+import {millInfo} from './mills';
+import {BLADE,BLD,STOCK,buildHouse,millBlades} from './models';
+import {CALM,CEDGE,CLS,CLW,FOAM,FOAM2,FOGC,FOUND,GLINT,RIVC,SKYH,SKYT,WC,WLINE} from './palette';
+import {shipPolys} from './ships';
+import {hedgeSprite,treeSprite,tuftSprite} from './sprites';
+import {CM,CS,CSH} from '../../world/chunk';
+import {SIDEPAL} from '../../world/palette';
+import {chunkAt,chunks,ck,focus,gndAt,qset,queue} from '../../world/stream';
+import {L3,LXY} from '../../world/sun';
+
+// ════════════════════════════════ FIRST-PERSON VIEW
+const FAR=420,TREE_R=150,BUILD_R=130,HEDGE_R=60,T0=.35,OFF=1<<22;
+let RF,RFX,RFY,RRX,RRY,RHZ;const FSIDE=new Uint32Array(16);
+function drawFace(F,cloudK,cache){
+  const n=F.n,p0=F.pts[0];if(n[0]*(cam.x-p0[0])+n[1]*(cam.y-p0[1])+n[2]*(cam.z-p0[2])<=0)return;
+  // to camera space, then clip against the near plane
+  let poly=F.pts.map(p=>{const ox=p[0]-cam.x,oy=p[1]-cam.y;return[ox*RFX+oy*RFY,ox*RRX+oy*RRY,p[2],p[3],p[4]];});
+  const NEAR=.12,out=[];
+  for(let i=0;i<poly.length;i++){const A=poly[i],B=poly[(i+1)%poly.length],ia=A[0]>=NEAR,ib=B[0]>=NEAR;if(ia)out.push(A);
+    if(ia!==ib){const t=(NEAR-A[0])/(B[0]-A[0]);out.push(A.map((v,k)=>v+(B[k]-v)*t));}}
+  if(out.length<3)return;
+  const V=out.map(q=>{const iz=1/q[0];return[W/2+q[1]*RF*iz,RHZ+(cam.z-q[2])*RF*iz,iz,q[3]*iz,q[4]*iz];});
+  for(let i=1;i<V.length-1;i++)rastTri(V[0],V[i],V[i+1],F.tex,cloudK);
+}
+function drawPoly(pts,tex,lf,cull,cloudK){ // pts: [x,y,z,u,v] in world space
+  if(cull){const p0=pts[0];if(cull[0]*(cam.x-p0[0])+cull[1]*(cam.y-p0[1])+cull[2]*(cam.z-p0[2])<=0)return;}
+  let poly=pts.map(p=>{const ox=p[0]-cam.x,oy=p[1]-cam.y;return[ox*RFX+oy*RFY,ox*RRX+oy*RRY,p[2],p[3],p[4]];});
+  const NEAR=.12,out=[];
+  for(let i=0;i<poly.length;i++){const A=poly[i],B=poly[(i+1)%poly.length],ia=A[0]>=NEAR,ib=B[0]>=NEAR;if(ia)out.push(A);if(ia!==ib){const t=(NEAR-A[0])/(B[0]-A[0]);out.push(A.map((v,k)=>v+(B[k]-v)*t));}}
+  if(out.length<3)return;
+  const V=out.map(q=>{const iz=1/q[0];return[W/2+q[1]*RF*iz,RHZ+(cam.z-q[2])*RF*iz,iz,q[3]*iz,q[4]*iz];});
+  for(let i=1;i<V.length-1;i++)rastTri(V[0],V[i],V[i+1],tex,cloudK,lf);
+}
+function rastTri(A,B,C,tex,cloudK,lf){
+  const minX=Math.max(0,Math.floor(Math.min(A[0],B[0],C[0]))),maxX=Math.min(W-1,Math.ceil(Math.max(A[0],B[0],C[0])));
+  const minY=Math.max(0,Math.floor(Math.min(A[1],B[1],C[1]))),maxY=Math.min(H-1,Math.ceil(Math.max(A[1],B[1],C[1])));
+  if(minX>maxX||minY>maxY)return;
+  const area=(B[0]-A[0])*(C[1]-A[1])-(B[1]-A[1])*(C[0]-A[0]);if(Math.abs(area)<1e-7)return;const inv=1/area;
+  // barycentric weights are linear in x,y
+  const a0x=-(C[1]-B[1])*inv,a0y=(C[0]-B[0])*inv,a2x=-(B[1]-A[1])*inv,a2y=(B[0]-A[0])*inv;
+  const tw=tex.w,th=tex.h,tp=tex.px;
+  for(let y=minY;y<=maxY;y++){const py=y+.5;let px=minX+.5;
+    let w0=((C[0]-B[0])*(py-B[1])-(C[1]-B[1])*(px-B[0]))*inv,w2=((B[0]-A[0])*(py-A[1])-(B[1]-A[1])*(px-A[0]))*inv;
+    for(let x=minX;x<=maxX;x++,w0+=a0x,w2+=a2x){const w1=1-w0-w2;if(w0<0||w1<0||w2<0)continue;
+      const iz=w0*A[2]+w1*B[2]+w2*C[2],z=1/iz,i=y*W+x;if(z>=zb[i])continue;
+      let u=((w0*A[3]+w1*B[3]+w2*C[3])*z)|0,v=((w0*A[4]+w1*B[4]+w2*C[4])*z)|0;if(u<0)u=0;else if(u>=tw)u=tw-1;if(v<0)v=0;else if(v>=th)v=th-1;
+      let c=tp[v*tw+u];if(!c)continue;
+      if(lf&&lf!==1)c=mulPix(c,lf,lf,lf*1.02);
+      if(cloudK)c=cloudK===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);
+      if(z>70)c=mixPix(c,FOGC,Math.pow((z-70)/(FAR-70),1.25));
+      img32[i]=c;zb[i]=z;}}
+}
+export function renderFPV(){
+  const fx=Math.cos(cam.yaw),fy=Math.sin(cam.yaw),rx=-fy,ry=fx;
+  const f=Math.max(W*.72,H*.5),hz=Math.round(H*.4+cam.pitch*H);
+  RF=f;RFX=fx;RFY=fy;RRX=rx;RRY=ry;RHZ=hz;
+  const t=clock.time,cox=Math.floor(t*7),coy=Math.floor(t*3.2),ring=t*.3,tq=Math.floor(t*3);
+  const mcx=Math.floor((cam.x-FAR)/CS),mcy=Math.floor((cam.y-FAR)/CS),gw=Math.floor((cam.x+FAR)/CS)-mcx+1,gh=Math.floor((cam.y+FAR)/CS)-mcy+1;
+  focus.x=cam.x;focus.y=cam.y;focus.r=FAR/CS+3;
+  const grid=new Array(gw*gh).fill(null);
+  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const cx=mcx+i,cy=mcy+j;const dx=Math.max(0,Math.abs(cam.x-(cx+.5)*CS)-CS/2),dy=Math.max(0,Math.abs(cam.y-(cy+.5)*CS)-CS/2);if(dx*dx+dy*dy>FAR*FAR)continue;
+    const k=ck(cx,cy),ch=chunks.get(k);if(ch)grid[j*gw+i]=ch;else if(!qset.has(k)){qset.add(k);queue.push([cx,cy]);}}
+  const mcO=mcx+(OFF>>CSH),mrO=mcy+(OFF>>CSH);
+  // sky with clouds overhead
+  const CHt=260;
+  for(let y=0;y<H;y++){const row=y*W;
+    if(y>=hz){for(let x=0;x<W;x++){img32[row+x]=FOGC;zb[row+x]=1e9;}continue;}
+    const dyp=hz-y,skyc=abgr(mix(SKYH,SKYT,clamp(dyp/(H*.5),0,1))),tc=(CHt-cam.z)*f/dyp,haze=clamp(tc/2600,0,1);
+    for(let x=0;x<W;x++){const k=(x+.5-W/2)/f,wx=cam.x+(fx+rx*k)*tc+OFF,wy=cam.y+(fy+ry*k)*tc+OFF;
+      const cv=CLOUD[(((((wy|0)+coy)>>2)&255)<<8)|((((wx|0)-cox)>>2)&255)]+BAY[(((wy|0)&3)<<2)|((wx|0)&3)]*22;
+      let p=skyc;if(cv>114){p=abgr(cv>140?CLW:CLS);if(haze>0)p=mixPix(p,skyc,haze);}img32[row+x]=p;zb[row+x]=1e9;}}
+  // terrain columns
+  const sunR=(L3.x*rx+L3.y*ry)>0,fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY);
+  for(let i=0;i<SIDEPAL.length;i++)FSIDE[i]=abgr(lightRGB(SIDEPAL[i],fsd));
+  for(let x=0;x<W;x++){
+    const k=(x+.5-W/2)/f,dx=fx+rx*k,dy=fy+ry*k;
+    let tt=T0,yb=H,lgi=-1e9,lgj=-1e9,ch=null,lz=1e9;
+    while(tt<FAR){
+      const px=cam.x+dx*tt+OFF,py=cam.y+dy*tt+OFF,ix=px|0,iy=py|0,gi=(ix>>CSH)-mcO,gj=(iy>>CSH)-mrO;
+      if(gi!==lgi||gj!==lgj){lgi=gi;lgj=gj;ch=(gi>=0&&gi<gw&&gj>=0&&gj<gh)?grid[gj*gw+gi]:null;}
+      const step=tt<3.2?.03:tt*.0095;
+      if(ch===null){tt+=step;continue;}
+      const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx,tp=ch.top[ci],sdc=ch.side[ci],near=tt<TREE_R&&!(sdc===10&&tt>HEDGE_R),bld=sdc>=8&&sdc<10&&tp>=0;
+      let z,p,water=false;
+      if(tp<0||(near&&ch.gnd[ci]<0)){water=true;z=0;}
+      else if(bld&&tt<BUILD_R){z=ch.gnd[ci];p=FOUND;}
+      else if(!near||bld){z=tp;p=ch.col[ci];}
+      else{ // close range: smooth ground (continuous across chunk borders), dithered sub-cell colour, fine texture
+        const fxr=px-ix,fyr=py-iy,g=ch.gnd,a=g[ci];
+        const b=lx<CM?g[ci+1]:gndAt(ix+1-OFF,iy-OFF),c=ly<CM?g[ci+CS]:gndAt(ix-OFF,iy+1-OFF),d=(lx<CM&&ly<CM)?g[ci+CS+1]:gndAt(ix+1-OFF,iy+1-OFF);
+        z=Math.max(0,a+(b-a)*fxr+(c-a)*fyr+(a-b-c+d)*fxr*fyr);
+        let cj=ci,cc=ch;
+        if(tt<40){const sx8=(px*6)|0,sy8=(py*6)|0,o=BAY[((sy8&3)<<2)|(sx8&3)]-.5,jx=fxr+o*.9,jy=fyr+o*.9;
+          const nx=lx+(jx>=1?1:jx<0?-1:0),ny=ly+(jy>=1?1:jy<0?-1:0);
+          if(nx>=0&&ny>=0&&nx<CS&&ny<CS)cj=(ny<<CSH)|nx;else{const q=chunkAt(ix-OFF+(nx-lx),iy-OFF+(ny-ly));if(q){cc=q;cj=((ny&CM)<<CSH)|(nx&CM);}}}
+        p=cc.gcol[cj];if(!p||cc.gnd[cj]<0||(cc.side[cj]>=8&&cc.side[cj]<10))p=ch.gcol[ci]||ch.col[ci];
+        if(tt<55){const sub=tt<9?16:8,hq=h32((px*sub)|0,(py*sub)|0,5);const kf=.9+hq*.1;p=mulPix(p,kf,kf,kf);}
+      }
+      if(water){
+        const fw=ch.wf[ci],b=fw&7,hh=ch.wh[ci],depth=-Math.min(tp,ch.gnd[ci]);
+        if(fw&16)p=RIVC[b];
+        else if((fw>>5)>=5){p=WC[b];if(depth<.3)p=((hh+tq*53)&255)>90?FOAM:FOAM2;else if(depth<7.5&&(fw&8)){const ph=ch.wn[ci]-ring,fr=ph-Math.floor(ph);if(fr<.11-depth*.01)p=WLINE[b];}}
+        else{p=CALM[b];if(depth<.22)p=CEDGE;}
+        if(hh===255&&((t*1.7+(ix&15)*.7)%2.4)<.22)p=GLINT;
+        const fres=clamp((tt-12)/180,0,.55);if(fres>0)p=mixPix(p,abgr(SKYH),fres);
+      }
+      let sy=Math.floor(hz+(cam.z-z)*f/tt);
+      if(sy<yb){
+        const cv=CLOUD[((((iy+coy)>>2)&255)<<8)|(((ix-cox)>>2)&255)]+BAY[((iy&3)<<2)|(ix&3)]*22;
+        if(cv>114)p=cv>140?mulPix(p,.72,.77,.85):mulPix(p,.86,.88,.92);
+        const fg=tt>70?Math.pow((tt-70)/(FAR-70),1.25):0;if(fg>0)p=mixPix(p,FOGC,fg);
+        if(sy<0)sy=0;
+        if(yb-sy>4&&!water&&z-lz>Math.max(.5,step*1.5)){let q=FSIDE[ch.side[ci]];if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
+          const q2=mulPix(q,.88,.88,.92),stripe=(ix*7+iy*3)&3;for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=(y-sy)<2?p:((y+stripe)&7)===0?q2:q;zb[i]=tt;}}
+        else for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=p;zb[i]=tt;}
+        yb=sy;if(yb<=0)break;
+      }
+      lz=z;tt+=step;
+    }
+  }
+  // buildings within range, as textured 3D models
+  const b0x=Math.floor((cam.x-BUILD_R)/CS),b1x=Math.floor((cam.x+BUILD_R)/CS),b0y=Math.floor((cam.y-BUILD_R)/CS),b1y=Math.floor((cam.y+BUILD_R)/CS);
+  for(let cy=b0y;cy<=b1y;cy++)for(let cx=b0x;cx<=b1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.bld.length)continue;const Bl=ch.bld;
+    for(let i=0;i<Bl.length;i+=11){const ox=Bl[i]-cam.x,oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d>BUILD_R)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
+      const id=Bl[i+10]*7+Bl[i+8];let model=BLD.get(id);if(!model){model=buildHouse(Array.from(Bl.subarray(i,i+11)));BLD.set(id,model);if(BLD.size>220){const k0=BLD.keys().next().value;BLD.delete(k0);}}
+      const wx=(Bl[i]|0)+OFF,wy=(Bl[i+1]|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
+      for(const F of model)drawFace(F,cl);
+      if(Bl[i+8]===4){const qs=millBlades(millInfo(Bl,i),clock.time,[]);qs.forEach((q,k)=>drawPoly(q.map((p,j)=>[p[0],p[1],p[2],k&1?[0,3,3,0][j]:[0,0,BLADE.w,BLADE.w][j],k&1?[0,0,8,8][j]:[0,BLADE.h,BLADE.h,0][j]]),k&1?STOCK:BLADE,1,null,cl));}}}
+  // ships, with their wakes
+  for(const sh of SHIPS){const ox=sh.x-cam.x,oy=sh.y-cam.y,d=ox*fx+oy*fy;if(d<-10||d>FAR)continue;
+    for(const q of shipPolys(sh))drawPoly(q.pts,q.tex,q.lf,q.dbl?null:q.n,0);
+    for(const tp of sh.trail){const age=clock.time-tp.t;if(age>8)continue;const a=(1-age/8)*.8,spread=1.5+age*1.1,px=-Math.sin(tp.hd),py=Math.cos(tp.hd);
+      for(const sd of[-1,1])for(let k=-1;k<=1;k++){const wx=tp.x+px*spread*sd+Math.cos(tp.hd)*k*.6-cam.x,wy=tp.y+py*spread*sd+Math.sin(tp.hd)*k*.6-cam.y,dz=wx*fx+wy*fy;if(dz<.5)continue;
+        const X=Math.round(W/2+(wx*rx+wy*ry)*f/dz),Y=Math.round(hz+cam.z*f/dz);if(X<0||Y<0||X>=W||Y>=H)continue;const i=Y*W+X;if(zb[i]<dz)continue;img32[i]=mixPix(img32[i],FOAM,a);}}}
+  // sprites: trees and ground clutter, depth-tested
+  const list=[];
+  const c0x=Math.floor((cam.x-TREE_R)/CS),c1x=Math.floor((cam.x+TREE_R)/CS),c0y=Math.floor((cam.y-TREE_R)/CS),c1y=Math.floor((cam.y+TREE_R)/CS);
+  for(let cy=c0y;cy<=c1y;cy++)for(let cx=c0x;cx<=c1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch)continue;const T=ch.trees;
+    for(let i=0;i<T.length;i+=7){const ox=T[i]-cam.x,oy=T[i+1]-cam.y,d=ox*fx+oy*fy;if(d<.6||d>=TREE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;
+      const hs=T[i+4]*sc;if(sx<-hs||sx>W+hs)continue;list.push(d,sx,hz+(cam.z-T[i+2])*sc,hs,T[i+3],T[i+6],(T[i]*7+T[i+1]*13)&3,T[i],T[i+1]);}}
+  const h0x=Math.floor((cam.x-HEDGE_R)/CS),h1x=Math.floor((cam.x+HEDGE_R)/CS),h0y=Math.floor((cam.y-HEDGE_R)/CS),h1y=Math.floor((cam.y+HEDGE_R)/CS);
+  for(let cy=h0y;cy<=h1y;cy++)for(let cx=h0x;cx<=h1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.hedge.length)continue;const Hg=ch.hedge;
+    for(let i=0;i<Hg.length;i+=4){const ox=Hg[i]-cam.x,oy=Hg[i+1]-cam.y,d=ox*fx+oy*fy;if(d<.6||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-30||sx>W+30)continue;
+      const ht=1.7+Hg[i+3]*.18;list.push(d,sx,hz+(cam.z-Hg[i+2])*sc,ht*sc,200,0,Hg[i+3],Hg[i],Hg[i+1]);}}
+  const CRr=17,CG=.8;
+  for(let gy=Math.floor((cam.y-CRr)/CG);gy<=Math.floor((cam.y+CRr)/CG);gy++)for(let gx=Math.floor((cam.x-CRr)/CG);gx<=Math.floor((cam.x+CRr)/CG);gx++){
+    const hp=h32(gx,gy,70);if(hp>.42)continue;
+    const wx=(gx+.1+.8*h32(gx,gy,71))*CG,wy=(gy+.1+.8*h32(gx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1||d>CRr)continue;
+    const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
+    const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
+    if(g<.15||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue;
+    let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
+    const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
+    list.push(d,sx,hz+(cam.z-z)*sc,ht*sc,100+cls,0,(gx*3+gy)&3,wx,wy);}
+  const n=list.length/9,ord=new Int32Array(n).map((_,i)=>i);ord.sort((a,b)=>list[b*9]-list[a*9]);
+  for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
+    const sp=kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
+    const X0=Math.max(0,Math.ceil(x0)),X1=Math.min(W-1,Math.floor(x0+ws)),Y0=Math.max(0,Math.ceil(y0)),Y1=Math.min(H-1,Math.floor(by));if(X1<X0||Y1<Y0)continue;
+    const fg=d>70?Math.pow((d-70)/(FAR-70),1.25):0,wx=(list[q+7]|0)+OFF,wy=(list[q+8]|0)+OFF;
+    const cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
+    for(let X=X0;X<=X1;X++){let u=((X-x0)/ws*sp.w)|0;if(u>=sp.w)u=sp.w-1;if(sunR)u=sp.w-1-u;
+      for(let Y=Y0;Y<=Y1;Y++){const v=Math.min(sp.h-1,((Y-y0)/hs*sp.h)|0);let c=sp.px[v*sp.w+u];if(!c)continue;const i=Y*W+X;if(zb[i]<=d)continue;
+        if(cl)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;}}}
+  bctx.putImageData(img,0,0);
+  vctx.imageSmoothingEnabled=false;vctx.drawImage(buf,0,0,W,H,0,0,W*S,H*S);
+}

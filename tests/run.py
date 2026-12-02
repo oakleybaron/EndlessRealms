@@ -1,0 +1,17 @@
+"""Regression suite: python3 tests/run.py [--update]
+Renders frozen frames and drives deterministic movement on dist/index.html and compares against tests/reference.
+--update replaces the reference after an intentional change (review the new images first!)."""
+import subprocess, sys, os, json, shutil
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = os.path.join(ROOT, "tests"); HTML = os.path.join(ROOT, "dist/index.html")
+OUT = os.path.join(T, "out"); REF = os.path.join(T, "reference")
+def py(*a): subprocess.run([sys.executable, *a], check=True, cwd=ROOT)
+shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
+py(f"{T}/golden.py", HTML, f"{OUT}/golden"); py(f"{T}/motion.py", HTML, f"{OUT}/motion.json"); py(f"{T}/ui_smoke.py", HTML)
+if "--update" in sys.argv:
+    shutil.rmtree(REF, ignore_errors=True); shutil.copytree(f"{OUT}/golden", f"{REF}/golden"); shutil.copy(f"{OUT}/motion.json", f"{REF}/motion.json")
+    print("reference updated"); sys.exit(0)
+ok = subprocess.run([sys.executable, f"{T}/compare.py", f"{REF}/golden", f"{OUT}/golden"], cwd=ROOT).returncode == 0
+a = json.load(open(f"{REF}/motion.json")); b = json.load(open(f"{OUT}/motion.json"))
+diff = [k for k in a if a[k] != b.get(k)]
+print("motion identical" if not diff else f"MOTION DIFF in {diff}")
+sys.exit(0 if ok and not diff else 1)

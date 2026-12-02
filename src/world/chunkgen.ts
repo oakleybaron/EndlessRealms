@@ -1,0 +1,141 @@
+// world/chunkgen.ts — Builds one chunk: ground, water, roads, hedgerows, buildings and trees, with lighting baked in.
+import {BAY,abgr,lightRGB,mix} from '../core/color';
+import {clamp,smooth} from '../core/math';
+import {fbm,h32,vn} from '../core/noise';
+import {CM,CS,CSH} from './chunk';
+import {AUT,CONIF,DECID,P} from './palette';
+import {CG,cabin,nearSettlements,roadDist,roadsNear,settledAt} from './settlements';
+import {L3,SHX,SHY} from './sun';
+import {autumnAt,gE0,gPM,gRV,gST,height,moistAt,tempAt} from './terrain';
+
+let genCount=0;
+export function genChunk(cx,cy){
+  const x0=cx*CS,y0=cy*CS,W1=CS+2,N=CS*CS;
+  const Hm=new Float32Array(W1*W1),PM=new Float32Array(W1*W1),E0=new Float32Array(W1*W1),RV=new Uint8Array(W1*W1),ST=new Float32Array(W1*W1);
+  for(let j=0;j<W1;j++)for(let i=0;i<W1;i++){const k=j*W1+i;Hm[k]=height(x0+i-1,y0+j-1);PM[k]=gPM;E0[k]=gE0;RV[k]=gRV;ST[k]=gST;}
+  const top=new Float32Array(N),col=new Uint32Array(N),side=new Uint8Array(N),wn=new Float32Array(N),wf=new Uint8Array(N),wh=new Uint8Array(N);
+  const base=new Int32Array(N),lit=new Float32Array(N),shd=new Float32Array(N).fill(1),gnd=new Float32Array(N),occ=new Uint8Array(N);
+  const sets=nearSettlements(x0,y0,x0+CS,y0+CS),roadSegs=roadsNear(x0,y0,x0+CS,y0+CS),rd=new Float32Array(N).fill(99);
+  for(let i=0;i<roadSegs.length;i+=4){const ax=roadSegs[i],ay=roadSegs[i+1],bx=roadSegs[i+2],by=roadSegs[i+3],vx=bx-ax,vy=by-ay,L2=vx*vx+vy*vy||1;
+    for(let y=Math.max(y0,Math.floor(Math.min(ay,by)-2));y<=Math.min(y0+CS-1,Math.ceil(Math.max(ay,by)+2));y++)for(let x=Math.max(x0,Math.floor(Math.min(ax,bx)-2));x<=Math.min(x0+CS-1,Math.ceil(Math.max(ax,bx)+2));x++){
+      const t=clamp(((x+.5-ax)*vx+(y+.5-ay)*vy)/L2,0,1),d=Math.hypot(x+.5-ax-vx*t,y+.5-ay-vy*t),c=(y-y0)*CS+(x-x0);if(d<rd[c])rd[c]=d;}}
+  // openness: share of open water within ~44 units, from a coarse grid with a summed-area table
+  let hasW=false;for(let k=0;k<W1*W1;k++)if(Hm[k]<0){hasW=true;break;}
+  const OG=8,OR=6,ON=CS/OG+OR*2+1,SAT=new Int32Array((ON+1)*(ON+1));
+  if(hasW){for(let j=0;j<ON;j++)for(let i=0;i<ON;i++){const w=height(x0+(i-OR)*OG+4,y0+(j-OR)*OG+4)<-.2?1:0;SAT[(j+1)*(ON+1)+i+1]=w+SAT[j*(ON+1)+i+1]+SAT[(j+1)*(ON+1)+i]-SAT[j*(ON+1)+i];}}
+  const openAt=(i,j)=>{const gi=(i>>3)+OR,gj=(j>>3)+OR,a=gi-OR,b=gj-OR,c2=gi+OR+1,d=gj+OR+1;const n=SAT[d*(ON+1)+c2]-SAT[b*(ON+1)+c2]-SAT[d*(ON+1)+a]+SAT[b*(ON+1)+a];return Math.min(7,Math.floor(n/((OR*2+1)**2)*8));};
+  for(let j=0;j<CS;j++)for(let i=0;i<CS;i++){
+    const c=j*CS+i,k=(j+1)*W1+i+1,x=x0+i,y=y0+j,h=Hm[k];gnd[c]=h;top[c]=h;
+    if(h<0){const dd=-h+(BAY[((y&3)<<2)|(x&3)]-.5)*1.4,band=dd<.7?0:dd<1.8?1:dd<3.8?2:dd<8?3:dd<16?4:5;wh[c]=(h32(x,y,97)*255)|0;
+      if(RV[k]&&rd[c]<1.5){gnd[c]=top[c]=.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
+      if(RV[k]){wf[c]=16|Math.min(band,2);continue;}
+      wn[c]=-E0[k]*26+(vn(x*.05,y*.05)-.5)*.5;wf[c]=band|(vn(x*.13+7,y*.13-3)>.38?8:0)|(openAt(i,j)<<5);continue;}
+    const gx=(Hm[k+1]-Hm[k-1])*.5,gy=(Hm[k+W1]-Hm[k-W1])*.5,sl=Math.hypot(gx,gy),pm=PM[k];
+    const nl=1/Math.hypot(gx,gy,1),ndl=(-gx*L3.x-gy*L3.y+L3.z)*nl;
+    const t=tempAt(x,y),eff=t-h/230,snowy=eff<.3,m=moistAt(x,y),r=h32(x,y,1),n2=vn(x*.09,y*.09);
+    let cc,sd;
+    if(h<.95&&sl<1.4){cc=snowy?P.ssand:(h<.35?P.wet:P.sand);sd=3;}
+    else if(h>30&&!(pm>.3)){const snl=50+(t-.5)*70+(fbm(x*.018,y*.018,2)-.5)*16;
+      if(h>snl&&sl<.75+n2*.7+(h-snl)*.008){cc=P.snow;sd=4;}else if(sl>.78){cc=h>snl-8?(n2>.55?P.rock:P.drock):P.rock;sd=1;}else if(snowy){cc=P.snow;sd=4;}else{cc=mix(P.alp,P.meadow,smooth(44,32,h));sd=1;}}
+    else if(sl>1.5){if(pm>.3){cc=P.lime;sd=0;}else if(snowy&&sl<1.9){cc=P.snow;sd=4;}else{cc=P.rock;sd=1;}}
+    else if(snowy){cc=P.snow;sd=4;}
+    else if(ST[k]>.45){const q=fbm(x*.03+9,y*.03,2);cc=q>.58?0x8f9672:q<.4?0xb3b475:0xa9b06c;sd=pm>.3?0:7;}
+    else{
+      cc=m<.44?mix(P.dry,P.meadow,smooth(.38,.44,m)):m>.5?mix(P.meadow,P.floor,smooth(.5,.56,m)):P.meadow;
+      if(m>.36&&m<.52&&fbm(x*.0016-70,y*.0016+33,2)>.56){const hn=fbm(x*.035+60,y*.035,2)+(r-.5)*.12;if(hn>.66)cc=r<.3?0x4f4262:P.heath;else if(hn>.62&&r<.35)cc=P.heath;}
+      sd=pm>.3?0:(h>20?1:7);
+    }
+    if(pm>.3&&sl>1.1&&!snowy){cc=P.lime;sd=0;}
+    if(sets.length&&h>.95&&sl<1.2){const sa=settledAt(sets,x,y);if(sa){const[kind,st]=sa;occ[c]=kind;
+      if(kind===2){cc=snowy?0xd8d6cc:mix(0xa9a678,0x9a9468,r);if(r<.08)cc=0x8f8a64;}
+      else{const ca=Math.cos(st.a),sn=Math.sin(st.a),dx=x+.5-st.x,dy=y+.5-st.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,rh=15+h32(st.id,3,46)*8,row=Math.floor(lv/rh),fw=18+h32(row,st.id,46)*24,uo=lu+h32(row,st.id,47)*60,col=Math.floor(uo/fw);
+        const q=h32(col,row*31+st.id,48),eu=uo-col*fw,ev=lv-row*rh;
+        if((eu<1&&h32(col,row+st.id,60)<.45)||(ev<1&&h32(row,col+st.id,61)<.4)){cc=snowy?0x9aa0a0:0x5f6a3a;if(!snowy&&rd[c]>1.6){occ[c]=3;}}
+        else if(snowy){cc=q<.45?0xd8d4b0:0xe2e4de;}
+        else{cc=q<.3?0xcbc76c:q<.55?0xb8c665:q<.7?0xa9b46a:q<.85?((Math.floor(eu)&1)?0x8f7d55:0x9a8860):0xc4bb80;cc=mix(cc,r>.5?0xffffff:0,Math.abs(r-.5)*.06);}}
+      sd=7;}}
+    if(rd[c]<1.6&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0xb2a678:d<1?0x9c8f60:mix(cc,0xaea275,.6);sd=2;occ[c]=Math.max(occ[c],5);}
+    cc=mix(cc,n2>.5?0xffffff:0x000000,Math.abs(n2-.5)*.08+(r-.5)*.04);
+    base[c]=cc;side[c]=sd;
+    let l=1+(h>30||snowy?1.15:.8)*(ndl-L3.z);
+    l=Math.max(l,pm>.3?.78:.5);if(cc===P.lime)l=Math.max(l,.9);
+    lit[c]=l;
+  }
+  // hedgerows between fields
+  const HG=[],hedgeTrees=[];
+  for(let c=0;c<N;c++)if(occ[c]===3){const x=x0+(c&CM),y=y0+(c>>CSH),q=h32(x,y,50);top[c]=gnd[c]+1.5+q*.8;base[c]=q<.2?0x3e4e2a:q>.8?0x5a6a3a:0x4a5a32;side[c]=10;lit[c]=.92+h32(x,y,51)*.2;
+    HG.push(x+.5,y+.5,gnd[c],(q*4)|0);
+    if(h32(x,y,52)<.03&&(c&CM)>3&&(c&CM)<CS-4&&(c>>CSH)>3&&(c>>CSH)<CS-4)hedgeTrees.push(x+.5,y+.5,gnd[c],q);}
+  // ── buildings
+  const houses=[];for(const st of sets)for(const hs of st.houses)houses.push(hs);
+  for(let gy=Math.floor((y0-8)/CG);gy<=Math.floor((y0+CS+8)/CG);gy++)for(let gx=Math.floor((x0-8)/CG);gx<=Math.floor((x0+CS+8)/CG);gx++){const cb=cabin(gx,gy);if(cb)houses.push(cb);}
+  const HS=[];
+  for(const hs of houses){
+    if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,hs.snow?1:0,(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
+    const ca=Math.cos(hs.rot),sn=Math.sin(hs.rot),R2=Math.ceil(Math.hypot(hs.a,hs.b))+1;
+    const tall=hs.kind===2?11:hs.kind===1?4.2:hs.kind===3?3.1:hs.kind===4?8.6:2.6;
+    for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){
+      const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
+      const dx=ix+.5-hs.x,dy=iy+.5-hs.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca;if(Math.abs(lu)>hs.a||Math.abs(lv)>hs.b)continue;
+      const c=lj*CS+li;let z,cc,l;
+      if(hs.kind===4){const d=Math.hypot(lu,lv);if(d>hs.a)continue;z=hs.h+tall+(d<1.5?1.6-d*.5:0);cc=d<1.5?hs.roof:hs.wall;l=1+.55*(-(dx*L3.x+dy*L3.y)/Math.max(.5,d));}
+      else if(hs.kind===2){const m=Math.max(Math.abs(lu),Math.abs(lv));z=hs.h+tall+(hs.a-m)*2.6;cc=m>hs.a-.6?hs.wall:hs.roof;const nx=Math.abs(lu)>Math.abs(lv)?Math.sign(lu):0,ny=nx?0:Math.sign(lv);l=1+.55*(nx*(ca*L3.x+sn*L3.y)+ny*(-sn*L3.x+ca*L3.y));}
+      else{const sv=Math.sign(lv)||1;z=hs.h+tall+(hs.b-Math.abs(lv))*.95+.5;cc=Math.abs(lv)<.55?mix(hs.roof,0xffffff,.12):hs.roof;
+        if(hs.snow&&Math.abs(lv)<hs.b-.4)cc=0xe6e8e4;l=1+.65*sv*(-sn*L3.x+ca*L3.y);}
+      top[c]=z;gnd[c]=hs.h;base[c]=cc;side[c]=hs.kind?9:8;lit[c]=clamp(l,.55,1.35);occ[c]=4;
+    }
+    const sx=hs.x+SHX*tall*1.1,sy=hs.y+SHY*tall*1.1,sr=Math.hypot(hs.a,hs.b)*.9;
+    for(let iy=Math.floor(sy-sr);iy<=sy+sr;iy++)for(let ix=Math.floor(sx-sr);ix<=sx+sr;ix++){const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;const c=lj*CS+li;if(occ[c]===4||top[c]<0)continue;
+      const dx=ix+.5-sx,dy=iy+.5-sy,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca;if(Math.abs(lu)<hs.a+.6&&Math.abs(lv)<hs.b+.6)shd[c]=Math.min(shd[c],.7);}
+  }
+  const gbase=base.slice(),glit=lit.slice(),TR=[];
+  // ── trees (jittered grid, stamped across chunk borders deterministically)
+  const G=3,M=6;
+  for(let gy=Math.floor((y0-M)/G);gy<=Math.floor((y0+CS+M)/G);gy++)for(let gx=Math.floor((x0-M)/G);gx<=Math.floor((x0+CS+M)/G);gx++){
+    const hp=h32(gx,gy,7);if(hp>.93)continue;
+    const tx=(gx+.12+.76*h32(gx,gy,8))*G,ty=(gy+.12+.76*h32(gx,gy,9))*G;
+    const m=moistAt(tx,ty),forest=smooth(.47,.53,m);
+    if(hp>Math.max(.045,forest*.93))continue;
+    const h=height(tx,ty),pmT=gPM,stT=gST;if(h<1.4||gRV)continue;
+    if(stT>.45&&hp>.045)continue;
+    if(roadSegs.length&&roadDist(roadSegs,tx,ty)<2.6)continue;
+    if(sets.length&&settledAt(sets,tx,ty)&&h32(gx,gy,55)>.06)continue;
+    if(pmT>.3&&Math.abs(height(tx+2,ty)-h)+Math.abs(height(tx,ty+2)-h)>3)continue;
+    const t=tempAt(tx,ty),eff=t-h/230;if(h>46||(h>34&&hp>.2)||(eff<.3&&h>26))continue;
+    const hs=h32(gx,gy,10),snowyT=eff<.3,conif=snowyT||h32(gx,gy,11)<clamp(.3+(.56-eff)*2.2+h/90,0,1);
+    const small=stT>.45,rr=small?1.1+hs*.4:conif?1.6+hs*.9:2.1+hs*1.0,th=small?3.4+hs*1.6:conif?6+hs*4.5:4.2+hs*2.6;
+    let tc;
+    if(conif)tc=CONIF[(hs*3)|0];
+    else{const a=autumnAt(tx,ty),q=h32(gx,gy,12);tc=q<a*.55?AUT[(q*7)%4|0]:DECID[(hs*3)|0];}
+    const lift=conif?0:1.2,R2=Math.ceil(rr);
+    if(tx>=x0&&tx<x0+CS&&ty>=y0&&ty<y0+CS)TR.push(tx,ty,h,(conif?0:1)+(snowyT?2:0),th+lift,rr,tc);
+    for(let dy=-R2;dy<=R2;dy++)for(let dx=-R2;dx<=R2;dx++){
+      const ix=Math.floor(tx)+dx,iy=Math.floor(ty)+dy,li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
+      const ox=ix+.5-tx,oy=iy+.5-ty,d=Math.hypot(ox,oy)/rr;if(d>1)continue;
+      const prof=conif?(1-d)*.86+.14:Math.sqrt(1-d*d)*.55+.45,z=h+lift+th*prof,c=lj*CS+li;
+      if(z<=top[c]||occ[c]>=2)continue;
+      top[c]=z;side[c]=snowyT?6:5;
+      const facing=-(ox*L3.x+oy*L3.y)/rr;let l=.84+.5*facing+(d<.35?.1:0)+(h32(ix,iy,13)-.5)*.16;
+      if(snowyT){base[c]=l>.9?0xe4e8e4:l>.66?0x9aa79c:0x4c5c4a;l=Math.min(1.06,.9+l*.12);}else base[c]=tc;
+      lit[c]=clamp(l,.42,1.25);
+    }
+    // cast shadow
+    const sx=tx+SHX*th*.75,sy=ty+SHY*th*.75,sr=rr*1.15,tz=h+th*.55;
+    for(let dy=-R2-1;dy<=R2+1;dy++)for(let dx=-R2-1;dx<=R2+1;dx++){
+      const ix=Math.floor(sx)+dx,iy=Math.floor(sy)+dy,li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
+      const d=Math.hypot(ix+.5-sx,iy+.5-sy)/sr;if(d>1)continue;const c=lj*CS+li;
+      if(top[c]<tz&&top[c]>=0)shd[c]=Math.min(shd[c],d>.8?.84:.72);
+    }
+  }
+  for(let i=0;i<hedgeTrees.length;i+=4){const tx=hedgeTrees[i],ty=hedgeTrees[i+1],h=hedgeTrees[i+2],q=hedgeTrees[i+3],rr=2.2+q*.8,th=4.6+q*2,tc=DECID[(q*3)|0],R2=Math.ceil(rr);
+    TR.push(tx,ty,h,1,th+1.2,rr,tc);
+    for(let dy=-R2;dy<=R2;dy++)for(let dx=-R2;dx<=R2;dx++){const ix=Math.floor(tx)+dx,iy=Math.floor(ty)+dy,li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
+      const ox=ix+.5-tx,oy=iy+.5-ty,d=Math.hypot(ox,oy)/rr;if(d>1)continue;const z=h+1.2+th*(Math.sqrt(1-d*d)*.55+.45),c=lj*CS+li;if(z<=top[c]||occ[c]===4)continue;
+      top[c]=z;side[c]=5;base[c]=tc;lit[c]=clamp(.84-.5*(ox*L3.x+oy*L3.y)/rr+(d<.35?.1:0),.42,1.25);}}
+  const gcol=new Uint32Array(N);
+  for(let c=0;c<N;c++)if(top[c]>=0){let l=lit[c]*(base[c]===P.snow?1-(1-shd[c])*.55:shd[c]);l=Math.round(l*14+(BAY[((c>>CSH)&3)*4+(c&3)]-.5)*.55)/14;col[c]=abgr(lightRGB(base[c],l));
+    if(gnd[c]>=0){let g=glit[c]*(gbase[c]===P.snow?1-(1-shd[c])*.55:shd[c]);g=Math.round(g*14+(BAY[((c>>CSH)&3)*4+(c&3)]-.5)*.55)/14;gcol[c]=abgr(lightRGB(gbase[c],g));}}
+  let mx=0;for(let c=0;c<N;c++)if(top[c]>mx)mx=top[c];
+  genCount++;
+  return{cx,cy,top,col,side,wn,wf,wh,gnd,mx,gcol,trees:new Float32Array(TR),bld:new Float64Array(HS),hedge:new Float32Array(HG)};
+}
