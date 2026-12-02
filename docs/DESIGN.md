@@ -140,6 +140,11 @@ surprising details, rich lighting, long view distance, an interactive world and 
   added; otherwise a river reaching that steep added ground stopped within a few squares and its valley ended in
   a cliff (the ridge along the shore at seed 4038400). Rivers now also run a little way into hills and mountains.
   `tests/terrain.py` fails if more than a few sudden steps appear outside mountains and mesas.
+- **Sandbars stay in the water.** The ridges in the shallows peaked right at the waterline and stood up to 3.4 above
+  the sea, a ridge in front of the beach with a trough behind it. That was the "bands along the shore" reported
+  since the first snowy coast. They now fade to nothing at the waterline and surface at most 0.35 as low sand
+  spits. Land that stood on raised seabed (some coastal strips and islets) is now shallows. `tests/terrain.py`
+  checks the highest seabed.
 
 ## Open questions
 

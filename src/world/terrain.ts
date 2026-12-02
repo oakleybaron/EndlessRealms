@@ -3,8 +3,10 @@ import {smooth} from '../core/math';
 import {fbm,ridged,vn} from '../core/noise';
 
 // ════════════════════════════════════ world shape
-export let gPM=0,gMM=0,gE0=0,gRV=0,gST=0;
+/** fields of the last height() call, read by probe() and chunk generation; gSEA: the point is sea floor */
+export let gPM=0,gMM=0,gE0=0,gRV=0,gST=0,gSEA=0;
 export function height(x,y){
+  gSEA=0;
   const qx=fbm(x*.0019+3.1,y*.0019-1.7,3)-.5,qy=fbm(x*.0019-5.2,y*.0019+8.3,3)-.5;
   const wx=x+qx*260,wy=y+qy*260;
   let e=(fbm(wx*.0011,wy*.0011,5)-.5)*2.8;gE0=e;
@@ -23,8 +25,11 @@ export function height(x,y){
   if(stp>0&&e>0)e+=stp*.3*smooth(0,.1,e);
   if(e<0){
     const d=-e;let depth=d<.1?d*16:1.6+(d-.1)*60;
-    if(d<.32){const sb=1-Math.abs(fbm(wx*.011+31,wy*.011-17,2)*2-1);depth-=Math.pow(sb,6)*3.4*(1-d/.32);}
-    gPM=0;gRV=0;return -depth;
+    // sandbars: ridges in the shallows. They fade to nothing at the waterline (so the seabed meets the beach at 0)
+    // and may only just break the surface as low spits; before, they peaked at the waterline, up to 3.4 above the
+    // sea, and stood as a ridge in front of the beach
+    if(d<.32){const sb=1-Math.abs(fbm(wx*.011+31,wy*.011-17,2)*2-1);depth=Math.max(-.35,depth-Math.pow(sb,6)*3.4*(1-d/.32)*smooth(0,.05,d));}
+    gSEA=1;gPM=0;gRV=0;return -depth;
   }
   let h=e<.22?e*30:e<.55?6.6+(e-.22)*60:26.4+(e-.55)*70;
   // terraces: mesas in the hills, and stepped escarpments across the steppe. Steppe terraces belong to the dry

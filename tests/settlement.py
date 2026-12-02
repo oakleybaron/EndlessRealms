@@ -25,15 +25,20 @@ with sync_playwright() as p:
     v = J("()=>window.__realm.foundingCheck(330,-330)"); check(not v["ok"] and "village" in v["reason"], f"too close to a village: {v}")
     sea = J("()=>{const r=window.__realm;for(let i=0;i<4000;i++){const a=i*2.4,d=20+i*3,x=Math.round(302+Math.cos(a)*d),y=Math.round(-339+Math.sin(a)*d);if(r.probe(x+.5,y+.5).h<-3)return[x,y];}return null}")
     v = J("([x,y])=>window.__realm.foundingCheck(x,y)", *sea); check(not v["ok"] and "water" in v["reason"], f"water: {v}")
-    spot = J("""()=>{const r=window.__realm;for(let i=0;i<6000;i++){const a=i*2.39996,d=110+i*.6,x=Math.round(302+Math.cos(a)*d),y=Math.round(-339+Math.sin(a)*d);
-        if(r.foundingCheck(x,y).ok)return[x,y];}return null}""")
-    check(spot is not None, f"found a valid spot near the village: {spot}")
-    # 2. the placement flow through the UI: button → tap the map → Plant
-    J("([x,y])=>{const r=window.__realm;r.MC.x=x+.5;r.MC.y=y+.5;r.zoom(4)}", *spot); settle()
-    pg.click("#town"); check(J("()=>window.__realm.placing.active"), "settlement button starts placement")
-    # tap the map where the spot projects: search the screen for the pixel whose pick lands on the spot
-    S = J("()=>window.__realm.S"); target = J("""([x,y,S])=>{const r=window.__realm;const W=Math.ceil(innerWidth/S),H=Math.ceil(innerHeight/S);
-        for(let by=0;by<H;by++)for(let bx=0;bx<W;bx++){const h=r.pickMap(bx,by,H);if(h&&Math.floor(h[0])===x&&Math.floor(h[1])===y)return[(bx+.5)*S,(by+.5)*S];}return null}""", spot[0], spot[1], S)
+    # a valid spot that the map camera can see (trees can hide a square): try candidates until one is on screen
+    cands = J("""()=>{const r=window.__realm,out=[];for(let i=0;i<6000&&out.length<12;i++){const a=i*2.39996,d=110+i*.6,x=Math.round(302+Math.cos(a)*d),y=Math.round(-339+Math.sin(a)*d);
+        if(r.foundingCheck(x,y).ok&&out.every(o=>Math.hypot(o[0]-x,o[1]-y)>12))out.push([x,y]);}return out}""")
+    check(len(cands) > 0, f"found valid spots near the village: {len(cands)}")
+    spot = target = None; started = False
+    for c in cands:
+        J("([x,y])=>{const r=window.__realm;r.MC.x=x+.5;r.MC.y=y+.5;r.zoom(4)}", *c); settle()
+        if not started:
+            # 2. the placement flow through the UI: button → tap the map → Plant
+            pg.click("#town"); check(J("()=>window.__realm.placing.active"), "settlement button starts placement"); started = True
+        # tap the map where the spot projects: search the screen for the pixel whose pick lands on the spot
+        S = J("()=>window.__realm.S"); t = J("""([x,y,S])=>{const r=window.__realm;const W=Math.ceil(innerWidth/S),H=Math.ceil(innerHeight/S);
+            for(let by=0;by<H;by++)for(let bx=0;bx<W;bx++){const h=r.pickMap(bx,by,H);if(h&&Math.floor(h[0])===x&&Math.floor(h[1])===y)return[(bx+.5)*S,(by+.5)*S];}return null}""", c[0], c[1], S)
+        if t: spot, target = c, t; break
     check(target is not None, "the spot is on screen")
     if target:
         pg.mouse.click(target[0], target[1]); pg.wait_for_timeout(300)
