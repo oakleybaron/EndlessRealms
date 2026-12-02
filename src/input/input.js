@@ -4,8 +4,8 @@ import {app} from '../app/state';
 import {TAU,clamp} from '../core/math';
 import {JUMP,P,fpvCtl} from '../game/player';
 import {mapCtl,mapPan,vel} from './mapControls';
-import {DPR,S,applyZoom,resize,scale,touchy,view,zoomStep} from '../render/cpu/display';
-import {MC,pickMap} from '../render/cpu/map';
+import {DPR,S,H,applyZoom,resize,scale,touchy,view,zoomStep} from '../render/cpu/display';
+import {MC,pickMap} from '../render/mapcam';
 import {$,cruiseBtn,flyBtn,hint,say,setCruise,setFly,showHint,showJoy} from '../ui/hud';
 
 // ════════════════════════════════ modes, UI, input
@@ -45,7 +45,7 @@ view.addEventListener('pointermove',e=>{
   const p=PTR.get(e.pointerId);if(p){p.x=e.clientX;p.y=e.clientY;if(p===fpvCtl.joy)showJoy();}});
 const lift=e=>{
   if(app.mode==='map'){PTR.delete(e.pointerId);
-    if(tap&&tap.id===e.pointerId&&performance.now()-tap.t<450){const hit=pickMap(Math.floor(e.clientX*DPR/S),Math.floor(e.clientY*DPR/S));tap=null;if(hit){say('Dropping in');enterFPV(hit[0],hit[1],true);return;}}
+    if(tap&&tap.id===e.pointerId&&performance.now()-tap.t<450){const hit=pickMap(Math.floor(e.clientX*DPR/S),Math.floor(e.clientY*DPR/S),H);tap=null;if(hit){say('Dropping in');enterFPV(hit[0],hit[1],true);return;}}
     tap=null;mapGesture();return;}
   PTR.delete(e.pointerId);if(fpvCtl.joy&&fpvCtl.joy.id===e.pointerId){fpvCtl.joy=null;showJoy();}if(fpvCtl.look&&fpvCtl.look.id===e.pointerId)fpvCtl.look=null;};
 view.addEventListener('pointerup',lift);view.addEventListener('pointercancel',e=>{tap=null;lift(e);});

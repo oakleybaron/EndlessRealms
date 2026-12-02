@@ -10,26 +10,13 @@ import {BG,CALM,CEDGE,FOAM,FOAM2,GLINT,RIVC,RIVL,WC,WLINE} from './palette';
 import {drawShips} from './ships';
 import {CM,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
-import {chunks,ck,focus,qset,queue,topAt} from '../../world/stream';
 import {L3,LXY} from '../../world/sun';
+import {FY,FZ,BASEZ,MC,MV,mapFrame} from '../mapcam';
 
 // ════════════════════════════════ MAP VIEW (oblique, high camera)
-export const FY=.72,FZ=.68,ZMAX=135,BASEZ=-10;
-export const MC={x:0,y:0,a:.35,z:0};let zTop=ZMAX;
 const NSP=11,SIDE1=new Uint32Array(NSP*3),SIDE2=new Uint32Array(NSP*3);
-const MV={};
 export function renderMap(){
-  const c=Math.cos(MC.a),s=Math.sin(MC.a),Rx=c,Ry=s,Fx=s,Fy=-c;
-  const cx=W/2,cy=H*.54+MC.z*FZ;
-  const vS=Math.floor((cy-H-zTop*FZ)/FY),vE=Math.ceil(cy/FY)+2,steps=vE-vS;
-  Object.assign(MV,{Rx,Ry,Fx,Fy,cx,cy,vS,steps});
-  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
-  for(const u of[-cx,W-cx])for(const v of[vS,vE]){const wx=MC.x+u*Rx+v*Fx,wy=MC.y+u*Ry+v*Fy;x0=Math.min(x0,wx);x1=Math.max(x1,wx);y0=Math.min(y0,wy);y1=Math.max(y1,wy);}
-  const mcx=Math.floor(x0)>>CSH,mcy=Math.floor(y0)>>CSH,Mcx=Math.floor(x1)>>CSH,Mcy=Math.floor(y1)>>CSH,gw=Mcx-mcx+1,gh=Mcy-mcy+1;
-  focus.x=MC.x;focus.y=MC.y;focus.r=Math.max(gw,gh)/1.2+4;
-  const grid=new Array(gw*gh).fill(null);let zm=12;
-  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const k=ck(mcx+i,mcy+j),ch=chunks.get(k);if(ch){grid[j*gw+i]=ch;if(ch.mx>zm)zm=ch.mx;}else if(!qset.has(k)){qset.add(k);queue.push([mcx+i,mcy+j]);}}
-  zTop=Math.min(ZMAX,zm+4);
+  const{Rx,Ry,Fx,Fy,cx,cy,vS,steps,mcx,mcy,gw,gh,grid}=mapFrame(W,H);
   const fs=.6+.42*Math.max(0,(Fx*L3.x+Fy*L3.y)/LXY);
   for(let i=0;i<NSP;i++){const a=abgr(lightRGB(SIDEPAL[i],fs)),b=abgr(lightRGB(SIDEPAL[i],fs*.82));SIDE1[i]=a;SIDE2[i]=b;SIDE1[i+NSP]=mulPix(a,.86,.88,.92);SIDE2[i+NSP]=mulPix(b,.86,.88,.92);SIDE1[i+NSP*2]=mulPix(a,.72,.77,.85);SIDE2[i+NSP*2]=mulPix(b,.72,.77,.85);}
   img32.fill(BG);wmask.fill(255);
@@ -85,17 +72,6 @@ export function renderMap(){
   bctx.putImageData(img,0,0);
   const g=bctx.createLinearGradient(0,0,0,H*.45);g.addColorStop(0,'rgba(176,196,210,.42)');g.addColorStop(1,'rgba(176,196,210,0)');bctx.fillStyle=g;bctx.fillRect(0,0,W,H*.45);
   vctx.imageSmoothingEnabled=false;vctx.drawImage(buf,0,0,W,H,0,0,W*S,H*S);
-}
-// which world point is under a screen pixel? (re-runs one column of the march)
-export function pickMap(bx,by){
-  const{Rx,Ry,Fx,Fy,cx,cy,vS,steps}=MV;if(Rx===undefined)return null;
-  const u=bx-cx+.5;let px=MC.x+u*Rx+vS*Fx,py=MC.y+u*Ry+vS*Fy,yb=H,prevVoid=true;
-  for(let k=0;k<steps;k++,px+=Fx,py+=Fy){
-    const tp=topAt(px,py);if(tp===null){prevVoid=true;continue;}const v=vS+k;
-    if(prevVoid){const b=Math.floor(cy-v*FY-BASEZ*FZ)+1;if(b<yb)yb=b;prevVoid=false;}
-    let sy=Math.floor(cy-v*FY-(tp<0?0:tp)*FZ);if(sy>=yb)continue;
-    if(by>=Math.max(0,sy)&&by<yb)return[px,py];yb=sy;if(yb<=0)break;}
-  return null;
 }
 // a small explorer marker where you last stood
 const MK=['..w..','.wrw.','..r..','.rrr.','.r.r.'];

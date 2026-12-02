@@ -18,11 +18,11 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     pg.add_init_script("window.__noAuto=true;")
-    pg.goto("file://" + os.path.abspath(HTML))
+    pg.goto("file://" + os.path.abspath(HTML) + os.environ.get("HASH",""))
     pg.wait_for_function("window.__realm && document.getElementById('load').classList.contains('gone')", timeout=120000)
     J = lambda c, *a: pg.evaluate(c, list(a))
     J("()=>window.__realm.setCruise(false)")
-    pg.add_style_tag(content="body>*:not(#view){visibility:hidden!important}")
+    pg.add_style_tag(content="body>*:not(#view):not(#glview){visibility:hidden!important}")
     json.dump(J(FP_JS), open(f"{OUT}/fingerprints.json", "w"), indent=1, sort_keys=True)
     def settle(ms=700):
         pg.evaluate("window.__pause=false"); pg.wait_for_timeout(400)

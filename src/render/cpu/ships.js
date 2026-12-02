@@ -3,14 +3,15 @@ import {clock} from '../../app/state';
 import {abgr,mix,mixPix} from '../../core/color';
 import {SHIPS} from '../../game/ships';
 import {H,W,img32,wmask} from './display';
-import {FY,MC,mapPolys} from './map';
+import {mapPolys} from './map';
+import {FY,MC} from '../mapcam';
 import {faceLight} from './models';
 import {FOAM} from './palette';
 
 // ════════════════ ships: 3D cogs shared by both views
 const mkTex=(w,h,f)=>{const px=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const c=f(x,y);px[y*w+x]=c<0?0:abgr(c);}return{w,h,px};};
 const SHIPM=[];
-function shipModel(variant){
+export function shipModel(variant){
   if(SHIPM[variant])return SHIPM[variant];
   const stripe=[0xb8862e,0xa8452f,0x3e5a7a][variant%3],sailK=variant%3,faces=[];
   const hull=mkTex(96,20,(x,y)=>y<2?0x7a5a3c:(y>=7&&y<9)?stripe:((y%3===2)?0x2e2016:((Math.floor(y/3)+Math.floor(x/14))&1)?0x5a3e28:0x4e3522));
@@ -39,7 +40,7 @@ function shipModel(variant){
   F([[-.2,0,12.4],[-2.4,0,12.1],[-.2,0,11.8]],[[0,0],[8,2],[0,4]],flag,[0,1,0],1);
   return SHIPM[variant]=faces;
 }
-const shipPose=sh=>({c:Math.cos(sh.hd),s:Math.sin(sh.hd),z:Math.sin(clock.time*1.3+sh.ph)*.15,rl:Math.sin(clock.time*.9+sh.ph*2)*.04});
+export const shipPose=sh=>({c:Math.cos(sh.hd),s:Math.sin(sh.hd),z:Math.sin(clock.time*1.3+sh.ph)*.15,rl:Math.sin(clock.time*.9+sh.ph*2)*.04});
 const toWorld=(sh,ps,p)=>{const y=p[1],z=p[2]+ps.z+y*ps.rl;return[sh.x+p[0]*ps.c-y*ps.s,sh.y+p[0]*ps.s+y*ps.c,z];};
 export function shipPolys(sh){const ps=shipPose(sh),out=[];
   for(const f of shipModel(sh.v)){const n=[f.n[0]*ps.c-f.n[1]*ps.s,f.n[0]*ps.s+f.n[1]*ps.c,f.n[2]];

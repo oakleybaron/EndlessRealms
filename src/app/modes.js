@@ -3,7 +3,7 @@ import {app} from './state';
 import {P,fpvCtl,groundAt,updateFPV} from '../game/player';
 import {clearPointers} from '../input/input';
 import {resize} from '../render/cpu/display';
-import {MC} from '../render/cpu/map';
+import {MC} from '../render/mapcam';
 import {flyBtn,setCruise,showHint,showJoy} from '../ui/hud';
 
 export function enterFPV(x,y,drop){

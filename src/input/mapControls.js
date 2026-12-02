@@ -4,7 +4,7 @@ import {clamp} from '../core/math';
 import {updateShips} from '../game/ships';
 import {keys,mdrag,pinch} from './input';
 import {DPR,S} from '../render/cpu/display';
-import {FY,MC} from '../render/cpu/map';
+import {FY,MC} from '../render/mapcam';
 import {setCruise} from '../ui/hud';
 import {CM,CSH} from '../world/chunk';
 import {chunkAt} from '../world/stream';
