@@ -6,7 +6,7 @@ import {CM,CS,CSH,PLANT_STRIDE} from './chunk';
 import {HY} from './hydro';
 import type {Chunk} from './chunk';
 import {AUT,BED,CONIF,DECID,FRESH,P} from './palette';
-import {CG,cabin,nearSettlements,roadDist,roadsNear,settledAt} from './settlements';
+import {CG,cabin,nearSettlements,roadDist,roadsNear,settledAt,bridgesNear} from './settlements';
 import {ROAD_HALF} from './plan';
 import {L3,SHX,SHY} from './sun';
 import {autumnAt,gE0,gMM,gPM,gST,height,moistAt,tempAt} from './terrain';
@@ -15,6 +15,10 @@ import {buildingsNear,roadsIn,houseOf,BLD_FLAG,MODEL} from './edits';
 
 let genCount=0;
 const CHAMFER=[[[-1,0,1],[0,-1,1],[-1,-1,1.41],[1,-1,1.41]],[[1,0,1],[0,1,1],[1,1,1.41],[-1,1,1.41]]];
+/** a cobblestone square: grey setts of a few shades, a darker one here and there (snow: white with grey showing) */
+function cobble(x:number,y:number,snowy:boolean){const q=h32(x,y,58),s=h32(x>>1,y,59);
+  if(snowy)return q<.2?0xb8b6ae:0xdcdcd4;
+  return q<.12?0x6f6b62:mix(s<.5?0x8e897e:0x9c978b,q<.5?0x837e73:0xa8a397,.5);}
 export function genChunk(cx,cy):Chunk{
   const x0=cx*CS,y0=cy*CS,W1=CS+2,N=CS*CS;
   const Hm=new Float32Array(W1*W1),PM=new Float32Array(W1*W1),E0=new Float32Array(W1*W1),ST=new Float32Array(W1*W1),MM=new Float32Array(W1*W1);
@@ -41,7 +45,11 @@ export function genChunk(cx,cy):Chunk{
     for(const[di,dj,dd]of CHAMFER[pass]){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=WW||jj>=WW)continue;LD[q]=Math.min(LD[q],LD[jj*WW+ii]+dd);}}
   const top=new Float32Array(N),col=new Uint32Array(N),side=new Uint8Array(N),wn=new Float32Array(N),wf=new Uint8Array(N),wh=new Uint8Array(N);
   const base=new Int32Array(N),lit=new Float32Array(N),shd=new Float32Array(N).fill(1),gnd=new Float32Array(N),occ=new Uint8Array(N);
-  const sets=nearSettlements(x0,y0,x0+CS,y0+CS),roadSegs=roadsNear(x0,y0,x0+CS,y0+CS),rd=new Float32Array(N).fill(99);
+  const sets=nearSettlements(x0,y0,x0+CS,y0+CS),roadSegs=roadsNear(x0,y0,x0+CS,y0+CS),rd=new Float32Array(N).fill(99),pd=new Float32Array(N).fill(99);
+  // paved streets (a town's main streets, world/plan.ts Plan.paved): distance to the nearest
+  for(const st of sets)for(const l of st.paved||[])for(let i=0;i+3<l.length;i+=2){const ax=l[i],ay=l[i+1],vx=l[i+2]-ax,vy=l[i+3]-ay,L2=vx*vx+vy*vy||1;
+    for(let y=Math.max(y0,Math.floor(Math.min(ay,ay+vy)-3));y<=Math.min(y0+CS-1,Math.ceil(Math.max(ay,ay+vy)+3));y++)for(let x=Math.max(x0,Math.floor(Math.min(ax,ax+vx)-3));x<=Math.min(x0+CS-1,Math.ceil(Math.max(ax,ax+vx)+3));x++){
+      const t=clamp(((x+.5-ax)*vx+(y+.5-ay)*vy)/L2,0,1),d=Math.hypot(x+.5-ax-vx*t,y+.5-ay-vy*t),c=(y-y0)*CS+(x-x0);if(d<pd[c])pd[c]=d;}}
   for(let i=0;i<roadSegs.length;i+=4){const ax=roadSegs[i],ay=roadSegs[i+1],bx=roadSegs[i+2],by=roadSegs[i+3],vx=bx-ax,vy=by-ay,L2=vx*vx+vy*vy||1;
     for(let y=Math.max(y0,Math.floor(Math.min(ay,by)-2));y<=Math.min(y0+CS-1,Math.ceil(Math.max(ay,by)+2));y++)for(let x=Math.max(x0,Math.floor(Math.min(ax,bx)-2));x<=Math.min(x0+CS-1,Math.ceil(Math.max(ax,bx)+2));x++){
       const t=clamp(((x+.5-ax)*vx+(y+.5-ay)*vy)/L2,0,1),d=Math.hypot(x+.5-ax-vx*t,y+.5-ay-vy*t),c=(y-y0)*CS+(x-x0);if(d<rd[c])rd[c]=d;}}
@@ -83,13 +91,13 @@ export function genChunk(cx,cy):Chunk{
     if(ROCK[c]>-99){gnd[c]=top[c]=ROCK[c];base[c]=RCOL[c];side[c]=1;lit[c]=RLIT[c];occ[c]=5;continue;}
     if(WL[q]>-99){ // fresh water: side 11; wn = depth to the bed; wf = 64 | foam 0–3 | speed 0–3 << 2 | bed << 4; wh = flow
       const wl=WL[q],depth=wl-h;
-      if(rd[c]<1.5){gnd[c]=top[c]=wl+.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
+      if(rd[c]<1.1){gnd[c]=top[c]=wl+.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
       const dp=depth+(BAY[((y&3)<<2)|(x&3)]-.5)*.3;let wc=dp<.22?mix(FRESH[0],BED[SB[q]][0],.55):FRESH[dp<.6?1:dp<1.2?2:dp<2.2?3:4];
       if(WFO[q]>0)wc=mix(wc,0xe4efea,WFO[q]*(.55+h32(x,y,303)*.45));
       top[c]=gnd[c]=wl;base[c]=wc;side[c]=11;lit[c]=1;occ[c]=5;wn[c]=depth;wh[c]=WDI[q];
       wf[c]=64|Math.min(3,Math.round(WFO[q]*3))|(Math.min(3,Math.floor(WSP[q]*4))<<2)|(SB[q]<<4);continue;}
     if(h<0){const dd=-h+(BAY[((y&3)<<2)|(x&3)]-.5)*1.4,band=dd<.7?0:dd<1.8?1:dd<3.8?2:dd<8?3:dd<16?4:5;wh[c]=(h32(x,y,97)*255)|0;
-      if(rd[c]<1.5){gnd[c]=top[c]=.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
+      if(rd[c]<1.1){gnd[c]=top[c]=.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
       wn[c]=-E0[k]*26+(vn(x*.05,y*.05)-.5)*.5;wf[c]=band|(vn(x*.13+7,y*.13-3)>.38?8:0)|(openAt(i,j)<<5);continue;}
     const gx=(Hm[k+1]-Hm[k-1])*.5,gy=(Hm[k+W1]-Hm[k-W1])*.5,sl=Math.hypot(gx,gy),pm=PM[k];
     const nl=1/Math.hypot(gx,gy,1),ndl=(-gx*L3.x-gy*L3.y+L3.z)*nl;
@@ -110,6 +118,7 @@ export function genChunk(cx,cy):Chunk{
     if(sets.length&&h>.95&&sl<1.2){const sa=settledAt(sets,x,y);if(sa){const[kind,st]=sa;occ[c]=kind;
       if(kind===2&&sa[2]){cc=snowy?0xdcdcd4:mix(mix(P.meadow,0x8e8456,.22+r*.25),0x6f7a3c,h32(x>>1,y>>1,57)<.3?.35:0); // gardens: grass worn to earth, beds of greens
         if(!snowy&&r>.97)cc=r>.985?0xe8d8a0:0xd08aa0;}
+      else if(kind===2&&st.tier==='town'){cc=cobble(x,y,snowy);} // a town's market square: cobbled
       else if(kind===2){cc=snowy?0xd8d6cc:mix(0xa8946c,0x9a865f,r);if(r<.08)cc=0x8c7856;} // the square: packed earth
       else{const ca=Math.cos(st.a),sn=Math.sin(st.a),dx=x+.5-st.x,dy=y+.5-st.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,rh=15+h32(st.id,3,46)*8,row=Math.floor(lv/rh),fw=18+h32(row,st.id,46)*24,uo=lu+h32(row,st.id,47)*60,col=Math.floor(uo/fw);
         const q=h32(col,row*31+st.id,48),eu=uo-col*fw,ev=lv-row*rh;
@@ -125,7 +134,8 @@ export function genChunk(cx,cy):Chunk{
       if(snowy)bc=mix(bc,0xd8dad4,.35);
       if(wet||dry)cc=bc;else if(fade<1&&BAY[((y&3)<<2)|(x&3)]>fade)cc=mix(cc,bc,.6);
       if(wet||dry)sd=2;}
-    if(rd[c]<ROAD_HALF&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0x9c8256:d<1?0x7e6744:mix(cc,0x947a52,.6);sd=2;occ[c]=Math.max(occ[c],5);}
+    if(pd[c]<ROAD_HALF&&h>.4&&sl<1.6){cc=cobble(x,y,snowy);sd=2;occ[c]=Math.max(occ[c],5);} // a town's main streets: cobbled
+    else if(rd[c]<ROAD_HALF&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0x9c8256:d<1?0x7e6744:mix(cc,0x947a52,.6);sd=2;occ[c]=Math.max(occ[c],5);}
     cc=mix(cc,n2>.5?0xffffff:0x000000,Math.abs(n2-.5)*.08+(r-.5)*.04);
     base[c]=cc;side[c]=sd;
     let l=1+(h>30||snowy?1.15:.8)*(ndl-L3.z);
@@ -159,6 +169,8 @@ export function genChunk(cx,cy):Chunk{
   for(const b of pBld)houses.push(houseOf(b));
   for(let gy=Math.floor((y0-8)/CG);gy<=Math.floor((y0+CS+8)/CG);gy++)for(let gx=Math.floor((x0-8)/CG);gx<=Math.floor((x0+CS+8)/CG);gx++){const cb=cabin(gx,gy);if(cb)houses.push(cb);}
   const HS=[];
+  // bridges: drawn as models; their decks are already painted with the roads over the water
+  for(const b of bridgesNear(x0,y0,x0+CS,y0+CS))HS.push(b.x,b.y,b.a,b.b,b.rot,0,0,b.h,10,0,(h32(b.x*7|0,b.y*13|0,78)*1e6)|0);
   for(const hs of houses){
     if(hs.player){if(!hs.site&&hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|BLD_FLAG.DOOR|BLD_FLAG.PLAYER,hs.pid);
       if(hs.site||hs.kind>=MODEL.LUMBER){stampPlayer(hs);continue;}}

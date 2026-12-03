@@ -30,7 +30,7 @@ export let inflight=0;
 // One worker works a region out and it is posted to the others, so each is computed once.
 /** how far beyond its own area a chunk reads water: river banks (water.ts REACH) and the settlements near it, which
  *  are sited by the water around their anchors (settlements.ts nearSettlements) */
-export const GEN_REACH=2*(SITE_R+SPREAD)+REACH+10;
+export const GEN_REACH=2*(SITE_R+SPREAD+30)+REACH+10; // (nearSettlements looks SPREAD+SITE_R+30 out)
 /** a region in the making counts as this many chunks of work for its worker */
 const REGION_COST=3;
 const asked=new Set<number>();

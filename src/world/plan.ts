@@ -16,6 +16,8 @@ export interface Bld { x:number; y:number; a:number; b:number; rot:number; roof:
   role?:string;
   /** 2: a town house of two storeys */
   storeys?:number;
+  /** a farmstead's yard, for one out among a town's fields (world/people.ts walks from here) */
+  yard?:[number,number];
   /** 1: the door is on the +V side (V = rot + 90°), facing the street or yard; else the renderer picks a side */
   door?:number;
   /** a house on a street: which of the plan's fronts it faces, and how far along it its plot is (world/people.ts
@@ -37,6 +39,8 @@ export interface Plan {
   fronts:number[][];
   /** where each front starts on another: [front it joins, arc position there] ([0] joins nothing: [-1, 0]) */
   joins:[number,number][];
+  /** streets laid with cobbles (a town's main streets) */
+  paved?:number[][];
 }
 export interface Site { x:number; y:number; h:number; id:number;
   /** laid out along streets (hamlets and villages) rather than round a farmyard */
@@ -69,6 +73,9 @@ function rim(b:Bld){const c=Math.cos(b.rot),s=Math.sin(b.rot),A=b.a,B=b.kind===4
 export function clearOf(b:Bld,lines:number[][],extra=0){const m=PAINT+EAVE+VERGE+extra,R=Math.hypot(b.a,b.b)+m,P=rim(b);
   for(const l of lines){if(lineDist(l,b.x,b.y)>R)continue;for(let i=0;i<P.length;i+=2)if(lineDist(l,P[i],P[i+1])<m)return false;}
   return true;}
+/** the part of a polyline within r of (x, y) (its points, plus the step either side) */
+function clipNear(p:number[],x:number,y:number,r:number){let i0=-1,i1=-1;for(let i=0;i<p.length;i+=2)if(Math.hypot(p[i]-x,p[i+1]-y)<r){if(i0<0)i0=i;i1=i;}
+  return i0<0?[]:p.slice(Math.max(0,i0-2),Math.min(p.length,i1+4));}
 /** a street cut short before it comes within a road's width (and a verge) of a building; null if too short */
 function cutAt(pts:number[],bs:Bld[]){
   for(let i=2;i<pts.length;i+=2){const x=pts[i],y=pts[i+1];
@@ -231,6 +238,8 @@ function planTown(s:Site,reach:number):Plan{
   // a road through town is a street too
   const road=s.roads.map(p=>({p,d:lineDist(p,x,y)})).filter(r=>r.d<30).sort((a,b)=>a.d-b.d)[0];
   if(road){out.fronts.push(road.p);out.joins.push([0,0]);}
+  // the main streets are cobbled, and a road through town as far as the houses go
+  out.paved=[...out.streets,...(road?[clipNear(road.p,x,y,R*.8)]:[])];
   // on the square: the church across from the first main street, the inn beside it, stalls in two rows
   const onSquare=(ang:number,a:number,b:number,extra=0):Bld=>{const d=sr+b+PAINT+EAVE+VERGE+extra;return{x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a,b,rot:ang+Math.PI/2,roof:0,wall:0,h:0,kind:0,door:1};}; // +V (the door) faces the square
   for(const da of[Math.PI*.75,Math.PI*1.25,Math.PI*.25]){const ang=a0+da,d=sr+6.2+PAINT,ch:Bld={x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a:6.2,b:3.3,rot:ang+Math.PI,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:1}; // its door gable to the square
@@ -268,6 +277,15 @@ function planTown(s:Site,reach:number):Plan{
       if(forge){hs.role='smithy';hs.roof=0x7c5a3e;}else if(dist<R*.55)hs.storeys=2;
       if(!fits(hs))continue;hs.h=Math.max(1,height(hs.x,hs.y));hs.on=fi;hs.at=sp;
       if(place(hs)){if(forge)forges++;else n++;out.yards.push(hs.x+nx*1.2,hs.y+ny*1.2,a+1.6);}}}
+  // farmsteads out among the fields, between the main streets: farmhouse and barn either side of a yard
+  const edge=Math.max(sr+30,...out.buildings.map(b=>Math.hypot(b.x-x,b.y-y)));
+  for(let k=0;k<6;k++){const ang=a0+Math.PI/4+k*Math.PI/3+(h32(id,k,87)-.5)*.5,d=Math.min(edge+18+h32(id,k,88)*25,R+25),ux=Math.cos(ang),uy=Math.sin(ang),fx=x+ux*d,fy=y+uy*d;
+    const fh:Bld={x:fx-ux*4.2,y:fy-uy*4.2,a:2.6+h32(id,k,89)*.8,b:2,rot:ang-Math.PI/2,roof:ROOFS_F[(h32(id,k,90)*4)|0],wall:WALLS[(h32(id,k,91)*5)|0],h:0,kind:0,door:1,yard:[fx,fy]};
+    const barn:Bld={x:fx+ux*5.4,y:fy+uy*5.4,a:4.1,b:2.8,rot:ang-Math.PI/2,roof:h32(id,k,92)<.5?0xb08f52:0x7c5a3e,wall:h32(id,k,93)<.6?0x8a4a32:0x9a7a52,h:0,kind:3,yard:[fx,fy]};
+    const ok=(b:Bld)=>{const c=Math.cos(b.rot),sn=Math.sin(b.rot);let lo=1e9,hi=-1e9;
+      for(const[u,v]of[[0,0],[b.a,b.b],[-b.a,b.b],[-b.a,-b.b],[b.a,-b.b]]){const px=b.x+u*c-v*sn,py=b.y+u*sn+v*c,hh=height(px,py);if(!usable(hh)||!dry(px,py,hh))return false;lo=Math.min(lo,hh);hi=Math.max(hi,hh);}
+      return hi-lo<1.8&&clearOf(b,all())&&!out.buildings.some(o=>overlaps(o,b));};
+    if(ok(fh)&&ok(barn)){fh.h=Math.max(1,height(fh.x,fh.y));barn.h=height(barn.x,barn.y);out.buildings.push(fh,barn);out.yards.push(fx,fy,6);}}
   if(s.cold)for(const b of out.buildings)b.snow=1;
   return out;
 }

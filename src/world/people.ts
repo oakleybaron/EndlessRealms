@@ -120,15 +120,15 @@ export function puppetsOf(st:any):Puppet[]{
         const ns=H.filter(o=>o!==h&&o.kind===0&&o.on===h.on);const n=ns[(q(9)*ns.length)|0];
         if(n){walkFronts(F,J,h.on,h.at,n.on,n.at,r);const d=door(n);r.push(d[0],d[1]);act=ACT.INSIDE;stay=25+q(10)*40;}
         else{const s=Math.max(0,Math.min(arcLen(F[h.on]),h.at+(q(11)-.5)*20));walkFronts(F,J,h.on,h.at,h.on,s,r);}}
-    }else{ // a farmstead: across the yard, then out to the fields or to the barn
-      r.push(st.x+(q(12)-.5)*3,st.y+(q(13)-.5)*3);
-      const barn=H.find(o=>o.kind===3);
-      if(q(14)<.6){const a=q(15)*6.283,f=fieldSpot(st.x,st.y,a,14+q(16)*Math.max(8,st.rf*.5),id);if(f){r.push(f[0],f[1]);act=ACT.HOE;stay=80+q(17)*100;}}
-      else if(barn){const d=door(barn,st.x,st.y,.9);r.push(d[0],d[1]);act=ACT.INSIDE;stay=40+q(18)*40;}
+    }else{ // a farmstead (or one out among a town's fields): across the yard, then out to the fields or to the barn
+      const[yx,yy]=h.yard??[st.x,st.y];r.push(yx+(q(12)-.5)*3,yy+(q(13)-.5)*3);
+      const barn=h.yard?H.find(o=>o.kind===3&&o.yard&&o.yard[0]===yx&&o.yard[1]===yy):H.find(o=>o.kind===3);
+      if(q(14)<.6){const a=h.yard?Math.atan2(yy-st.y,yx-st.x)+(q(15)-.5)*2:q(15)*6.283,f=fieldSpot(yx,yy,a,14+q(16)*Math.max(8,st.rf*.5),id);if(f){r.push(f[0],f[1]);act=ACT.HOE;stay=80+q(17)*100;}}
+      else if(barn){const d=door(barn,yx,yy,.9);r.push(d[0],d[1]);act=ACT.INSIDE;stay=40+q(18)*40;}
     }
     // a destination the way there doesn't clear is dropped: they step out of the door and stand a while
     if(r.length<4||!clearRoute(r,H)){const f=F&&h.on!==undefined?along(F[h.on],h.at):null;r.length=0;r.push(dx0,dy0);
-      if(f)r.push(f[0],f[1]);else r.push(st.x+(q(12)-.5)*3,st.y+(q(13)-.5)*3);act=ACT.STAND;stay=15+q(21)*30;if(!clearRoute(r,H))return;}
+      if(f)r.push(f[0],f[1]);else{const[yx,yy]=h.yard??[st.x,st.y];r.push(yx+(q(12)-.5)*3,yy+(q(13)-.5)*3);}act=ACT.STAND;stay=15+q(21)*30;if(!clearRoute(r,H))return;}
     out!.push({id,look:h32(id,0,91)*1e6|0,route:r,act,stay,home:15+q(19)*45,phase:q(20)*600,cold});
   });
   CACHE.set(st.id,out);return out;

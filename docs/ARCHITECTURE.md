@@ -117,8 +117,16 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   buildings on the square; the church, the inn and market stalls go on the square first, forges along the longest
   main street, then houses packed along every street (half a verge, two storeys near the middle). Every plan
   records where each street joins another (`Plan.joins`), which `world/people.ts` follows to route people.
+- **Towns, continued:** main streets (and a road through, as far as the houses) are paved (`Plan.paved`, painted as
+  cobbles by `chunkgen.ts`, as is a town's market square); farmsteads stand out among the fields between the main
+  streets (`Bld.yard`), and a town keeps only its own fields clear of other farmsteads and hamlets (`TIERS.room`).
+  A settlement's `ext` is how far its fields, buildings and streets reach: chunks look that far.
+- **Bridges** (`settlements.ts bridgesNear`): every wet run along a road or spur short enough to bridge becomes a
+  kind 10 record in the chunk's buildings (deck from bank to bank), drawn as a model of planks, posts, rails and
+  piles; the chunk still paints the narrow deck for far views. Water is sampled only within a bridge's length of the
+  chunk, like `clipRoad`.
 - **Building kinds and flags** (`world/edits.ts`): kinds 0 house, 1 church, 2 bell tower, 3 barn, 4 windmill, 5–7
-  the player's lumber camp, quarry, field, 8 market stall, 9 forge; flags TALL (two storeys) and SIGN (an inn's
+  the player's lumber camp, quarry, field, 8 market stall, 9 forge, 10 bridge; flags TALL (two storeys) and SIGN (an inn's
   sign) on houses. `render/cpu/models.js` builds them for both renderers; `chunkgen.ts` stamps their heights. Its layout comes from `world/plan.ts`: one plan for every size (streets, a
   square, gardens, buildings, and the spur road that joins it to its anchor's roads, if any), with every building on
   a plot facing its street, on dry, usable land, clear of other buildings. Every road inside a settlement belongs to
