@@ -75,3 +75,51 @@ export function plantSprite(kind,variant){
       for(let y=top;y<h;y++)b[y*w+x]=abgr(y<top+2?0x8f9a52:0x5e6a30);for(let y=top+2;y<top+7&&y<h;y++){b[y*w+x]=abgr(y===top+2?0x7a5634:0x5a3c22);if(x+1<w)b[y*w+x+1]=abgr(0x6b4a2a);}}}
   s={w,h,px:b};SPR.set(key,s);return s;
 }
+
+// ── people (world/people.ts puppets): 12×24 pixel figures. view: 0 front, 1 back, 2 facing right, 3 facing left
+// (a mirror of 2); act: 0 walking, 1 standing, 2 hoeing, 3 hammering; frame 0/1 (a step, or the tool up/down).
+// look picks skin, hair, tunic, legs or a long dress; cold adds a hooded cloak.
+const SKIN=[0xf0c8a0,0xd9a878,0xb07d52,0x8a5a3a],HAIR=[0x3a2a1e,0x5a3a22,0x8a6a3a,0xc8a25a,0x2a2a2a,0x9a9a92];
+const TUNIC=[0x6a7a3a,0x8a4a32,0x4a5a7a,0x9a8a5a,0x6a5a4a,0x7a3a3a,0x5a6a6a,0xb0a080],LEGS=[0x4a3a2a,0x5a4a3a,0x3a3a3a,0x6a5a40];
+const CLOAK=[0x6a5a4a,0x5a5a5a,0x7a6a50,0x4a4a5a],SHOE=0x33261a,WOOD=0x7a5634,IRON=0x6a6e72;
+export function personSprite(look,cold,view,act,frame){
+  const key=-(2e9+((look%4096)*2+(cold?1:0))*64+view*8+act*2+frame);let s=SPR.get(key);if(s)return s;
+  if(view===3){const r=personSprite(look,cold,2,act,frame),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
+  const w=12,h=24,b=new Uint32Array(w*h),q=k=>h32(look,k,97);
+  const sk=SKIN[(q(1)*4)|0],hr=HAIR[(q(2)*6)|0],tu=TUNIC[(q(3)*8)|0],lg=LEGS[(q(4)*4)|0],dress=q(5)<.4,cl=CLOAK[(q(6)*4)|0];
+  const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};
+  const dk=c=>mix(c,0x14182a,.3);
+  const side=view===2,walk=act===0,step=walk&&frame===0;
+  // legs and feet (a dress reaches the ankles)
+  if(!side){const up=walk?frame:-1; // the leg mid-step is lifted a pixel
+    if(!dress){R(4,16,2,up===0?5:6,lg);R(6,16,2,up===1?5:6,dk(lg));}
+    R(4,up===0?21:22,2,1,SHOE);R(6,up===1?21:22,2,1,SHOE);}
+  else if(step){ // stride: front leg forward, back leg behind
+    if(!dress)for(const[x,y]of[[7,16],[7,17],[8,18],[8,19],[9,20],[9,21],[6,16],[6,17],[5,18],[5,19],[4,20],[4,21]])R(x,y,1,1,x>6?lg:dk(lg));
+    R(9,22,2,1,SHOE);R(3,22,2,1,SHOE);}
+  else{if(!dress)R(6,16,2,6,lg);R(6,22,3,1,SHOE);}
+  if(dress){if(side)R(5,14,4,8,tu);else R(3,14,6,8,tu);R(side?5:3,21,side?4:6,1,dk(tu));}
+  // body: tunic, belt, sleeves and hands
+  if(side){R(5,8,4,8,tu);R(5,12,4,1,dk(dk(tu)));}
+  else{R(3,8,6,8,tu);R(8,8,1,8,dk(tu));R(3,12,6,1,dk(dk(tu)));}
+  const tool=act===2||act===3;
+  if(side){
+    if(act===2){ // hoe: raised over the shoulder, then struck down in front
+      R(7,9,2,1,tu);R(9,10,1,1,sk);
+      if(frame===0){for(let k=0;k<9;k++)R(9+((k/4)|0),10-k,1,1,WOOD);R(11,0,1,2,IRON);}
+      else{for(let k=0;k<11;k++)R(9+((k/5)|0),11+k,1,1,WOOD);R(10,22,2,1,IRON);}}
+    else if(act===3){ // hammer: up, then down
+      if(frame===0){R(8,6,1,2,tu);R(9,5,1,1,sk);R(9,3,1,2,WOOD);R(9,1,3,2,IRON);}
+      else{R(8,10,1,2,tu);R(9,12,1,1,sk);R(9,13,1,1,WOOD);R(9,14,3,2,IRON);}}
+    else{const fw=walk&&frame===0;R(fw?7:6,9,2,4,dk(tu));R(fw?8:6,13,1,1,sk);}}
+  else if(!tool){const sw=walk?(frame?1:-1):0;R(2,8+Math.max(0,sw),1,5,tu);R(9,8+Math.max(0,-sw),1,5,dk(tu));R(2,13+Math.max(0,sw),1,1,sk);R(9,13+Math.max(0,-sw),1,1,sk);}
+  // head
+  if(side){R(5,1,4,6,sk);R(5,1,4,2,hr);R(5,3,1,3,hr);R(9,4,1,1,sk);R(8,4,1,1,0x4a3020);R(6,7,2,1,sk);}
+  else if(view===0){R(4,1,4,6,sk);R(4,1,4,2,hr);R(3,2,1,2,hr);R(8,2,1,2,hr);R(5,4,1,1,0x4a3020);R(7,4,1,1,0x4a3020);R(5,7,2,1,sk);}
+  else{R(4,1,4,6,hr);R(3,2,6,3,hr);R(5,7,2,1,sk);}
+  // a hooded cloak in the cold, over head and shoulders
+  if(cold){if(side){R(4,0,5,3,cl);R(4,3,2,4,cl);R(4,7,5,7,cl);}
+    else if(view===0){R(3,0,6,2,cl);R(3,2,1,5,cl);R(8,2,1,5,cl);R(2,7,8,7,cl);R(5,7,2,1,dk(cl));}
+    else{R(3,0,6,7,cl);R(2,7,8,8,cl);}}
+  s={w,h,px:b};SPR.set(key,s);return s;
+}

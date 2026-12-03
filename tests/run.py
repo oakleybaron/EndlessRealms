@@ -27,7 +27,8 @@ py(f"{T}/towns.py", HTML)
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
 subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#seed=7331&gl"})
 if "--update" in sys.argv:
-    shutil.rmtree(REF, ignore_errors=True); shutil.copytree(f"{OUT}/golden", f"{REF}/golden"); shutil.copytree(f"{OUT}/golden-gl", f"{REF}/golden-gl"); shutil.copy(f"{OUT}/motion.json", f"{REF}/motion.json")
+    ig = shutil.ignore_patterns("diff_*")  # compare.py's difference images are not references
+    shutil.rmtree(REF, ignore_errors=True); shutil.copytree(f"{OUT}/golden", f"{REF}/golden", ignore=ig); shutil.copytree(f"{OUT}/golden-gl", f"{REF}/golden-gl", ignore=ig); shutil.copy(f"{OUT}/motion.json", f"{REF}/motion.json")
     print("reference updated"); sys.exit(0)
 ok = subprocess.run([sys.executable, f"{T}/compare.py", f"{REF}/golden", f"{OUT}/golden"], cwd=ROOT).returncode == 0
 print("-- WebGL2 renderer"); ok = subprocess.run([sys.executable, f"{T}/compare.py", f"{REF}/golden-gl", f"{OUT}/golden-gl"], cwd=ROOT).returncode == 0 and ok

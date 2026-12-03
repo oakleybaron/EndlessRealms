@@ -72,7 +72,7 @@ function settlement(gx,gy){
       const p=planSettlement(site,T.reach);if(p.buildings.length<T.min)continue;
       const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=T.field[0]+T.field[1]*p.buildings.length+h32(gx,gy,36)*12;
       if(tier!=='farm'||h32(gx,gy,37)<.3)placeMill(p,cx,cy,rf,an.id,gx,gy,roads);
-      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,tier,rf,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,square:sq,yards:p.yards,n:p.buildings.length};
+      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,tier,rf,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,fronts:p.fronts,square:sq,yards:p.yards,n:p.buildings.length};
       break tiers;}
   }
   SETS.set(key,st);return st;

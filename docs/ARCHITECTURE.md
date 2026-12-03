@@ -199,3 +199,22 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 - **Input:** a map tool with `paint` takes one-finger (left-button) drags (`input.js`); a second finger, or the
   right button, moves the map as before.
 
+## People
+
+- **Puppets, not agents** (`world/people.ts`): a person is a route (door → destination, flat x,y pairs), what
+  they do there (stand, hoe, hammer, or go inside), how long, a while indoors at home, and a phase. `poseAt(p, t)`
+  is a pure function of that and the clock: nothing is stored or saved, and only people near the camera are
+  posed. The walk frame flips every step of distance, so feet don't slide.
+- **Generated settlements:** `puppetsOf(st)` makes one person per house from the plan: each house records the
+  street it faces and where along it (`Bld.on`, `Bld.at`; the plan's `fronts`, lanes starting on the main street),
+  so routes run door → street → along streets → the square, a field past the last house, the church or smithy, or a
+  neighbour. A route that crosses a building or water is dropped for a step outside the door.
+- **Your settlement:** `game/settlers.ts` makes them from the economy, so what you see matches the panel: a worker
+  at every staffed job (hoeing fields, hammering at lumber camps and quarries, inside storehouses and the hall),
+  builders hammering at sites, one of each household on errands to the banner. Routes are paths over squares
+  (roads cheaper, buildings and deep water blocked), rebuilt when buildings, staffing or households change.
+- **Drawing** (`render/people.ts`): both renderers ask `peopleNear` for posed people round the camera (or the close
+  view's focus) and draw them as billboards like the tufts: `personSprite` (`render/cpu/sprites.js`, 12×24 pixels:
+  front, back, side and its mirror; walking, standing, hoeing, hammering; hooded cloaks in the cold), never
+  mirrored for the sun.
+

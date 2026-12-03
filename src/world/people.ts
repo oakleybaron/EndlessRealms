@@ -1,0 +1,127 @@
+// world/people.ts — people as puppets. Each walks a route from their door to somewhere and back on a loop of
+// their own: out, a stay (talking on the square, hoeing a field, hammering at a site), back, a while indoors. Where
+// they are is a pure function of the route and the clock, so nothing is stored or saved and any number is cheap;
+// renderers ask only for those near the camera (render/people.ts). This file makes the puppets of the generated
+// settlements from their plans (world/plan.ts: each house knows the street it faces and where along it); the
+// player's settlers are made the same way from the economy (game/settlers.ts).
+import {h32} from '../core/noise';
+import {nearestOn,along,arcLen} from './plan';
+import {groundInfo} from './water';
+
+/** walking speed, units a second; and a step's length (the walk frame flips every step) */
+export const SPEED=1.15,STEP=.45;
+/** what someone does at the far end of their route */
+export const ACT={STAND:1,HOE:2,HAMMER:3,INSIDE:4} as const;
+export interface Puppet {
+  /** stable: settlement and number (later: who you talk and trade with) */
+  id:number;
+  /** appearance seed (render/cpu/sprites.js personSprite) */
+  look:number;
+  /** door to destination, flat x,y pairs */
+  route:number[];
+  /** what they do there (ACT), how long, and how long they stay indoors at home, seconds */
+  act:number; stay:number; home:number;
+  /** where in the loop they are at time 0, seconds */
+  phase:number;
+  /** cold place: cloaks and hoods */
+  cold?:boolean;
+}
+/** where a puppet is: position, facing, what they're doing (0 walking, else ACT), and the frame (0 or 1) */
+export interface Pose { x:number; y:number; dx:number; dy:number; act:number; frame:number }
+
+const lenOf=(r:number[])=>arcLen(r);
+const lens=new WeakMap<number[],number>();
+const routeLen=(r:number[])=>{let L=lens.get(r);if(L===undefined){L=lenOf(r);lens.set(r,L);}return L;};
+/** the point s along a route, with its direction */
+function at(r:number[],s:number):[number,number,number,number]{
+  for(let i=0;i+3<r.length;i+=2){const ax=r[i],ay=r[i+1],vx=r[i+2]-ax,vy=r[i+3]-ay,L=Math.hypot(vx,vy);
+    if(s<=L||i+4>=r.length){const t=L?Math.min(1,Math.max(0,s/L)):0;return[ax+vx*t,ay+vy*t,L?vx/L:1,L?vy/L:0];}s-=L;}
+  return[r[0],r[1],1,0];}
+
+/** where a puppet is at time t (seconds), or null while indoors */
+export function poseAt(p:Puppet,t:number):Pose|null{
+  const L=routeLen(p.route),w=L/SPEED,P=2*w+p.stay+p.home;
+  let u=((t+p.phase)%P+P)%P;
+  if(u<w){const s=u*SPEED,[x,y,dx,dy]=at(p.route,s);return{x,y,dx,dy,act:0,frame:Math.floor(s/STEP)&1};}
+  u-=w;
+  if(u<p.stay){if(p.act===ACT.INSIDE)return null;const[x,y,dx,dy]=at(p.route,L);
+    return{x,y,dx,dy,act:p.act,frame:Math.floor(u/(p.act===ACT.HAMMER?.35:p.act===ACT.HOE?.6:2.5))&1};}
+  u-=p.stay;
+  if(u<w){const s=L-u*SPEED,[x,y,dx,dy]=at(p.route,s);return{x,y,dx:-dx,dy:-dy,act:0,frame:Math.floor(s/STEP)&1};}
+  return null;
+}
+
+// ── the generated settlements' people
+/** the part of a polyline between arc positions a and b, in walking order */
+function stretch(poly:number[],a:number,b:number,out:number[]){
+  const L=arcLen(poly)-1e-6;a=Math.max(0,Math.min(L,a));b=Math.max(0,Math.min(L,b));
+  const pa=along(poly,a),pb=along(poly,b);if(!pa||!pb)return;
+  out.push(pa[0],pa[1]);
+  // the vertices strictly between a and b
+  const vs:[number,number,number][]=[];let s=0;
+  for(let i=0;i+3<poly.length;i+=2){s+=Math.hypot(poly[i+2]-poly[i],poly[i+3]-poly[i+1]);if(s>Math.min(a,b)&&s<Math.max(a,b))vs.push([s,poly[i+2],poly[i+3]]);}
+  if(b<a)vs.reverse();for(const[,x,y]of vs)out.push(x,y);
+  out.push(pb[0],pb[1]);
+}
+/** a route along a settlement's fronts from (street fa, position sa) to (fb, sb): lanes join the main street [0] at
+ *  their first point */
+function walkFronts(F:number[][],J:number[],fa:number,sa:number,fb:number,sb:number,out:number[]){
+  if(fa===fb){stretch(F[fa],sa,sb,out);return;}
+  let m=sa;if(fa){stretch(F[fa],sa,0,out);m=J[fa];}
+  stretch(F[0],m,fb?J[fb]:sb,out);
+  if(fb)stretch(F[fb],0,sb,out);
+}
+/** a spot just outside a building: on its door side (+V) for a house, else the side facing (tx, ty) */
+function door(h:any,tx?:number,ty?:number,o=.8):[number,number]{
+  const U=[Math.cos(h.rot),Math.sin(h.rot)],V=[-U[1],U[0]],B=h.kind===4?h.a:h.b;
+  const sides:[number,number][]=h.door||tx===undefined?[[h.x+V[0]*(B+o),h.y+V[1]*(B+o)]]:[[1,0],[-1,0],[0,1],[0,-1]].map(([u,v])=>[h.x+U[0]*u*(h.a+o)+V[0]*v*(B+o),h.y+U[1]*u*(h.a+o)+V[1]*v*(B+o)]);
+  return sides.reduce((a,b)=>Math.hypot(a[0]-tx!,a[1]-ty!)<=Math.hypot(b[0]-tx!,b[1]-ty!)?a:b);}
+const inside=(b:any,x:number,y:number)=>{const c=Math.cos(b.rot),s=Math.sin(b.rot),u=(x-b.x)*c+(y-b.y)*s,v=-(x-b.x)*s+(y-b.y)*c;return Math.abs(u)<b.a+.3&&Math.abs(v)<(b.kind===4?b.a:b.b)+.3;};
+/** whether a route keeps out of buildings and water (sampled every half unit) */
+function clearRoute(r:number[],H:any[]){
+  for(let i=0;i+3<r.length;i+=2){const L=Math.hypot(r[i+2]-r[i],r[i+3]-r[i+1]),n=Math.ceil(L/.5);
+    for(let k=1;k<n;k++){const x=r[i]+(r[i+2]-r[i])*k/n,y=r[i+1]+(r[i+3]-r[i+1])*k/n;if(H.some(b=>Math.abs(b.x-x)<6&&Math.abs(b.y-y)<6&&inside(b,x,y))||groundInfo(x,y).wet)return false;}}
+  return true;}
+/** a dry spot in the fields round (x, y) toward angle a, at d units, or null */
+function fieldSpot(x:number,y:number,a:number,d:number,seed:number):[number,number]|null{
+  for(let k=0;k<4;k++){const an=a+(h32(seed,k,81)-.5)*1.2,r=d*(.85+h32(seed,k,82)*.3),px=x+Math.cos(an)*r,py=y+Math.sin(an)*r,g=groundInfo(px,py);
+    if(!g.wet&&g.h>.6)return[px,py];}
+  return null;}
+
+const CACHE=new Map<number,Puppet[]>();
+/** the people of a generated settlement (cached): one to a house, going about the day */
+export function puppetsOf(st:any):Puppet[]{
+  let out=CACHE.get(st.id);if(out)return out;out=[];
+  const H=st.houses as any[],F=st.fronts as number[][]|undefined,cold=!!H[0]?.snow;
+  const J=F?F.map((l,i)=>i?nearestOn(F[0],l[0],l[1])[3]:0):[];
+  const sq=st.square,church=H.find(h=>h.kind===1),smithy=H.find(h=>h.role==='smithy');
+  H.forEach((h,i)=>{if(h.kind!==0)return;const id=st.id*1024+i,q=(k:number)=>h32(id,k,90);
+    const[dx0,dy0]=door(h),r:number[]=[dx0,dy0];let act:number=ACT.STAND,stay=20+q(1)*50;
+    if(F&&h.on!==undefined){ // a street settlement: out to the street, then somewhere along it
+      const pick=q(2),Lm=arcLen(F[0]);
+      if(pick<.3&&sq){const m=nearestOn(F[0],sq.x,sq.y)[3];walkFronts(F,J,h.on,h.at,0,m,r);
+        const a=q(3)*6.283,rr=sq.r*(.2+q(4)*.5);r.push(sq.x+Math.cos(a)*rr,sq.y+Math.sin(a)*rr);}
+      else if(pick<.62){ // to the fields: along the main street past its last house on their side, then out
+        const m=h.on?J[h.on]:h.at,c=nearestOn(F[0],st.x,st.y)[3],on0=H.filter(o=>o.on===0).map(o=>o.at as number);
+        const end=m<c?Math.max(0,Math.min(c,...on0)-8):Math.min(Lm,Math.max(c,...on0)+8);
+        walkFronts(F,J,h.on,h.at,0,end,r);const e=along(F[0],Math.min(end,Lm-.01))!,a=Math.atan2(e[1]-st.y,e[0]-st.x),f=fieldSpot(e[0],e[1],a,8+q(5)*Math.max(8,st.rf*.35),id);
+        if(f){r.push(f[0],f[1]);act=ACT.HOE;stay=60+q(6)*90;}}
+      else if(pick<.8&&(church||smithy)){const b=q(7)<.5&&smithy?smithy:church||smithy,[bx,by,,bs]=nearestOn(F[0],b.x,b.y);walkFronts(F,J,h.on,h.at,0,bs,r);const d=door(b,bx,by,.9);r.push(d[0],d[1]);act=ACT.INSIDE;stay=30+q(8)*60;}
+      else{ // a neighbour along the same street
+        const ns=H.filter(o=>o!==h&&o.kind===0&&o.on===h.on);const n=ns[(q(9)*ns.length)|0];
+        if(n){walkFronts(F,J,h.on,h.at,n.on,n.at,r);const d=door(n);r.push(d[0],d[1]);act=ACT.INSIDE;stay=25+q(10)*40;}
+        else{const s=Math.max(0,Math.min(arcLen(F[h.on]),h.at+(q(11)-.5)*20));walkFronts(F,J,h.on,h.at,h.on,s,r);}}
+    }else{ // a farmstead: across the yard, then out to the fields or to the barn
+      r.push(st.x+(q(12)-.5)*3,st.y+(q(13)-.5)*3);
+      const barn=H.find(o=>o.kind===3);
+      if(q(14)<.6){const a=q(15)*6.283,f=fieldSpot(st.x,st.y,a,14+q(16)*Math.max(8,st.rf*.5),id);if(f){r.push(f[0],f[1]);act=ACT.HOE;stay=80+q(17)*100;}}
+      else if(barn){const d=door(barn,st.x,st.y,.9);r.push(d[0],d[1]);act=ACT.INSIDE;stay=40+q(18)*40;}
+    }
+    // a destination the way there doesn't clear is dropped: they step out of the door and stand a while
+    if(r.length<4||!clearRoute(r,H)){const f=F&&h.on!==undefined?along(F[h.on],h.at):null;r.length=0;r.push(dx0,dy0);
+      if(f)r.push(f[0],f[1]);else r.push(st.x+(q(12)-.5)*3,st.y+(q(13)-.5)*3);act=ACT.STAND;stay=15+q(21)*30;if(!clearRoute(r,H))return;}
+    out!.push({id,look:h32(id,0,91)*1e6|0,route:r,act,stay,home:15+q(19)*45,phase:q(20)*600,cold});
+  });
+  CACHE.set(st.id,out);return out;
+}
+export function forgetPuppets(){CACHE.clear();}

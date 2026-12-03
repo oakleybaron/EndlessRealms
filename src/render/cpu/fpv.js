@@ -17,6 +17,7 @@ import {constructionSites} from '../models/construction';
 import {CALM,CEDGE,CLS,CLW,FOAM,FOAM2,FOGC,FOUND,GLINT,RIVC,SKYH,SKYT,WC,WLINE} from './palette';
 import {shipPolys} from './ships';
 import {hedgeSprite,plantSprite,treeSprite,tuftSprite} from './sprites';
+import {peopleNear,PERSON_H} from '../people';
 import {CM,CS,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
 import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/stream';
@@ -74,6 +75,8 @@ function rastTri(A,B,C,tex,cloudK,lf){
       img32[i]=c;zb[i]=z;}}
 }
 /** draws the perspective view; overlay: map overlay pixels ([x, y, r, g, b, a] in low-res pixels) for the close view */
+/** this frame's people sprites (list kind 500 indexes it) */
+const PPL=[];
 export function renderFPV(overlay=null){
   const{fx,fy,rx,ry,f,hz}=perspFrame(W,H);
   RF=f;RFX=fx;RFY=fy;RRX=rx;RRY=ry;RHZ=hz;
@@ -199,14 +202,17 @@ export function renderFPV(overlay=null){
     let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
     const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
     list.push(d,sx,hz+(cam.z-z)*sc,ht*sc,100+cls,0,(gx*3+gy)&3,wx,wy);}
+  // people (render/people.ts), each with its own sprite (kind 500: index into PPL)
+  PPL.length=0;{const det=cam.closeView;for(const p of peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry)){const ox=p.x-cam.x,oy=p.y-cam.y,d=ox*fx+oy*fy;if(d<cut)continue;
+    const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;PPL.push(p.tex);list.push(d,sx,hz+(cam.z-p.z)*sc,PERSON_H*sc,500,0,PPL.length-1,p.x,p.y);}}
   if(fire){const ox=fire[0]-cam.x,oy=fire[1]-cam.y,d=ox*fx+oy*fy;if(d>.6){const sc=f/d;list.push(d,W/2+(ox*rx+oy*ry)*sc,hz+(cam.z-fire[2]-.05)*sc,.95*sc,300,0,Math.floor(clock.time*8)%3,fire[0],fire[1]);}}
   const n=list.length/9,ord=new Int32Array(n).map((_,i)=>i);ord.sort((a,b)=>list[b*9]-list[a*9]);
   for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
-    const sp=kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
+    const sp=kind===500?PPL[list[q+6]]:kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
     const X0=Math.max(0,Math.ceil(x0)),X1=Math.min(W-1,Math.floor(x0+ws)),Y0=Math.max(0,Math.ceil(y0)),Y1=Math.min(H-1,Math.floor(by));if(X1<X0||Y1<Y0)continue;
     const fg=d>70?Math.pow((d-70)/(FAR-70),1.25):0,wx=(list[q+7]|0)+OFF,wy=(list[q+8]|0)+OFF,fade=(kind<100||kind===200)&&d<FADE1?clamp((d-FADE0)/(FADE1-FADE0),0,1):1;
     const cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
-    for(let X=X0;X<=X1;X++){let u=((X-x0)/ws*sp.w)|0;if(u>=sp.w)u=sp.w-1;if(sunR)u=sp.w-1-u;
+    for(let X=X0;X<=X1;X++){let u=((X-x0)/ws*sp.w)|0;if(u>=sp.w)u=sp.w-1;if(sunR&&kind!==500)u=sp.w-1-u;
       for(let Y=Y0;Y<=Y1;Y++){if(fade<1&&BAY[((Y&3)<<2)|(X&3)]>=fade)continue;const v=Math.min(sp.h-1,((Y-y0)/hs*sp.h)|0);let c=sp.px[v*sp.w+u];if(!c)continue;const i=Y*W+X;if(zb[i]<=d)continue;
         if(cl&&kind!==300)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;}}}
   if(overlay)blendOverlay(overlay);

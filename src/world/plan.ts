@@ -15,7 +15,10 @@ export interface Bld { x:number; y:number; a:number; b:number; rot:number; roof:
   /** what it is for, beyond a home (e.g. 'smithy'): shops and services hang off this later */
   role?:string;
   /** 1: the door is on the +V side (V = rot + 90°), facing the street or yard; else the renderer picks a side */
-  door?:number }
+  door?:number;
+  /** a house on a street: which of the plan's fronts it faces, and how far along it its plot is (world/people.ts
+   *  walks from here) */
+  on?:number; at?:number }
 export interface Plan {
   /** streets of the settlement itself, polylines [x,y,…] (roads.ts-style: drawn and treated as roads) */
   streets:number[][];
@@ -28,6 +31,8 @@ export interface Plan {
   a:number;
   /** the road from the site's anchor to the settlement (null when the anchor has no roads or is on a street) */
   spur:number[]|null;
+  /** the lines houses face: [0] the main street (or the road through), then the lanes, each starting on [0] */
+  fronts:number[][];
 }
 export interface Site { x:number; y:number; h:number; id:number;
   /** laid out along streets (hamlets and villages) rather than round a farmyard */
@@ -110,8 +115,8 @@ const ROOFS_V=[0xa84a32,0xb65a38,0x9c4430,0xa85a3c,0x7c5a3e,0x5b5e68],ROOFS_F=[0
 /** lays out a village or farm on a site */
 export function planSettlement(s:Site,reach:number):Plan{
   const{x,y,id,village}=s,R=reach-6;
-  const out:Plan={streets:[],square:null,yards:[],buildings:[],a:0,spur:null};
-  const fronts:number[][]=[]; // polylines houses may face: the village's own streets and a road through it
+  const out:Plan={streets:[],square:null,yards:[],buildings:[],a:0,spur:null,fronts:[]};
+  const fronts=out.fronts; // polylines houses may face: the village's own streets and a road through it
   /** every road and street a building must keep clear of */
   const all=():number[][]=>[...s.roads,...out.streets,...(out.spur?[out.spur]:[])];
   const far=s.from&&Math.hypot(x-s.from[0],y-s.from[1])>20;
@@ -165,7 +170,7 @@ export function planSettlement(s:Site,reach:number):Plan{
         // a village's first plot by the square is its smithy: stone walls under a shingle roof (render/cpu/models.js
         // styleOf picks wall and roof styles by colour); a forge model of its own comes with the town buildings
         if(big&&!smithy){hs.role='smithy';hs.wall=0xa3a096;hs.roof=0x7c5a3e;}
-        if(!fits(hs))continue;hs.h=Math.max(1,height(hs.x,hs.y));if(place(hs)){n++;if(hs.role)smithy=true;out.yards.push(hs.x+nx*1.5,hs.y+ny*1.5,a+2.5);}}}
+        if(!fits(hs))continue;hs.h=Math.max(1,height(hs.x,hs.y));hs.on=fi;hs.at=sp;if(place(hs)){n++;if(hs.role)smithy=true;out.yards.push(hs.x+nx*1.5,hs.y+ny*1.5,a+2.5);}}}
   }else{
     // a farmstead round its yard, where the spur and any road arrive: the farmhouse on one side, the barn across
     // it, a cottage or two in a row with the farmhouse. Turned and mirrored until it keeps clear of the roads
@@ -197,4 +202,4 @@ export function placeMill(p:Plan,x:number,y:number,rf:number,id:number,gx:number
     if(wh>1.2&&gMM<.2&&dry(wx,wy,wh)&&!p.buildings.some(o=>overlaps(o,m))&&clearOf(m,lines,1.5)){p.buildings.push(m);return;}}
   void id;
 }
-export {lineDist};
+export {lineDist,nearestOn,along,arcLen};

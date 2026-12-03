@@ -245,6 +245,14 @@ with an old lighthouse, and villages outside the walls).
   smithy; a town 150–300 houses with a market and an inn; a city 800+ buildings in a walled core. Fields and
   distances are shortened so the world stays walkable.
 
+## Decisions: people (2026-12-03)
+
+- **Little people move about,** drawn as pixel sprites (like the reeds and trees): one per house in generated
+  settlements, going to the square, the fields, the church or a neighbour and back; in your settlement they follow
+  the economy (workers at their jobs, builders at the sites, errands to the banner).
+- **Puppets on loops, not simulated people:** cheap, deterministic, nothing saved. Each has a stable id (settlement
+  and number) for when we can talk and trade with them.
+
 ## Open questions
 
 - References for later: dungeon generation, https://github.com/majidmanzarpour/threejs-procedural-dungeon (when we

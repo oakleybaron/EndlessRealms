@@ -69,7 +69,8 @@ with sync_playwright() as p:
     J("()=>window.__realm.run(80)")
     check(J("()=>window.__realm.zones.unlocked()"), "when the hall is finished zones open up")
     # zones: homes to the east of the banner, farmland to the west, filled by the steward
-    n = J("""([bx,by])=>{const r=window.__realm;return r.zones.paint('homes',bx+14,by+.5,7)+r.zones.paint('farm',bx-3,by-15,7)+r.zones.paint('farm',bx-3,by+16,7)}""", bx, by)
+    n = J("""([bx,by])=>{const r=window.__realm;let n=0;for(let a=-1.1;a<=1.1;a+=.1)n+=r.zones.paint('homes',bx+.5+Math.cos(a)*14,by+.5+Math.sin(a)*14,3.5); // an arc of homes east of the banner
+      return n+r.zones.paint('farm',bx-3,by-15,7)+r.zones.paint('farm',bx-3,by+16,7)}""", bx, by)
     check(n > 100, f"zones painted ({n} squares)")
     # every home full, and fields rich enough that food never holds the steward back (the land differs every run)
     J("()=>{const r=window.__realm;Object.assign(r.game.resources,{wood:150,stone:150,food:140});r.game.households=4;window.__food=r.economy.JOBS.field.makes.food;r.economy.JOBS.field.makes.food=30}")
@@ -80,6 +81,12 @@ with sync_playwright() as p:
         for(let y=b.cell[1];y<b.cell[1]+D;y++)for(let x=b.cell[0];x<b.cell[0]+W;x++)if(r.zones.at(x,y)!==Z[b.type])bad++;}return bad}""")
     check(any(t == "house" for t, _, _ in sb) and inzone == 0, f"the steward builds houses inside the homes zone, nothing outside its zone ({sb}, {inzone} squares out) {J('()=>window.__realm.steward.note.text') if not sb else ''}")
     J("()=>{window.__realm.economy.JOBS.field.makes.food=window.__food}")
+    # what you see is what the panel says: a settler at every job and site, one of each household on errands
+    pp = J(f"""()=>{{const r=window.__realm,s={E}.staffing(),P=r.people.settlers();const jobs=[...s.at.values()].reduce((a,b)=>a+b,0);
+      return{{n:P.length,jobs,builders:s.builders,households:r.game.households,hoe:P.filter(p=>p.act===2).length,
+        fields:[...s.at.entries()].filter(([id])=>r.buildings().find(b=>b.id===id).type==='field').reduce((a,[,n])=>a+n,0)}}}}""")
+    check(pp["hoe"] == pp["fields"] and pp["jobs"] + pp["builders"] <= pp["n"] <= pp["jobs"] + pp["builders"] + pp["households"],
+          f"settlers follow the economy: {pp['n']} people for {pp['jobs']} at jobs, {pp['builders']} building, {pp['households']} households; {pp['hoe']} hoeing {pp['fields']} field places")
     note = J("()=>window.__realm.steward.note.text")
     check(len(note) > 10, f"the steward says what he's doing: {note!r}")
     rad = J("()=>window.__realm.game.settlement.radius")

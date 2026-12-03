@@ -5,6 +5,7 @@
 - sizes are proportionate (world/settlements.ts TIERS): villages keep 18+ houses, a church with its bell tower and a smithy,
   hamlets 4+ with no church; buildings of neighbouring settlements never meet
 - houses face a street or road (long side along it, door towards it)
+- their people (world/people.ts) never stand in a building or in water, and nearly every house has someone
 usage: python3 tests/towns.py <html>"""
 import sys, os
 from playwright.sync_api import sync_playwright
@@ -27,7 +28,12 @@ CHECK = """()=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-2000,-
       const q=near(sg,h.x,h.y);
       if(st.village&&h.kind===0&&q[0]<12){houses++;const da=Math.abs(((h.rot-q[1])%Math.PI+Math.PI*1.5)%Math.PI-Math.PI/2);if(da>.35)facing++;
         if((q[2]-h.x)*-Math.sin(h.rot)+(q[3]-h.y)*Math.cos(h.rot)<0)door++;}}}
-  return{sets:sets.length,n,villages,small,overlaps,wet,onRoad,worst:+worst.toFixed(2),houses,facing,door,spurs,cross,tiers};}"""
+  // people: sampled through twenty minutes of their loops
+  const all=sets.flatMap(st=>st.houses),inB=(b,x,y)=>{const c=Math.cos(b.rot),s=Math.sin(b.rot),u=(x-b.x)*c+(y-b.y)*s,v=-(x-b.x)*s+(y-b.y)*c;return Math.abs(u)<b.a&&Math.abs(v)<(b.kind===4?b.a:b.b);};
+  let people=0,homes=0,pin=0,pwet=0,seen=0;
+  for(const st of sets){const P=r.people.puppetsOf(st);people+=P.length;homes+=st.houses.filter(h=>h.kind===0).length;
+    for(const p of P)for(let t=0;t<1200;t+=13){const q=r.people.poseAt(p,t);if(!q)continue;seen++;if(all.some(b=>Math.abs(b.x-q.x)<6&&Math.abs(b.y-q.y)<6&&inB(b,q.x,q.y)))pin++;const g=W.waterAt(q.x,q.y,W.landHeight(q.x,q.y));if(g&&g.wet||W.landHeight(q.x,q.y)<0)pwet++;}}
+  return{sets:sets.length,n,villages,small,overlaps,wet,onRoad,worst:+worst.toFixed(2),houses,facing,door,spurs,cross,tiers,people,homes,pin,pwet,seen};}"""
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
@@ -36,10 +42,12 @@ with sync_playwright() as p:
         pg.goto(f"{URL}#seed={seed}&cpu"); pg.wait_for_function("window.__realm", timeout=120000)
         r = pg.evaluate(CHECK)
         ok = (r["sets"] > 8 and r["villages"] >= 1 and r["spurs"] > 2 and r["small"] == 0 and r["overlaps"] == 0 and r["cross"] == 0 and r["wet"] == 0
-              and r["onRoad"] == 0 and r["facing"] <= r["houses"] * .1 and r["door"] == 0 and not errs)
+              and r["onRoad"] == 0 and r["facing"] <= r["houses"] * .1 and r["door"] == 0
+              and r["people"] >= r["homes"] * .9 and r["pin"] == 0 and r["pwet"] == 0 and not errs)
         print(("ok   " if ok else "FAIL ") + f"seed {seed}: {r['sets']} settlements {r['tiers']} ({r['small']} short of their tier), {r['n']} buildings, {r['cross']} meeting a neighbour's: "
               f"{r['overlaps']} overlapping, {r['wet']} in water, {r['onRoad']} with eaves over a road (nearest {r['worst']}); "
-              f"{r['facing']} of {r['houses']} street houses not along it, {r['door']} with the door away from it; {r['spurs']} spurs {errs[:1]}")
+              f"{r['facing']} of {r['houses']} street houses not along it, {r['door']} with the door away from it; {r['spurs']} spurs; "
+              f"{r['people']} people for {r['homes']} homes, {r['pin']} of {r['seen']} sightings in a building, {r['pwet']} in water {errs[:1]}")
         if not ok: fails.append(seed)
         pg.close()
     b.close()

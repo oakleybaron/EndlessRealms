@@ -17,6 +17,8 @@ import {tickStock} from './ui/stock';
 import './ui/zones';
 import {paintZone,zoneAt,zonesUnlocked} from './game/zones';
 import * as economy from './game/economy';
+import {puppetsOf,poseAt} from './world/people';
+import {settlers} from './game/settlers';
 import {app,clock} from './app/state';
 import {height} from './world/terrain';
 import {computeRegion,HY} from './world/hydro';
@@ -154,6 +156,8 @@ async function boot(){
     /** the economy, zones and steward (tests/economy.py); run(s) plays the rules forward s seconds in 1 s steps */
     economy,zones:{paint:paintZone,at:zoneAt,unlocked:zonesUnlocked},steward:{wants,findPlot,note:stewardNote,STEWARD},
     run(s:number){for(let i=0;i<s;i++)tickRules(1);},
+    /** people as puppets (world/people.ts, game/settlers.ts; tests/towns.py, tests/economy.py) */
+    people:{puppetsOf,poseAt,settlers},
     /** CSS pixel position of a world point in the map view, overview or close (tests) */
     screenOf(x:number,y:number){const k=S/(devicePixelRatio||1);
       if(app.close){const p=projectPersp(x,y,Math.max(0,groundAt(x,y)??0));return p?[p[0]*k,p[1]*k]:null;}
