@@ -154,6 +154,7 @@ export function renderFPV(overlay=null){
   const b0x=Math.floor((cam.x-BUILD_R)/CS),b1x=Math.floor((cam.x+BUILD_R)/CS),b0y=Math.floor((cam.y-BUILD_R)/CS),b1y=Math.floor((cam.y+BUILD_R)/CS);
   for(let cy=b0y;cy<=b1y;cy++)for(let cx=b0x;cx<=b1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.bld.length)continue;const Bl=ch.bld;
     for(let i=0;i<Bl.length;i+=11){const ox=Bl[i]-cam.x,oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d>BUILD_R)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
+      if(cam.closeView&&d+Math.hypot(Bl[i+2],Bl[i+3])<cam.closeView.cut)continue; // wholly nearer than the close view's cut, like the trees
       const id=Bl[i+10]*7+Bl[i+8];let model=BLD.get(id);if(!model){model=buildHouse(Array.from(Bl.subarray(i,i+11)));BLD.set(id,model);if(BLD.size>220){const k0=BLD.keys().next().value;BLD.delete(k0);}}
       const wx=(Bl[i]|0)+OFF,wy=(Bl[i+1]|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
       for(const F of model)drawFace(F,cl);

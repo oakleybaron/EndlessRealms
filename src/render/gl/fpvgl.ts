@@ -215,8 +215,11 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   const cloudAt=(x:number,y:number)=>cloudLevelJS(Math.floor(x)+OFF,Math.floor(y)+OFF,t);
   gl.uniform1i(P_model.u.u_lit,0);gl.uniform2f(P_model.u.u_nrot,1,0);
   const mills:Chunk[]=[];
+  // in the close view, buildings standing wholly nearer than the cut go, like the trees: their walls are below the
+  // screen, and only roof tips and chimneys would poke up from the bottom edge
+  const nearCut=cam.closeView?cam.closeView.cut:-1e9;
   for(const ch of nearList){const Bl=ch.bld;if(!Bl.length)continue;let hasMill=false;
-    for(let i=0;i<Bl.length;i+=BLD_STRIDE){const ox=Bl[i]-cam.x,oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
+    for(let i=0;i<Bl.length;i+=BLD_STRIDE){const ox=Bl[i]-cam.x,oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d+Math.hypot(Bl[i+2],Bl[i+3])<nearCut)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
       if(Bl[i+8]===4)hasMill=true;
       const id=Bl[i+10]*7+Bl[i+8];let m=bldMeshes.get(id);
       if(!m){if(!budget())continue;m=buildMesh(buildHouse(Array.from(Bl.subarray(i,i+BLD_STRIDE))),Bl[i],Bl[i+1]);bldMeshes.set(id,m);
