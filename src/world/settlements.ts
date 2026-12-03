@@ -127,7 +127,8 @@ export const MAX_BRIDGE=24;
  *  no lower way, crosses rivers where they're narrow (bridges, MAX_BRIDGE) and never the sea. The same for every
  *  chunk and thread: it depends on the two anchors and the height of the land alone. */
 function roadBetween(A,B){
-  const key=(A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id)+(isGlobe()?'@'+Math.min(A.gx,B.gx):''); // a globe's ids repeat each lapif(ROADS.has(key))return ROADS.get(key);
+  const key=(A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id)+(isGlobe()?'@'+Math.min(A.gx,B.gx):''); // a globe's ids repeat each lap
+  if(ROADS.has(key))return ROADS.get(key);
   const pts=A.id<B.id?route(A,B):route(B,A); // the same either way round
   ROADS.set(key,pts);return pts;}
 /** road finding: grid size, how far the search may stray from the straight line (at least, and as a share of the
