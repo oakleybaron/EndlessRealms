@@ -295,6 +295,9 @@ with an old lighthouse, and villages outside the walls).
   from the shore, instead of a deep blue a few squares out. Next, in steps shown in the showcase first:
   reflections of trees, houses, ships and banks in the map view; then sun glitter and a sky sheen; later
   reflections in the first-person view.
+- **Lakes and rivers mirror their shores in the map view** (step 2): trees, houses and banks show in the water below
+  them, darker and wavering, with short light ripples; still water mirrors more than running water, and lily pads
+  float above it. Not yet: ships and mills in the water.
 
 ## Decisions: people (2026-12-03)
 

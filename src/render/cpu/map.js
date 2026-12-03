@@ -11,7 +11,7 @@ import {drawShips} from './ships';
 import {CM,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
 import {L3,LXY} from '../../world/sun';
-import {FY,FZ,BASEZ,MC,MV,mapFrame} from '../mapcam';
+import {FY,FZ,BASEZ,MC,MV,mapFrame,REFL} from '../mapcam';
 import {mapOverlay} from '../overlays';
 import {constructionSites} from '../models/construction';
 
@@ -57,17 +57,24 @@ export function renderMap(){
         p=ch.col[ci];const sd=ch.side[ci]+cl*NSP,q1=SIDE1[sd],q2=SIDE2[sd];
         if(cl)p=cl===2?mulPix(p,.72,.77,.85):mulPix(p,.86,.88,.92);
         const top2=yb-sy<=3?yb:sy+2;
-        for(let y=sy;y<yb;y++){img32[y*W+sx]=y<top2?p:(y-sy)<7?q1:q2;wmask[y*W+sx]=0;}
+        // fresh water mirrors the land above it (still or running: the reflections below), but not where lily pads float
+        const fm=ch.side[ci]===11?(ch.wf[ci]&128?255:ch.wh[ci]>=255?REFL.STILL:REFL.FLOW):0;
+        for(let y=sy;y<yb;y++){img32[y*W+sx]=y<top2?p:(y-sy)<7?q1:q2;wmask[y*W+sx]=y<top2?fm:0;}
       }
       yb=sy;if(yb<=0)break;
     }
   }
-  wl.fill(-9999);const RW=26,rq=Math.floor(t*6);
+  // reflections (render/mapcam.ts REFL; the same as the GL view's)
+  wl.fill(-9999);const rq=Math.floor(t*6),[TR,TG,TB]=REFL.TINT;
   for(let y=0;y<H;y++){const row=y*W;for(let x=0;x<W;x++){const m=wmask[row+x];
     if(m===0){wl[x]=y;continue;}if(m===255)continue;
-    const d=y-wl[x];if(d>RW)continue;const ym=wl[x]-d;if(ym<0)continue;
-    const xj=x+((h32(y,rq,5)>.82)?1:0);const mi=ym*W+(xj<W?xj:x);if(wmask[mi]!==0)continue;
-    img32[row+x]=mixPix(img32[row+x],mulPix(img32[mi],.78,.83,.9),.52*(1-d/RW));}}
+    const fresh=m>=REFL.STILL,RW=fresh?REFL.FRESH:REFL.SEA,d=y-wl[x];if(d>RW)continue;const ym=wl[x]-d;if(ym<0)continue;
+    let xj,a;
+    if(fresh){const ph=y*5+rq+(x>>3)*3,tri=(ph>>2)&7;let xo=tri<2?0:tri<4?1:tri<6?0:-1;if(m===REFL.FLOW)xo*=2;if(d*2>RW)xo*=2;xj=x+xo;
+      const f=d/RW;a=(m===REFL.FLOW?REFL.K_FLOW:REFL.K)*(1-f*f);if(h32(y*13+(x>>2),rq>>1,6)>.92)a*=.25;}
+    else{xj=x+((h32(y,rq,5)>.82)?1:0);a=.52*(1-d/RW);}
+    if(xj<0||xj>=W)xj=x;const mi=ym*W+xj;if(wmask[mi]!==0)continue;
+    img32[row+x]=mixPix(img32[row+x],fresh?mulPix(img32[mi],TR,TG,TB):mulPix(img32[mi],.78,.83,.9),a);}}
   drawMillsMap(grid,gw,gh);
   drawShips(Rx,Ry,Fx,Fy,cx,cy);
   for(const st of constructionSites())mapPolys(st.faces.map(f=>({pts:f.pts,tex:f.tex,lf:1,n:f.n,dbl:f.dbl})));

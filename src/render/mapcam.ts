@@ -8,6 +8,12 @@ import type {Chunk} from '../world/chunk';
 import {chunks,ck,focus,qset,queue,topAt} from '../world/stream';
 
 export const FY=.72,FZ=.68,ZMAX=135,BASEZ=-10;
+/** the map view's reflections, in both renderers (render/cpu/map.js, render/gl/mapgl.ts): each water pixel mirrors
+ *  the land just above it on screen, about the shore between them. The water mask holds 0 for land, 255 for no
+ *  reflection (deep sea, the background), 1–241 for shallow sea (by depth), STILL for a lake or still river and FLOW
+ *  for running water. How far down from the shore the sea and fresh water mirror (scene pixels), how strongly still
+ *  and running water do at the shore, and the tint of what they mirror. */
+export const REFL={SEA:26,FRESH:40,STILL:250,FLOW:251,K:.62,K_FLOW:.34,TINT:[.74,.8,.82]};
 /** map camera: centre x/y, rotation a, smoothed ground height z */
 export const MC={x:0,y:0,a:.35,z:0};
 let zTop=ZMAX;

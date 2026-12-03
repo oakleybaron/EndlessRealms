@@ -6,7 +6,7 @@ import {program,rgbOfABGR,flatRGB} from './glutil';
 import type {Program} from './glutil';
 import {HEAD,COMMON,WATER,FRESHW} from './glsl';
 import {ensureResident,bindWorld,WORLD_GLSL} from './worldtex';
-import {mapFrame,MC,FY,FZ,ZMAX,BASEZ} from '../mapcam';
+import {mapFrame,MC,FY,FZ,ZMAX,BASEZ,REFL} from '../mapcam';
 import {CS} from '../../world/chunk';
 import {isGlobe,GLOBE} from '../../world/shape';
 import {abgr,lightRGB} from '../../core/color';
@@ -44,22 +44,31 @@ void main(){
       uvec4 inf=texelFetch(u_wInf,wt(c),0);ivec2 wc=cr+${OFF};int cl=cloudLevel(wc);vec3 p;float m;
       if(water){float depth=-h;p=waterColor(int(inf.g),int(inf.b),depth,float(inf.a)/256.,wc,true);m=depth<8.?(1.+min(254.,floor(depth*30.)))/255.:1.;}
       else{int sd=int(inf.r),top2=yb-sy<=3?yb:sy+2;p=y<top2?texelFetch(u_wCol,wt(c),0).rgb:y-sy<7?u_S1[sd]:u_S2[sd];m=0.;
-        if(sd==11&&y<top2)p=freshFx(p,vec2(cr)+.5,int(inf.g),int(inf.b),1.);} // fresh water drifts downstream
+        // fresh water drifts downstream, and mirrors the land above it (still or running: the reflection pass), but not
+        // where lily pads float on it
+        if(sd==11&&y<top2){p=freshFx(p,vec2(cr)+.5,int(inf.g),int(inf.b),1.);m=((int(inf.g)&128)!=0?255.:int(inf.b)>=255?${REFL.STILL}.:${REFL.FLOW}.)/255.;}} // lily pads float above it
       o_col=vec4(cloudMul(p,cl),1.);o_mask=vec4(m,0.,0.,1.);
       gl_FragDepth=clamp(((FZ*v-FY*(water?0.:h))-u_dr.x)*u_dr.y,0.,1.);return;}
     yb=sy;
   }
   o_col=vec4(u_BG,1.);o_mask=vec4(1.,0.,0.,1.);gl_FragDepth=1.;
 }`;
-// shoreline reflections: each shallow-water pixel mirrors the land just above it on screen (same as the CPU view)
+// reflections (render/mapcam.ts REFL): each water pixel mirrors the land just above it on screen, about the shore
+// between them (same as the CPU view). The sea's shallows faintly, with a flicker; lakes and rivers further and
+// stronger, wavering in short runs (more on running water), with now and then a light ripple across it.
 const REFL_FS=HEAD+COMMON+`uniform sampler2D u_col,u_mask;uniform ivec2 u_wh;uniform int u_rq;out vec4 o;
 bool land(ivec2 p){return texelFetch(u_mask,p,0).r<.5/255.;}
 void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=u_wh.y-1-p.y;vec4 c=texelFetch(u_col,p,0);
   int m=int(texelFetch(u_mask,p,0).r*255.+.5);if(m==0||m==255){o=c;return;}
-  int d=0;for(int k=1;k<=26;k++){int yy=yd-k;if(yy<0)break;if(land(ivec2(x,u_wh.y-1-yy))){d=k;break;}}
+  bool fresh=m>=${REFL.STILL};int RW=fresh?${REFL.FRESH}:${REFL.SEA};
+  int d=0;for(int k=1;k<=${REFL.FRESH};k++){int yy=yd-k;if(yy<0||k>RW)break;if(land(ivec2(x,u_wh.y-1-yy))){d=k;break;}}
   if(d==0){o=c;return;}int ym=yd-2*d;if(ym<0){o=c;return;}
-  int xj=x+(h32(yd,u_rq,5)>.82?1:0);if(xj>=u_wh.x)xj=x;ivec2 sp=ivec2(xj,u_wh.y-1-ym);if(!land(sp)){o=c;return;}
-  vec3 s=mulPix(texelFetch(u_col,sp,0).rgb,vec3(.78,.83,.9));o=vec4(mixPix(c.rgb,s,.52*(1.-float(d)/26.)),1.);}`;
+  int xj=x;float a;vec3 tint;
+  if(fresh){int ph=yd*5+u_rq+(x>>3)*3,tri=(ph>>2)&7,xo=tri<2?0:tri<4?1:tri<6?0:-1;if(m==${REFL.FLOW})xo*=2;if(d*2>RW)xo*=2;xj=x+xo;
+    float f=float(d)/float(RW);a=(m==${REFL.FLOW}?${REFL.K_FLOW}:${REFL.K})*(1.-f*f);if(h32(yd*13+(x>>2),u_rq>>1,6)>.92)a*=.25;tint=vec3(${REFL.TINT.map(v=>v.toFixed(3)).join(',')});}
+  else{xj=x+(h32(yd,u_rq,5)>.82?1:0);a=.52*(1.-float(d)/float(RW));tint=vec3(.78,.83,.9);}
+  if(xj<0||xj>=u_wh.x)xj=x;ivec2 sp=ivec2(xj,u_wh.y-1-ym);if(!land(sp)){o=c;return;}
+  vec3 s=mulPix(texelFetch(u_col,sp,0).rgb,tint);o=vec4(mixPix(c.rgb,s,a),1.);}`;
 
 let march:Program,refl:Program;
 export function initMapGL(){march=program(gl,FULLSCREEN_VS,MARCH_FS,'map-march');refl=program(gl,FULLSCREEN_VS,REFL_FS,'map-refl');}

@@ -171,6 +171,12 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   `FRESH_DEPTH` and `FRESH_BED`, shared with chunkgen's baked colours; flow streaks, foam,
   waterfalls on steep faces, a crisp water line where banks rise out of it); the map march animates it per cell;
   the software renderer shows the baked colours.
+- **Map reflections** (`mapcam.ts REFL`, the same in `cpu/map.js` and `gl/mapgl.ts`): a pass over the finished
+  frame where each water pixel mirrors the land just above it on screen, about the shore between them, so trees,
+  houses and banks show in the water below them. The water mask says what each pixel is: land, no reflection (deep
+  sea, lily pads), shallow sea by depth (faint, within 26 pixels), still or running fresh water (within 40 pixels,
+  stronger on still water, tinted, wavering row by row with now and then a short light ripple). Ships and mills are
+  drawn after it, so they don't show in the water yet.
 
 ## Showcase
 
