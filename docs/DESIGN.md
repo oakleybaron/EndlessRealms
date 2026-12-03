@@ -268,6 +268,15 @@ with an old lighthouse, and villages outside the walls).
   (the land would change under them); a #seed visit is endless unless the URL says #globe. Size is one number
   (`GLOBE.C`). Still to come: sea ice you can walk on, the atlas (a whole-world map that fills in as you explore).
 
+## Open: road networks (2026-12-03)
+
+Roads today are found pair by pair (each anchor to its two nearest), so they don't share or fork. Prototyped on two
+patches (tools/roads-proto.ts, the comparison page "Road Network Prototypes"): **roads prefer roads** (bigger
+places first, later roads may run along earlier ones at half cost, lanes and tracks to the nearest road, a lane
+where the way round is nearly twice the way across) and **slime mould** (the Physarum model, whole-area
+simulation). Both join nearly every neighbour today's roads leave apart; slime mould flows best but climbs more and
+can't stream chunk by chunk without regions stitched like rivers. Waiting on the director's pick.
+
 ## Decisions: people (2026-12-03)
 
 - **Little people move about,** drawn as pixel sprites (like the reeds and trees): one per house in generated
