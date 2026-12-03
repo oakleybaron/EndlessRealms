@@ -18,10 +18,9 @@ const sg=()=>gridOf(250),SETS=new Map(),ANCH=new Map();
 /** the anchor grid's size and an anchor by cell, for the road network (world/roads.ts) */
 export const anchorGrid=sg,anchorAt=(gx:number,gy:number)=>anchor(gx,gy);
 /** towns are generated only where the build allows them (the showcase, until they're approved for the game) */
-declare const __TOWNS__:boolean;
 /** how far from its anchor a settlement may be sited, and how far from that centre its buildings and fields reach
  *  (the biggest tier's) */
-export const SITE_R=110,SPREAD=__TOWNS__?200:140;
+export const SITE_R=110,SPREAD=200;
 /** settlement sizes, proportionate to the people they hold (docs/DESIGN.md, scale; about five to a house): the share of
  *  anchors, houses, how far buildings may reach from the centre, fields (radius = base + per house), and how far
  *  apart anchors keep from anchors of the same tier or weaker (a stronger anchor suppresses a weaker one); a town
@@ -44,7 +43,7 @@ function rawAnchor(gx,gy){
   const key=gx*100003+gy;if(RAW.has(key))return RAW.get(key);let a=null;
   const hx=ringCell(gx,sg());
   if(h32(hx,gy,31)<.66){const x=(gx+.2+.6*h32(hx,gy,32))*sg(),y=(gy+.2+.6*h32(hx,gy,33))*sg(),h=landOk(x,y);
-    if(h!==null){const big=h32(hx,gy,34),tier:Tier=__TOWNS__&&big>TIERS.town.above?'town':big>TIERS.village.above?'village':big>TIERS.hamlet.above?'hamlet':'farm';
+    if(h!==null){const big=h32(hx,gy,34),tier:Tier=big>TIERS.town.above?'town':big>TIERS.village.above?'village':big>TIERS.hamlet.above?'hamlet':'farm';
       a={x,y,h,id:(hx*7919+gy*104729)|0,tier,village:tier!=='farm',big,gx,gy};}}
   RAW.set(key,a);return a;}
 /** whether anchor A outranks anchor B: higher tier, then the higher draw, then the cell (a strict order, so the

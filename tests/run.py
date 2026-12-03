@@ -24,7 +24,7 @@ py(f"{T}/water.py", HTML)
 py(f"{T}/economy.py", HTML)
 # settlement layouts: no overlaps, nothing in water, eaves clear of every road, houses facing their streets
 py(f"{T}/towns.py", HTML)
-# towns, in the showcase until they're approved for the game
+# the showcase's fixed world: further out, and at least two towns
 py(f"{T}/towns.py", os.path.join(ROOT, "dist/showcase.html"), "showcase")
 # roads go round water too wide to bridge, the same from any chunk
 py(f"{T}/roads.py", HTML)

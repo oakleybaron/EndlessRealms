@@ -114,8 +114,7 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   stronger tier's spacing, so big villages have room. The settlement is then sited within 110 units of its anchor,
   beside water but clear of it and of the buildings of every stronger settlement nearby (computed first: the order
   is strict, so there is no cycle); a village with no room for its houses settles for a hamlet.
-- **Towns** (`TIERS.town`, `plan.ts planTown`) are built only where the build defines `__TOWNS__` (the showcase,
-  until they're approved; `build.mjs`), so the game's world is unchanged meanwhile. A town is a market square
+- **Towns** (`TIERS.town`, `plan.ts planTown`; in the game since 2026-12-03). A town is a market square
   where four main streets start, cross lanes off them every block and back lanes off those, all cut short of the
   buildings on the square; the church, the inn and market stalls go on the square first, forges along the longest
   main street, then houses packed along every street (half a verge, two storeys near the middle). Every plan
