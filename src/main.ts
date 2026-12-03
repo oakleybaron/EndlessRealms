@@ -17,6 +17,7 @@ import {height} from './world/terrain';
 import {computeRegion,HY} from './world/hydro';
 import {waterAt,waterDist,ensureRegions,stats as waterStats} from './world/water';
 import {SHOWCASE,showcaseUI,go as goView} from './app/showcase';
+import {nearSettlements} from './world/settlements';
 import {probe,findSet,genChunk} from './world/generator';
 import {chunks,queue,inflight,WORKERS,pumpGen} from './world/stream';
 import {buildClouds} from './render/cpu/clouds';
@@ -139,6 +140,8 @@ async function boot(){
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */
     showcase:{views:SHOWCASE.views,go:goView},
+    /** settlements and their plans (tests/towns.py) */
+    settlements:{near:nearSettlements},
     game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
     placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
     /** CSS pixel position of a world point in the map view, overview or close (tests) */

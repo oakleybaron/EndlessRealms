@@ -198,6 +198,26 @@ with an old lighthouse, and villages outside the walls).
   foam, falls, the bed showing through and lily pads — **done**; (5) rocks, reeds and cattails — **done**, shown in the
   showcase first.
 
+## Decisions: settlement generator (2026-12-02)
+
+- **One layout model for every settlement** (`world/plan.ts`): streets, a square, plots and buildings. Farms and
+  villages first, then towns, then walled cities, then the player's own settlement on the same model. Buildings fill
+  plots along streets, so they never overlap.
+- **Density to start:** villages about as common as before, a town about every 1–1.5 km, a walled city about every
+  4 km (a landmark you set out for). Points of interest are scattered in between later.
+- **Cities** follow the concept sketch: sited at a harbour or river mouth, a river crossing or high ground by water;
+  roads into town become gates and main streets; a square; walls along high ground and the water's edge; districts
+  (castle on the high point and the rich quarter beside it; the commoners inside the walls with the temple on the
+  square; market and port on the water; villages along the roads outside); blocks split into plots built in their
+  district's style. New models (walls, towers, gates, keep, temple, market stalls, piers, lighthouse, inn, smithy)
+  are shown in the showcase before they go into the game.
+- **Villages (step 1, done):** a village grows along the road through it when there is one, otherwise along a
+  street of its own that follows the land (with a side lane or two in bigger villages); a square with the church
+  on one side; houses facing the street with gardens behind; fields beyond. Farms are a farmhouse with cottages in a
+  row and a barn across the yard.
+- **Gameplay hooks:** districts will carry their shops and services (smith, market, inn, temple); in the unleveled
+  world, danger and reward belong to places (a wildness that rises away from roads and towns and in rough country).
+
 ## Open questions
 
 

@@ -27,7 +27,10 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: 'Waterfall', note: 'A single fall into its plunge pool, at the head of the gorge it has cut. You are wading in the stream.', mode: 'fpv', x: -300.5, y: 432.7, a: -1.044, pitch: .25},
   {name: 'Falls from above', note: 'Two falls and their pools in the gorge they have cut, from the close view.', mode: 'close', x: -296, y: 440, a: .5, d: 22},
   {name: 'River mouth', note: 'A stream running into the sea, with no strip of land in between.', mode: 'close', x: -299, y: -475, a: -.904, d: 26},
-  {name: 'Village by a river', note: 'A village sited beside a river, never in it, with its spur road.', mode: 'map', x: 716.7, y: 415.1, a: .35, zoom: 5},
+  {name: 'Village', note: 'A village laid out along its street: houses facing it, gardens behind, the square with the church.', mode: 'close', x: 717, y: 415, a: 1.2, d: 60},
+  {name: 'Village square', note: 'The square up close: packed earth, the church on one side, houses round it.', mode: 'close', x: 717, y: 415, a: 2.5, d: 28},
+  {name: 'Village on a road', note: 'A village that grew along the road through it.', mode: 'close', x: -408, y: 637, a: .4, d: 55},
+  {name: 'Farmstead', note: 'A farmhouse and cottages in a row, the barn across the yard.', mode: 'close', x: -131, y: -413, a: .6, d: 40},
   {name: 'Your banner', note: 'Your claim from the map: a stream runs just outside it.', mode: 'map', x: -244, y: -419, a: .35, zoom: 3},
   {name: 'The big lake', note: 'The deep lake with the island, kept whole (option C).', mode: 'map', x: 69, y: 59, a: .35, zoom: 2},
 ]};

@@ -107,7 +107,9 @@ export function genChunk(cx,cy):Chunk{
     }
     if(pm>.3&&sl>1.1&&!snowy){cc=P.lime;sd=0;}
     if(sets.length&&h>.95&&sl<1.2){const sa=settledAt(sets,x,y);if(sa){const[kind,st]=sa;occ[c]=kind;
-      if(kind===2){cc=snowy?0xd8d6cc:mix(0xa8946c,0x9a865f,r);if(r<.08)cc=0x8c7856;} // the village square: packed earth
+      if(kind===2&&sa[2]){cc=snowy?0xdcdcd4:mix(mix(P.meadow,0x8e8456,.22+r*.25),0x6f7a3c,h32(x>>1,y>>1,57)<.3?.35:0); // gardens: grass worn to earth, beds of greens
+        if(!snowy&&r>.97)cc=r>.985?0xe8d8a0:0xd08aa0;}
+      else if(kind===2){cc=snowy?0xd8d6cc:mix(0xa8946c,0x9a865f,r);if(r<.08)cc=0x8c7856;} // the square: packed earth
       else{const ca=Math.cos(st.a),sn=Math.sin(st.a),dx=x+.5-st.x,dy=y+.5-st.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,rh=15+h32(st.id,3,46)*8,row=Math.floor(lv/rh),fw=18+h32(row,st.id,46)*24,uo=lu+h32(row,st.id,47)*60,col=Math.floor(uo/fw);
         const q=h32(col,row*31+st.id,48),eu=uo-col*fw,ev=lv-row*rh;
         if((eu<1&&h32(col,row+st.id,60)<.45)||(ev<1&&h32(row,col+st.id,61)<.4)){cc=snowy?0x9aa0a0:0x5f6a3a;if(!snowy&&rd[c]>1.6){occ[c]=3;}}

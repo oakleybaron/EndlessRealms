@@ -31,7 +31,7 @@ with sync_playwright() as p:
     run("idle_settle", [], 60); run("fly", ["KeyW", "Space"], 90, "r.setFly(true)"); run("fly_down", ["KeyS", "ShiftLeft"], 60)
     run("land", [], 120, "r.setFly(false)")
     # walking into a tree / building edge: head toward the village centre for a while
-    run("into_village", ["KeyW"], 240, "r.P.yaw=Math.atan2(-338.97-r.P.y,302.41-r.P.x)")
+    run("into_village", ["KeyW"], 240, "r.P.yaw=Math.atan2(-373.52-r.P.y,299.74-r.P.x)")
     rec["errors"] = errs
     json.dump(rec, open(OUT, "w"), indent=1)
     b.close()
