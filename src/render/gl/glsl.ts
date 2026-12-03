@@ -47,3 +47,34 @@ vec3 waterColor(int f,int hh,float depth,float wn,ivec2 c,bool lanes){
   return p;
 }
 `;
+
+// fresh water (rivers and lakes above sea level; world/chunkgen.ts). p: world position; depth: water depth there;
+// f: 64 | foam 0-3 | speed 0-3 << 2 | bed 0-3 << 4; dir: flow angle byte (255 = still); dith: ordered dither 0-1;
+// res: lanes per unit. Depth picks a band (the bed showing through at the edge, with pebbles over gravel and cobbles,
+// then teal, then deep blue); streaks drift downstream along lanes, faster on rapids; foam is carried along the same
+// lanes; still water has slow, sparse ripples. Ideas from the riffle and mist studies in gokayfem/glsl-studies
+// (MIT): absorption by depth, lanes along the flow, a moving sheet on falls.
+export const FRESHW = `
+uniform vec3 u_FR[5],u_FRL,u_FRF,u_FRF2,u_FALL,u_FALL2,u_BEDW[4];
+vec3 freshFx(vec3 c,vec2 p,int f,int dir,float res){
+  int foam=f&3,spd=(f>>2)&3;bool still=dir>=255;
+  float a=float(dir)*.0247369;vec2 d=still?vec2(.8,.6):vec2(cos(a),sin(a));
+  float s=dot(p,d),q=dot(p,vec2(-d.y,d.x))*res,lane=floor(q);float hl=h32(int(lane),still?7:dir,61);
+  float sp=still?.22:.8+float(spd)*1.1,per=still?9.+hl*8.:3.+hl*3.,len=still?1.:.9+.45*float(spd);
+  float ph=(s-u_t*sp)/per+hl*13.,seg=floor(ph);
+  if(hl>(still?.7:.5)&&(ph-seg)*per<len&&h32(int(lane),int(seg),62)>.3)c=mixPix(c,u_FRL,still?.22:.3);
+  if(foam>0){float r=h32(int(lane),int(floor((s-u_t*sp*1.25)*res*.5)),63),fa=foam==1?.03:foam==2?.16:.32;if(r<fa)c=r<fa*.45?u_FRF:u_FRF2;}
+  ivec2 gp=ivec2(floor(p*res*.5));if(h32(gp.x,gp.y,64)>.9993&&mod(u_t*1.7+float(gp.x&15)*.7,2.4)<.22)c=vec3(1.);
+  return c;
+}
+vec3 freshColor(vec2 p,float depth,int f,int dir,float dith,float res){
+  float dp=depth+(dith-.5)*.35;int bed=(f>>4)&3;vec3 c;
+  if(dp<.22){c=mixPix(u_FR[0],u_BEDW[bed],.55);
+    if(bed==1||bed==2){ivec2 q=ivec2(floor(p*res*.5));float r=h32(q.x,q.y,66);if(r<.2)c=mulPix(c,vec3(.84));else if(r>.9)c=mixPix(c,vec3(.86,.85,.8),.3);}}
+  else if(dp<.6)c=mixPix(u_FR[1],u_BEDW[bed],.2);else c=u_FR[dp<1.2?2:dp<2.2?3:4];
+  return freshFx(c,p,f,dir,res);}
+// a waterfall face: the sheet falls in vertical lanes across the face (g: the face's slope), with white streaks
+vec3 fallColor(vec2 p,float z,vec2 g,float res){vec2 n=normalize(vec2(-g.y,g.x));float lane=floor(dot(p,n)*res),hl=h32(int(lane),9,71);
+  vec3 c=fract(z*.45+u_t*(1.1+hl*.8)+hl*5.)<.55?u_FALL:u_FALL2;
+  if(h32(int(lane),int(floor(z*res*.6+u_t*(6.+hl*3.))),72)>.82)c=u_FRF;return c;}
+`;

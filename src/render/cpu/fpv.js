@@ -29,7 +29,7 @@ const FAR=420,TREE_R=150,BUILD_R=130,HEDGE_R=60,T0=.35,OFF=1<<22;
 export const CLIFF_SLOPE=1.3,STRATA=1.6;
 /** which side colour a steep face takes, by cell type: pale steppe cliffs, snow and sand keep theirs, everything
  *  else (grass, trees, paths) shows bare rock */
-export const STEEP_SIDE=[0,1,1,3,4,1,4,1,1,1,1];
+export const STEEP_SIDE=[0,1,1,3,4,1,4,1,1,1,1,11];
 /** trees and hedges dissolve (ordered dither) between FADE0 and FADE1 units from the camera, so one you walk up
  *  to doesn't fill the screen */
 export const FADE0=1.2,FADE1=3;

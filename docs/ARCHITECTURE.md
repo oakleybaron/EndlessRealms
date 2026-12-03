@@ -78,22 +78,37 @@ picking and the close view's overlays.
 
 Rivers and lakes come from a simulation on the land, not from noise. `world/hydro.ts` works out **regions** of
 4,096×4,096 units, centred on multiples of 4,096, on an 8-unit grid; `world/water.ts` holds the regions a thread
-has and answers questions about a point (`waterAt`: level, reshaped ground, flow, foam; `waterDist`).
+has and answers questions about a point (`waterAt`: level, reshaped ground, flow, foam, bank distance; `waterDist`;
+`groundInfo`: the ground as chunks show it and whether it is wet, for game rules).
 
 - **No stitching.** A region is computed on a window reaching 3,072 units past its core. Drainage basins here stay
   under ~2,700 units across (`tests/water.py` measures the widest on two worlds each run), so every basin touching
   a core lies wholly inside the window and comes out exactly as an infinite computation would. Ties in the flood are
   broken by global cell position, so nothing depends on where a window starts. The test compares neighbouring
   regions cell for cell along their shared edge.
-- **Steps:** sample `landHeight` (the terrain without the old noise rivers) → priority flood (spill levels,
-  downstream links) → lake caps (a capped lake's outlet is cut, and only the boxes around changes are flooded
-  again: identical to a full re-flood, and twice as fast) → drained area → river pieces for core cells → distance
+- **Steps:** sample the land (`terrain.ts height`, which no longer has rivers of its own) → priority flood (spill
+  levels, downstream links) → lake caps (a capped lake's outlet is cut, and only the boxes around changes are
+  flooded again: identical to a full re-flood, and twice as fast) → drained area → river levels (a steep run drops in
+  one waterfall at its top, with a gorge below cut to the run's bottom) → river pieces for core cells → distance
   field to water.
 - **Output** is plain typed arrays (core plus a 2-cell ring), so a region worked out once can be posted to every
   thread. One region takes about 1.5–2 s in a desktop browser.
 - **Ownership:** each river cell's curve belongs to the region whose core holds the cell; `waterAt` also looks at
   a neighbour's pieces within `REACH` of the edge. A region missing on a thread is worked out there
-  (`stats.computed` counts it); generation workers should be handed regions instead (next step).
+  (`stats.computed` counts it), which only happens on the main thread without workers, and in tests.
+- **Scheduling (`world/stream.ts`):** a chunk is sent to a worker only once every region within `GEN_REACH` (440)
+  of it is held. A missing region is asked of the least busy worker, which posts it back; the main thread keeps it
+  and forwards it to the other workers. Regions far from the focus are dropped everywhere.
+- **Chunks (`world/chunkgen.ts`):** the land is reshaped by `waterAt` (beds, cut banks, gorges); fresh water
+  squares have side 11 and carry depth, flow, foam and bed material (`chunk.ts`); a shore band in the bed's material
+  replaces grass along the water; trees keep off water and banks; roads cross water on wooden decks.
+- **Settlements (`world/settlements.ts`):** each grid cell's *anchor* comes from the land alone and decides whether
+  a settlement exists and where roads between settlements run; the settlement is then sited within 110 units of its
+  anchor, beside water but clear of it, with a spur road to the anchor. Roads drop water crossings longer than a
+  bridge by sampling only near the chunk being made. So generating a chunk reads water at most `GEN_REACH` away.
+- **Renderers:** the GL ground shader draws fresh water itself (depth bands over the bed, flow streaks, foam,
+  waterfalls on steep faces, a crisp water line where banks rise out of it); the map march animates it per cell;
+  the software renderer shows the baked colours.
 
 ## Data
 

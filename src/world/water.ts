@@ -2,6 +2,7 @@
 // like at a point: river channels and their banks, lakes, and how far the nearest water is.
 // Regions arrive from a generation worker (installRegion) or are worked out here when missing (ensureRegions).
 import {HY,PS,computeRegion} from './hydro';
+import {height} from './terrain';
 import type {WaterRegion} from './hydro';
 
 interface Held extends WaterRegion { bins:Map<number,number[]> }
@@ -47,9 +48,9 @@ function regionAt(x:number,y:number):Held{
 }
 
 /** fresh water at a point: level wl, the ground reshaped around it (the bed under water, banks cut beside a
- *  river), whether the point is under water, foam 0–1, flow direction (dx,dy; 0,0 = still) and speed 0–1, and
- *  edge = right beside a river channel */
-export interface Water { wl:number; ground:number; wet:boolean; foam:number; fall:boolean; edge:boolean; dx:number; dy:number; speed:number }
+ *  river), whether the point is under water, foam 0–1, flow direction (dx,dy; 0,0 = still) and speed 0–1; for
+ *  river banks, bank = distance from the channel's edge (0 in the water) and width = the river's width */
+export interface Water { wl:number; ground:number; wet:boolean; foam:number; fall:boolean; dx:number; dy:number; speed:number; bank:number; width:number }
 
 const lakeCell=(R:Held,k:number)=>R.F[k]>.05&&R.F[k]-R.H[k]>.25;
 
@@ -62,7 +63,7 @@ export function waterAt(x:number,y:number,h:number):Water|null{
   const corner=(c:number,w:number)=>{if(lakeCell(R,c)){L=Math.max(L,R.F[c]);wt+=w;}};
   corner(k,(1-u)*(1-v));corner(k+1,u*(1-v));corner(k+n,(1-u)*v);corner(k+n+1,u*v);
   let best:Water|null=null;
-  if(L>0&&wt>.3&&L-h>.1)best={wl:L,ground:h,wet:true,foam:0,fall:false,edge:false,dx:0,dy:0,speed:0};
+  if(L>0&&wt>.3&&L-h>.1)best={wl:L,ground:h,wet:true,foam:0,fall:false,dx:0,dy:0,speed:0,bank:0,width:0};
   // rivers: the nearest piece, in this region or a neighbour that owns a river running close by
   let bd=1e9,bP:Float32Array|null=null,bo=0,bt=0;
   const look=(H:Held|undefined)=>{if(!H)return;const l=H.bins.get(binKey(Math.floor(x/BIN),Math.floor(y/BIN)));if(!l)return;const P=H.P;
@@ -77,14 +78,17 @@ export function waterAt(x:number,y:number,h:number):Water|null{
   const P:Float32Array=bP,o=bo,t=bt,wl=P[o+4]+(P[o+5]-P[o+4])*t,w=P[o+6]+(P[o+7]-P[o+6])*t,foam=P[o+8]+(P[o+9]-P[o+8])*t;
   if(wl<=.05)return best; // at sea level the sea takes over
   const len=Math.hypot(P[o+2]-P[o],P[o+3]-P[o+1])||1,speed=Math.min(1,.25+Math.abs(P[o+4]-P[o+5])/len*1.6+foam*.4);
-  if(bd<0){const cc=Math.min(1,-bd/(w/2)),depth=.45+w*.11;
-    return{wl,ground:Math.min(h,wl-.08-depth*Math.sqrt(cc)),wet:true,foam,fall:P[o+12]>0,edge:false,dx:P[o+10],dy:P[o+11],speed};}
+  if(bd<0){const cc=Math.min(1,-bd/(w/2)),depth=.45+w*.11+P[o+13];
+    return{wl,ground:Math.min(h,wl-.08-depth*Math.sqrt(cc)),wet:true,foam,fall:P[o+12]>0,dx:P[o+10],dy:P[o+11],speed,bank:0,width:w};}
   if(best&&best.wl>=wl-.05)return best;
   // banks: a gentle slope to the water, then a gorge wall where the river cuts deep; never below the water right
   // beside the channel (no walls of water)
   let g=Math.min(h,wl+.3+bd*.8+Math.max(0,bd-2.2)*2.2);if(bd<2.2)g=Math.max(g,wl+.12);
-  return{wl,ground:g,wet:false,foam:0,fall:false,edge:bd<1.4,dx:0,dy:0,speed:0};
+  return{wl,ground:g,wet:false,foam:0,fall:false,dx:0,dy:0,speed,bank:bd,width:w};
 }
+
+/** the land at a point as the chunks show it (after rivers reshape it), and whether it is under water, sea or fresh */
+export function groundInfo(x:number,y:number){const h=height(x,y);if(h<0)return{h,wet:true};const w=waterAt(x,y,h);return w?{h:w.ground,wet:w.wet}:{h,wet:false};}
 
 /** roughly how far (units) the nearest river or lake is from (x, y), up to HY.DMAXD */
 export function waterDist(x:number,y:number){

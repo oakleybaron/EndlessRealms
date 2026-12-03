@@ -9,9 +9,11 @@ export interface Chunk {
   top: Float32Array;
   /** pre-lit map colour (ABGR) */
   col: Uint32Array;
-  /** side-face palette index into SIDEPAL (8/9 = building walls, 10 = hedge) */
+  /** side-face palette index into SIDEPAL (8/9 = building walls, 10 = hedge, 11 = fresh water) */
   side: Uint8Array;
-  /** water: wave phase, flags (depth band | 8 wave crest | 16 river | openness<<5), sparkle hash */
+  /** sea (top < 0): wave phase, flags (depth band | 8 wave crest | openness<<5), sparkle hash.
+   *  fresh water (side 11; top = gnd = the water level): depth to the bed, flags (64 | foam 0–3 | speed 0–3 << 2 |
+   *  bed 0–3 << 4: sand, gravel, cobbles, mud), flow direction (angle in 254ths of a turn; 255 = still) */
   wn: Float32Array; wf: Uint8Array; wh: Uint8Array;
   /** bare ground height under trees/buildings, and its colour (ABGR) */
   gnd: Float32Array; gcol: Uint32Array;

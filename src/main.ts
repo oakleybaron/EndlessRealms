@@ -13,7 +13,7 @@ import {say} from './ui/hud';
 import './app/worldsync'; // keeps world edits in step with the game state (side-effect import: must stay bare)
 import {placeBuilding,placementCheck,demolish,toggleRoad,tickConstruction,buildings} from './game/build';
 import {app,clock} from './app/state';
-import {height,landHeight} from './world/terrain';
+import {height} from './world/terrain';
 import {computeRegion,HY} from './world/hydro';
 import {waterAt,waterDist,ensureRegions,stats as waterStats} from './world/water';
 import {probe,findSet,genChunk} from './world/generator';
@@ -22,7 +22,7 @@ import {buildClouds} from './render/cpu/clouds';
 import {resize,scale,S} from './render/cpu/display';
 import {renderMap} from './render/cpu/map';
 import {pickMap,MC,projectMap} from './render/mapcam';
-import {topAt,groundAt} from './world/stream';
+import {topAt,groundAt,walkAt,wadeAt} from './world/stream';
 import {renderFPV} from './render/cpu/fpv';
 import {updateMap} from './input/mapControls';
 import {P,updateFPV} from './game/player';
@@ -124,7 +124,7 @@ async function boot(){
     if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);}};
   step();
   // test/debug handle (used by tests/golden.py and the screenshot scripts)
-  dbg.__realm={get SEED(){return SEED},SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,probe,findSet,
+  dbg.__realm={get SEED(){return SEED},SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,walkAt,wadeAt,probe,findSet,
     get mode(){return app.mode},get rt(){return rt},get S(){return S},get queue(){return queue.length+inflight},
     zoom(v:number){setZoomNow(Math.min(v,scale.max));},setTime(t:number){clock.time=t;},
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */
@@ -132,7 +132,7 @@ async function boot(){
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
     step(dt:number){clock.time+=dt;if(app.mode==='map')updateMap(dt);else updateFPV(dt);},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
-    water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight},
+    water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
     placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
     /** CSS pixel position of a world point in the map view, overview or close (tests) */

@@ -3,18 +3,37 @@ import {BAY,abgr,lightRGB,mix} from '../core/color';
 import {clamp,smooth} from '../core/math';
 import {fbm,h32,vn} from '../core/noise';
 import {CM,CS,CSH} from './chunk';
+import {HY} from './hydro';
 import type {Chunk} from './chunk';
-import {AUT,CONIF,DECID,P} from './palette';
+import {AUT,BED,CONIF,DECID,FRESH,P} from './palette';
 import {CG,cabin,nearSettlements,roadDist,roadsNear,settledAt} from './settlements';
 import {L3,SHX,SHY} from './sun';
-import {autumnAt,gE0,gPM,gRV,gST,height,moistAt,tempAt} from './terrain';
+import {autumnAt,gE0,gMM,gPM,gST,height,moistAt,tempAt} from './terrain';
+import {waterAt} from './water';
 import {buildingsNear,roadsIn,houseOf,BLD_FLAG,MODEL} from './edits';
 
 let genCount=0;
+const CHAMFER=[[[-1,0,1],[0,-1,1],[-1,-1,1.41],[1,-1,1.41]],[[1,0,1],[0,1,1],[1,1,1.41],[-1,1,1.41]]];
 export function genChunk(cx,cy):Chunk{
   const x0=cx*CS,y0=cy*CS,W1=CS+2,N=CS*CS;
-  const Hm=new Float32Array(W1*W1),PM=new Float32Array(W1*W1),E0=new Float32Array(W1*W1),RV=new Uint8Array(W1*W1),ST=new Float32Array(W1*W1);
-  for(let j=0;j<W1;j++)for(let i=0;i<W1;i++){const k=j*W1+i;Hm[k]=height(x0+i-1,y0+j-1);PM[k]=gPM;E0[k]=gE0;RV[k]=gRV;ST[k]=gST;}
+  const Hm=new Float32Array(W1*W1),PM=new Float32Array(W1*W1),E0=new Float32Array(W1*W1),ST=new Float32Array(W1*W1),MM=new Float32Array(W1*W1);
+  for(let j=0;j<W1;j++)for(let i=0;i<W1;i++){const k=j*W1+i;Hm[k]=height(x0+i-1,y0+j-1);PM[k]=gPM;E0[k]=gE0;ST[k]=gST;MM[k]=gMM;}
+  // ── rivers and lakes (world/water.ts), on a grid reaching WB squares past the chunk so shore bands see water just
+  // over its edge: the land reshaped (beds, cut banks), the level of wet squares, foam, flow and the bed's material
+  const WB=4,WW=CS+2*WB,NW=WW*WW,WL=new Float32Array(NW).fill(-99),WFO=new Float32Array(NW),WDI=new Uint8Array(NW).fill(255),WSP=new Float32Array(NW);
+  const SD=new Float32Array(NW).fill(99),SL=new Float32Array(NW),SB=new Uint8Array(NW),SW=new Float32Array(NW);
+  for(let j=0;j<WW;j++)for(let i=0;i<WW;i++){const x=x0+i-WB,y=y0+j-WB,inH=i>=WB-1&&j>=WB-1&&i<=WB+CS&&j<=WB+CS,k1=(j-WB+1)*W1+i-WB+1;
+    const h=inH?Hm[k1]:height(x,y),mm=inH?MM[k1]:gMM;if(h<-.5)continue;const w=waterAt(x,y,h);if(!w)continue;const q=j*WW+i;
+    if(inH)Hm[k1]=w.ground;
+    // bed: cobbles in fast or mountain water, gravel in quicker reaches, sand in slow rivers and lakes, mud in lowland marsh lakes
+    const bed=w.speed>.65||mm>.25||w.wl>34?2:w.speed>.42?1:!w.speed&&w.wl<8&&moistAt(x,y)>.5?3:0;
+    if(w.wet&&w.wl>w.ground){WL[q]=w.wl;WFO[q]=w.foam;WSP[q]=w.speed;SD[q]=0;SL[q]=w.wl;SB[q]=bed;
+      if(w.dx||w.dy)WDI[q]=Math.round((Math.atan2(w.dy,w.dx)/(Math.PI*2)+1)*254)%254;}
+    else if(w.bank<HY.PAD){SD[q]=w.bank;SL[q]=w.wl;SB[q]=bed;SW[q]=w.width;}}
+  // distance to the nearest water square (two chamfer passes; lake shores have no bank distance of their own)
+  for(let pass=0;pass<2;pass++)for(let a=0;a<NW;a++){const q=pass?NW-1-a:a,i=q%WW,j=(q/WW)|0;
+    for(const[di,dj,dd]of CHAMFER[pass]){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=WW||jj>=WW)continue;
+      const o=jj*WW+ii;if(SD[o]+dd<SD[q]){SD[q]=SD[o]+dd;SL[q]=SL[o];SB[q]=SB[o];SW[q]=SW[o];}}}
   const top=new Float32Array(N),col=new Uint32Array(N),side=new Uint8Array(N),wn=new Float32Array(N),wf=new Uint8Array(N),wh=new Uint8Array(N);
   const base=new Int32Array(N),lit=new Float32Array(N),shd=new Float32Array(N).fill(1),gnd=new Float32Array(N),occ=new Uint8Array(N);
   const sets=nearSettlements(x0,y0,x0+CS,y0+CS),roadSegs=roadsNear(x0,y0,x0+CS,y0+CS),rd=new Float32Array(N).fill(99);
@@ -31,10 +50,16 @@ export function genChunk(cx,cy):Chunk{
   if(hasW){for(let j=0;j<ON;j++)for(let i=0;i<ON;i++){const w=height(x0+(i-OR)*OG+4,y0+(j-OR)*OG+4)<-.2?1:0;SAT[(j+1)*(ON+1)+i+1]=w+SAT[j*(ON+1)+i+1]+SAT[(j+1)*(ON+1)+i]-SAT[j*(ON+1)+i];}}
   const openAt=(i,j)=>{const gi=(i>>3)+OR,gj=(j>>3)+OR,a=gi-OR,b=gj-OR,c2=gi+OR+1,d=gj+OR+1;const n=SAT[d*(ON+1)+c2]-SAT[b*(ON+1)+c2]-SAT[d*(ON+1)+a]+SAT[b*(ON+1)+a];return Math.min(7,Math.floor(n/((OR*2+1)**2)*8));};
   for(let j=0;j<CS;j++)for(let i=0;i<CS;i++){
-    const c=j*CS+i,k=(j+1)*W1+i+1,x=x0+i,y=y0+j,h=Hm[k];gnd[c]=h;top[c]=h;
+    const c=j*CS+i,k=(j+1)*W1+i+1,x=x0+i,y=y0+j,h=Hm[k],q=(j+WB)*WW+i+WB;gnd[c]=h;top[c]=h;
+    if(WL[q]>-99){ // fresh water: side 11; wn = depth to the bed; wf = 64 | foam 0–3 | speed 0–3 << 2 | bed << 4; wh = flow
+      const wl=WL[q],depth=wl-h;
+      if(rd[c]<1.5){gnd[c]=top[c]=wl+.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
+      const dp=depth+(BAY[((y&3)<<2)|(x&3)]-.5)*.3;let wc=dp<.22?mix(FRESH[0],BED[SB[q]][0],.55):FRESH[dp<.6?1:dp<1.2?2:dp<2.2?3:4];
+      if(WFO[q]>0)wc=mix(wc,0xe4efea,WFO[q]*(.55+h32(x,y,303)*.45));
+      top[c]=gnd[c]=wl;base[c]=wc;side[c]=11;lit[c]=1;occ[c]=5;wn[c]=depth;wh[c]=WDI[q];
+      wf[c]=64|Math.min(3,Math.round(WFO[q]*3))|(Math.min(3,Math.floor(WSP[q]*4))<<2)|(SB[q]<<4);continue;}
     if(h<0){const dd=-h+(BAY[((y&3)<<2)|(x&3)]-.5)*1.4,band=dd<.7?0:dd<1.8?1:dd<3.8?2:dd<8?3:dd<16?4:5;wh[c]=(h32(x,y,97)*255)|0;
-      if(RV[k]&&rd[c]<1.5){gnd[c]=top[c]=.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
-      if(RV[k]){wf[c]=16|Math.min(band,2);continue;}
+      if(rd[c]<1.5){gnd[c]=top[c]=.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
       wn[c]=-E0[k]*26+(vn(x*.05,y*.05)-.5)*.5;wf[c]=band|(vn(x*.13+7,y*.13-3)>.38?8:0)|(openAt(i,j)<<5);continue;}
     const gx=(Hm[k+1]-Hm[k-1])*.5,gy=(Hm[k+W1]-Hm[k-W1])*.5,sl=Math.hypot(gx,gy),pm=PM[k];
     const nl=1/Math.hypot(gx,gy,1),ndl=(-gx*L3.x-gy*L3.y+L3.z)*nl;
@@ -60,6 +85,14 @@ export function genChunk(cx,cy):Chunk{
         else if(snowy){cc=q<.45?0xd8d4b0:0xe2e4de;}
         else{cc=q<.3?0xcbc76c:q<.55?0xb8c665:q<.7?0xa9b46a:q<.85?((Math.floor(eu)&1)?0x8f7d55:0x9a8860):0xc4bb80;cc=mix(cc,r>.5?0xffffff:0,Math.abs(r-.5)*.06);}}
       sd=7;}}
+    // shores: the bed's material in a wet strip at the water, dry bed behind it, then a ragged fade into the ground
+    // (wider along wider rivers); steep banks stay rock
+    if(SD[q]<99&&sl<1.3&&h>.4){const d=SD[q],above=h-SL[q],ww=SW[q]*.22,cs=BED[SB[q]],pb=h32(x,y,305);
+      const wet=d<1.2+ww*.5&&above<.6,dry=d<2.2+ww&&above<1.5,fade=smooth(2.2+ww,4+ww*1.2,d)+smooth(1.5,2.4,above);
+      let bc=wet?cs[0]:cs[1];if(SB[q]>=1)bc=mix(bc,pb<.5?0x5c5a52:0xd2cdbe,Math.abs(pb-.5)*(SB[q]===2?.7:.4)); // pebbles and cobbles
+      if(snowy)bc=mix(bc,0xd8dad4,.35);
+      if(wet||dry)cc=bc;else if(fade<1&&BAY[((y&3)<<2)|(x&3)]>fade)cc=mix(cc,bc,.6);
+      if(wet||dry)sd=2;}
     if(rd[c]<1.6&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0x9c8256:d<1?0x7e6744:mix(cc,0x947a52,.6);sd=2;occ[c]=Math.max(occ[c],5);}
     cc=mix(cc,n2>.5?0xffffff:0x000000,Math.abs(n2-.5)*.08+(r-.5)*.04);
     base[c]=cc;side[c]=sd;
@@ -129,7 +162,9 @@ export function genChunk(cx,cy):Chunk{
     const tx=(gx+.12+.76*h32(gx,gy,8))*G,ty=(gy+.12+.76*h32(gx,gy,9))*G;
     const m=moistAt(tx,ty),forest=smooth(.47,.53,m);
     if(hp>Math.max(.045,forest*.93))continue;
-    const h=height(tx,ty),pmT=gPM,stT=gST;if(h<1.4||gRV)continue;
+    const h=height(tx,ty),pmT=gPM,stT=gST;if(h<1.4)continue;
+    {const ti=Math.floor(tx)-x0+WB,tj=Math.floor(ty)-y0+WB; // not in water, nor on its bank or a cut slope
+      if(ti>=0&&tj>=0&&ti<WW&&tj<WW&&SD[tj*WW+ti]<2.6+SW[tj*WW+ti]*.3)continue;const wt=waterAt(tx,ty,h);if(wt&&(wt.wet||wt.ground<h-.3))continue;}
     if(stT>.45&&hp>.045)continue;
     if(roadSegs.length&&roadDist(roadSegs,tx,ty)<2.6)continue;
     if(pBld.length&&pBld.some(b=>tx>b.x0-2.6&&tx<b.x1+2.6&&ty>b.y0-2.6&&ty<b.y1+2.6))continue;

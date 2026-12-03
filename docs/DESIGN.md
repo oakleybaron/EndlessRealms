@@ -169,10 +169,16 @@ surprising details, rich lighting, long view distance, an interactive world and 
   flower) drawn by the water shader on still shallow water; boulders in rapids with foam trailing behind them, stones
   on banks and gravel bars, stepping stones at shallow crossings, more in the mountains. Boulders block you like
   trees; reeds and lilies don't.
+- **Waterfalls:** a steep run of river drops in one fall at its top into a plunge pool, and the river below runs in a
+  gorge cut down to the run's bottom (as real falls wear back into the rock); runs dropping more than 14 become
+  several falls. Falls are 5–14 units high and a point of interest.
+- **Wading:** you walk on the bed of rivers and lakes, at most chest deep, slower above the knee and slower still
+  above the waist.
+- **Your realm on 4038400:** your claim is dry; the nearest stream runs about 30 units from the banner.
 - **Plan:** (1) the water layer for the whole world, with tests — **done**; (2) terrain fits the rivers, banks and
-  beds; (3) water drawn in both renderers, wading, and the settlement, road, bridge and building rules; (4) the
-  water shader (depth, flow, foam, falls, bed tint, lilies); (5) rocks, reeds and cattails. Rivers first appear in
-  the game with steps 2–3, which ship together.
+  beds — **done**; (3) water drawn in both renderers, wading, and the settlement, road, bridge and building rules —
+  **done** (your own roads can't cross water yet: bridges you build come later); (4) the water shader — depth, flow,
+  foam, falls and the bed showing through are **in**; lily pads and polish to come; (5) rocks, reeds and cattails.
 
 ## Open questions
 

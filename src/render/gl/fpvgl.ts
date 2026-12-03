@@ -6,7 +6,7 @@
 import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import type {Program} from './glutil';
-import {HEAD,COMMON,WATER} from './glsl';
+import {FRESHW,HEAD,COMMON,WATER} from './glsl';
 import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
 import type {NearMesh} from './nearchunk';
@@ -66,13 +66,15 @@ void main(){int d=int(a_b.z);float t=float(gl_VertexID&1),hs=float(gl_VertexID>>
   if(d==0){p0=vec2(1,0);p1=vec2(1,1);}else if(d==1){p0=vec2(0,1);p1=vec2(0,0);}else if(d==2){p0=vec2(1,1);p1=vec2(0,1);}else{p0=vec2(0,0);p1=vec2(1,0);}
   vec2 rel=u_org+(vec2(a_b.xy)+mix(p0,p1,t))*u_lod;float z=mix(a_f.x,a_f.y,hs);gl_Position=projF(rel,z);pass(rel);
   v_dpx=(a_f.x-z)*u_pp.x/max(v_d,.1);}`;
-const BOX_FS_HEAD=FS_HEAD+WATER+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;out vec4 o;`;
+const BOX_FS_HEAD=FS_HEAD+WATER+FRESHW+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;out vec4 o;`;
 const BOXTOP_FS=BOX_FS_HEAD+`void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);vec3 p;
-  if(v_f.x<0.){p=waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}else p=v_col.rgb;
+  if(v_f.x<0.){p=waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
+  else if((v_b.z&64u)!=0u){vec2 wp=vec2(v_c-${OFF})+.5;p=freshColor(wp,v_f.y,int(v_b.z),int(v_b.w),BAY[((v_c.y&3)<<2)|(v_c.x&3)],1.);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
+  else p=v_col.rgb;
   o=vec4(fog(cloudMul(p,cl),d),1.);}`;
 const STRIPES=`vec3 cliff(vec3 q,int cl,float d,ivec2 c){q=fog(cloudMul(q,cl),d);vec3 q2=mulPix(q,vec3(.88,.88,.92));int yd=int(u_pp.w)-1-int(gl_FragCoord.y);
   return ((yd+((c.x*7+c.y*3)&3))&7)==0?q2:q;}`;
-const BOXWALL_FS=BOX_FS_HEAD+`in float v_dpx;uniform vec3 u_FS[11];`+STRIPES+`
+const BOXWALL_FS=BOX_FS_HEAD+`in float v_dpx;uniform vec3 u_FS[12];`+STRIPES+`
 void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);float rise=v_f.x-v_f.y,step=d<3.2?.03:d*.0095;
   bool steep=rise>max(.5,step*1.5)&&rise*u_pp.x/d>4.&&v_dpx>=2.;
   o=vec4(steep?cliff(u_FS[int(v_b.w)],cl,d,v_c):fog(cloudMul(v_col.rgb,cl),d),1.);}`;
@@ -80,28 +82,47 @@ void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);float rise=v_f.x
 // ── smooth ground near the camera
 const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;out vec2 v_l;out vec2 v_rel;out float v_d;out float v_z;
 void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;gl_Position=projF(rel,max(a_h,0.));v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;v_z=max(a_h,0.);}`;
-const GROUND_FS=FS_HEAD+WATER+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[11];
+const GROUND_FS=FS_HEAD+WATER+FRESHW+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[12];
 in vec2 v_l;in vec2 v_rel;in float v_d;in float v_z;out vec4 o;`+STRIPES+`
 // near rock face (render/cpu/fpv.js CLIFF_SLOPE, STRATA): strata fixed in the world, the same from any distance
 vec3 rock(vec3 q,int cl,float d,ivec2 c){float t=v_z/${STRATA.toFixed(2)}+float((c.x*7+c.y*3)&3)*.25,bnd=floor(t);
   q=mulPix(q,vec3(.92+h32(c.x,c.y*131+int(bnd),23)*.12));if(t-bnd<.1)q=mulPix(q,vec3(.82,.82,.88));return fog(cloudMul(q,cl),d);}
 void main(){float d=v_d;if(d>FAR)discard;
   ivec2 lc=clamp(ivec2(floor(v_l)),ivec2(0),ivec2(63));vec2 fr=v_l-vec2(lc);ivec2 t=lc+1;
-  uvec4 inf=texelFetch(u_inf,t,0);vec4 fl=texelFetch(u_fl,t,0);ivec2 wc=u_oc+lc+${OFF};int cl=cloudLevel(wc);vec3 p;
+  uvec4 inf=texelFetch(u_inf,t,0);vec4 fl=texelFetch(u_fl,t,0);ivec2 wc=u_oc+lc+${OFF};int cl=cloudLevel(wc);vec3 p;ivec2 bank=ivec2(-1);
+  // fresh water (side 11): the water line is where the mesh crosses the level of the water squares at the
+  // corners, so banks rise out of the water instead of the water square climbing them; a steep face with water at
+  // its top and its foot is a waterfall
+  if((inf.a&11u)==8u){uvec4 i1=texelFetch(u_inf,t+ivec2(1,0),0),i2=texelFetch(u_inf,t+ivec2(0,1),0),i3=texelFetch(u_inf,t+ivec2(1,1),0);
+    bool w0=inf.b==11u,w1=i1.b==11u,w2=i2.b==11u,w3=i3.b==11u;
+    if(w0||w1||w2||w3){vec4 f1=texelFetch(u_fl,t+ivec2(1,0),0),f2=texelFetch(u_fl,t+ivec2(0,1),0),f3=texelFetch(u_fl,t+ivec2(1,1),0);
+      float a=fl.x,b=f1.x,c=f2.x,e=f3.x,lv=max(max(w0?a:-99.,w1?b:-99.),max(w2?c:-99.,w3?e:-99.));
+      vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x),wp=vec2(u_oc)+v_l;float rs=d<9.?12.:d<40.?8.:4.;
+      if(length(g)>${CLIFF_SLOPE.toFixed(2)}){float hi=max(max(a,b),max(c,e)),lo=min(min(a,b),min(c,e));
+        bool top=(w0&&a==hi)||(w1&&b==hi)||(w2&&c==hi)||(w3&&e==hi),foot=(w0&&a==lo)||(w1&&b==lo)||(w2&&c==lo)||(w3&&e==lo);
+        if(top&&foot){o=vec4(fog(cloudMul(fallColor(wp,v_z,g,rs),cl),d),1.);return;}
+        if(w0){o=vec4(rock(u_FS[1],cl,d,wc),1.);return;}}
+      else if(mix(mix(a,b,fr.x),mix(c,e,fr.x),fr.y)<lv-.02||(w0&&w1&&w2&&w3)){
+        float dep=mix(mix(w0?fl.z:0.,w1?f1.z:0.,fr.x),mix(w2?f2.z:0.,w3?f3.z:0.,fr.x),fr.y);
+        uvec4 src=w0?inf:w1?i1:w2?i2:i3;ivec2 s4=ivec2(floor(wp*rs));
+        p=freshColor(wp,dep,int(src.r),int(src.g),BAY[((s4.y&3)<<2)|(s4.x&3)],rs);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
+        o=vec4(fog(cloudMul(p,cl),d),1.);return;}
+      else if(w0){ // the part of a water square above the water line: shaded as the bank around it (below)
+        float bh=-99.;if(!w1&&b>bh){bh=b;bank=t+ivec2(1,0);}if(!w2&&c>bh){bh=c;bank=t+ivec2(0,1);}if(!w3&&e>bh){bh=e;bank=t+ivec2(1,1);}}}}
   if((inf.a&3u)!=0u){
     // a water square whose ground mesh climbs a cliff (a river at the foot of a wall): the face is rock, not water
     float a0=max(fl.x,0.),b0=max(texelFetch(u_fl,t+ivec2(1,0),0).x,0.),c0=max(texelFetch(u_fl,t+ivec2(0,1),0).x,0.),e0=max(texelFetch(u_fl,t+ivec2(1,1),0).x,0.);
     if(length(vec2((b0-a0)+(a0-b0-c0+e0)*fr.y,(c0-a0)+(a0-b0-c0+e0)*fr.x))>${CLIFF_SLOPE.toFixed(2)}){o=vec4(rock(u_FS[1],cl,d,wc),1.);return;}
     p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
   else if(inf.b>=8u&&inf.b<10u)p=u_FOUND;
-  else{ivec2 tj=t;
-    if(d<40.){ivec2 s8=u_oc*6+ivec2(floor(v_l*6.));float of=BAY[((s8.y&3)<<2)|(s8.x&3)]-.5;vec2 j=fr+of*.9;
-      tj=lc+ivec2(j.x>=1.?1:j.x<0.?-1:0,j.y>=1.?1:j.y<0.?-1:0)+1;uvec4 ni=texelFetch(u_inf,tj,0);if((ni.a&5u)!=0u||(ni.b>=8u&&ni.b<10u))tj=t;}
+  else{ivec2 tj=bank.x>=0?bank:t;
+    if(bank.x<0&&d<40.){ivec2 s8=u_oc*6+ivec2(floor(v_l*6.));float of=BAY[((s8.y&3)<<2)|(s8.x&3)]-.5;vec2 j=fr+of*.9;
+      tj=lc+ivec2(j.x>=1.?1:j.x<0.?-1:0,j.y>=1.?1:j.y<0.?-1:0)+1;uvec4 ni=texelFetch(u_inf,tj,0);if((ni.a&5u)!=0u||(ni.b>=8u&&ni.b<10u)||ni.b==11u)tj=t;}
     p=texelFetch(u_gc,tj,0).rgb;
     if(d<55.){int sub=d<9.?16:8;ivec2 hc=u_oc*sub+ivec2(floor(v_l*float(sub)))+${OFF}*sub;float kf=.9+h32(hc.x,hc.y,5)*.1;p=mulPix(p,vec3(kf));}
     float a=fl.x,b=texelFetch(u_fl,t+ivec2(1,0),0).x,c=texelFetch(u_fl,t+ivec2(0,1),0).x,e=texelFetch(u_fl,t+ivec2(1,1),0).x;
     vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x);
-    if(length(g)>${CLIFF_SLOPE.toFixed(2)}){const int SS[11]=int[11](${STEEP_SIDE.join(',')});o=vec4(rock(u_FS[inf.b<11u?SS[inf.b]:1],cl,d,wc),1.);return;}}
+    if(length(g)>${CLIFF_SLOPE.toFixed(2)}){const int SS[12]=int[12](${STEEP_SIDE.join(',')});o=vec4(rock(u_FS[inf.b<12u?SS[inf.b]:1],cl,d,wc),1.);return;}}
   o=vec4(fog(cloudMul(p,cl),d),1.);}`;
 
 // ── billboards (trees, hedges, tufts): instance = chunk-local x,y, ground, height + atlas rect

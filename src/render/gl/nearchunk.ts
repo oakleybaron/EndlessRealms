@@ -44,6 +44,9 @@ export function buildNear(ch:Chunk):NearMesh{
     gc[t]=(g||q.col[k])|0xff000000;
     inf[t*4]=q.wf[k];inf[t*4+1]=q.wh[k];inf[t*4+2]=q.side[k];inf[t*4+3]=(gn<0?1:0)|(tp<0?2:0)|(g?0:4);
     fl[t*4]=gn;fl[t*4+1]=tp;fl[t*4+2]=q.wn[k];}
+  // bit 8: fresh water at one of the square's corners (this cell, +x, +y, +xy), so the ground shader only looks
+  // at the neighbours where a water line can run
+  for(let j=0;j<B-1;j++)for(let i=0;i<B-1;i++){const t=j*B+i;if(inf[t*4+2]===11||inf[(t+1)*4+2]===11||inf[(t+B)*4+2]===11||inf[(t+B+1)*4+2]===11)inf[t*4+3]|=8;}
   const mkTex=(internal:number,format:number,type:number,data:ArrayBufferView)=>{const tx=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,tx);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
     gl.texImage2D(gl.TEXTURE_2D,0,internal,B,B,0,format,type,data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return tx;};
   const bufs:WebGLBuffer[]=[];

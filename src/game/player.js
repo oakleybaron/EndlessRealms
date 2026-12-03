@@ -4,7 +4,7 @@ import {clamp} from '../core/math';
 import {updateShips} from './ships';
 import {keys} from '../input/input';
 import {CSH} from '../world/chunk';
-import {chunks,ck,groundAt} from '../world/stream';
+import {chunks,ck,groundAt,walkAt,wadeAt} from '../world/stream';
 import {cam} from '../render/perspcam';
 
 export const EYE=1.6,WALK=3.2,RUN=6.4,GRAV=22,JUMP=7.2;
@@ -23,17 +23,17 @@ export function updateFPV(dt){
   const run=keys.has('ShiftLeft')||keys.has('ShiftRight');
   const fx=Math.cos(P.yaw),fy=Math.sin(P.yaw),rx=-fy,ry=fx;
   let mx=fx*fwd+rx*strafe,my=fy*fwd+ry*strafe;const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml;}
-  const g0=groundAt(P.x,P.y);
   if(P.fly){
     const sp=fpvCtl.flySpeed;P.x+=mx*sp*dt;P.y+=my*sp*dt;let vert=fpvCtl.btnUp-fpvCtl.btnDn;if(keys.has('Space'))vert+=1;if(run)vert-=1;
     P.z+=vert*sp*.7*dt;const g=groundAt(P.x,P.y);if(g!==null&&P.z<g+.3)P.z=g+.3;P.bobA+=(0-P.bobA)*Math.min(1,dt*6);
   }else{
-    const sp=(run?RUN:WALK)*(g0!==null&&g0<-.6?.55:1),step=Math.hypot(mx,my)*sp*dt;
-    const tryAxis=(nx,ny)=>{const g=groundAt(nx,ny);if(g===null)return false;if(g-P.z>.7&&P.ground)return false;if(g-P.z>.15&&!P.ground&&P.z<g)return false;return!treeHit(nx,ny);};
+    // wading: slower in water above the knee, slower still above the waist (fresh water: you walk on the bed)
+    const wd=wadeAt(P.x,P.y),sp=(run?RUN:WALK)*(wd>.6?.55:wd>.25?.8:1),step=Math.hypot(mx,my)*sp*dt;
+    const tryAxis=(nx,ny)=>{const g=walkAt(nx,ny);if(g===null)return false;if(g-P.z>.7&&P.ground)return false;if(g-P.z>.15&&!P.ground&&P.z<g)return false;return!treeHit(nx,ny);};
     let moved=0;
     if(mx&&tryAxis(P.x+mx*sp*dt,P.y)){P.x+=mx*sp*dt;moved+=Math.abs(mx);}
     if(my&&tryAxis(P.x,P.y+my*sp*dt)){P.y+=my*sp*dt;moved+=Math.abs(my);}
-    const g=groundAt(P.x,P.y);
+    const g=walkAt(P.x,P.y);
     if(g!==null){
       if(P.ground&&P.z-g<.45&&P.vz<=0){P.z=g;P.vz=0;}
       else{P.vz-=GRAV*dt;P.z+=P.vz*dt;if(P.z<=g){if(P.vz<-7)P.dip=Math.min(.32,-P.vz*.012);P.z=g;P.vz=0;P.ground=true;}else P.ground=false;}

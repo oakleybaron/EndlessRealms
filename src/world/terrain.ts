@@ -1,24 +1,18 @@
-// world/terrain.ts — Terrain height field: continents, mountain ranges, steppe terraces, rivers; plus climate fields.
+// world/terrain.ts — Terrain height field: continents, mountain ranges, steppe terraces; plus climate fields.
+// Rivers and lakes are simulated on this land (world/hydro.ts) and cut into it during chunk generation.
 import {smooth} from '../core/math';
 import {fbm,ridged,vn} from '../core/noise';
 
 // ════════════════════════════════════ world shape
 /** fields of the last height() call, read by probe() and chunk generation; gSEA: the point is sea floor */
-export let gPM=0,gMM=0,gE0=0,gRV=0,gST=0,gSEA=0;
-/** the terrain height at a world point */
-export const height=(x:number,y:number)=>shape(x,y,true);
-/** the land before rivers cut it: what the water simulation (world/hydro.ts) runs on. Once the simulated rivers
- *  replace the noise rivers below, this and height() become the same thing. */
-export const landHeight=(x:number,y:number)=>shape(x,y,false);
-function shape(x,y,rivers:boolean){
+export let gPM=0,gMM=0,gE0=0,gST=0,gSEA=0;
+/** the land height at a world point, before rivers cut it (chunk generation reshapes it with world/water.ts) */
+export function height(x:number,y:number){
   gSEA=0;
   const qx=fbm(x*.0019+3.1,y*.0019-1.7,3)-.5,qy=fbm(x*.0019-5.2,y*.0019+8.3,3)-.5;
   const wx=x+qx*260,wy=y+qy*260;
   let e=(fbm(wx*.0011,wy*.0011,5)-.5)*2.8;gE0=e;
   e+=(fbm(wx*.0065,wy*.0065,4)-.5)*.34;
-  /** the smooth continental height, before mountain crests and the steppe uplift are added: rivers fade by this, so
-   *  a river reaching steep added ground still dies out gradually instead of ending in a step */
-  const eb=e;
   const mm=smooth(.1,.55,e+(fbm(x*.0017+20,y*.0017-9,3)-.5)*.8);gMM=mm;
   if(mm>0){ // ranges: warped ridged noise gives long, sharp crests and branching valleys
     const ux=wx+(fbm(wx*.006+9,wy*.006,3)-.5)*70,uy=wy+(fbm(wx*.006,wy*.006-4,3)-.5)*70;
@@ -34,7 +28,7 @@ function shape(x,y,rivers:boolean){
     // and may only just break the surface as low spits; before, they peaked at the waterline, up to 3.4 above the
     // sea, and stood as a ridge in front of the beach
     if(d<.32){const sb=1-Math.abs(fbm(wx*.011+31,wy*.011-17,2)*2-1);depth=Math.max(-.35,depth-Math.pow(sb,6)*3.4*(1-d/.32)*smooth(0,.05,d));}
-    gSEA=1;gPM=0;gRV=0;return -depth;
+    gSEA=1;gPM=0;return -depth;
   }
   let h=e<.22?e*30:e<.55?6.6+(e-.22)*60:26.4+(e-.55)*70;
   // terraces: mesas in the hills, and stepped escarpments across the steppe. Steppe terraces belong to the dry
@@ -46,16 +40,6 @@ function shape(x,y,rivers:boolean){
   if(pm>0){const s=stp>.5?12:15,n=(fbm(x*.016+3,y*.016,2)-.5)*(stp>.5?11:6),t=(h+n)/s,i=Math.floor(t),soft=stpT/(stpT+mesa+1e-9);
     // a step never pulls land below the shore (that would carve a moat of water along its foot)
     const ht=Math.max((i+smooth(.93-.31*soft,.985-.005*soft,t-i))*s-n,Math.min(h,.6));h+=(ht-h)*pm;}
-  // rivers: winding channels carved down to sea level through the lowlands
-  gRV=0;const rs=(1-smooth(.16,.4,eb))*(1-mm);
-  // the channel narrows upstream (cw shrinks with rs); the banks keep a width that grows with the height they cut
-  // through, so a river running into higher ground carves a valley rather than a slot canyon. Toward its source
-  // (rs falling to .05) the whole river fades out (w), so neither the channel nor its valley ends in a step.
-  if(rivers&&rs>.05){const rv=fbm(wx*.0017+50,wy*.0017-80,3),q=Math.abs(rv-.5),cw=.012*rs,bw=Math.max(.058*rs,h*.004),w=smooth(.05,.2,rs);
-    if(q<cw+bw){
-      if(q<cw){const hc=h+(-1.5*(1-q/cw*.65)-h)*w;if(hc<0){gRV=1;gPM=0;return hc;}h=hc;} // upstream: a dry gully
-      else{const k=smooth(cw,cw+bw,q);h+=(Math.max(.45+k*.8,h*k)-h)*w;}
-      if(q<cw+bw*.31)gPM=0;}}
   return h;
 }
 // climate

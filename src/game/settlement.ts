@@ -1,7 +1,7 @@
 // game/settlement.ts — founding (and, until the first building, moving) the player's settlement.
 // Rules only: callers pass a spot, get a verdict or a state change. See docs/DESIGN.md for the numbers.
 import { game, changed } from './state';
-import { height } from '../world/terrain';
+import { groundInfo } from '../world/water';
 import { nearSettlements, roadsNear, roadDist } from '../world/settlements';
 import { chunkAt } from '../world/stream';
 import { TREE_STRIDE, BLD_STRIDE } from '../world/chunk';
@@ -16,12 +16,12 @@ export interface Verdict { ok: boolean; reason?: string }
 
 /** Can a settlement be founded with its banner on this grid square? */
 export function foundingCheck(ix: number, iy: number): Verdict {
-  const x = ix + .5, y = iy + .5, h = height(x, y);
-  if (h < .4) return { ok: false, reason: 'You can’t plant a banner in water.' };
+  const x = ix + .5, y = iy + .5, g = groundInfo(x, y), h = g.h;
+  if (g.wet || h < .4) return { ok: false, reason: 'You can’t plant a banner in water.' };
   if (h > MAX_HEIGHT) return { ok: false, reason: 'Too high up the mountain.' };
   let lo = h, hi = h;
   for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, 1.5], [1.5, -1.5], [-1.5, -1.5]]) {
-    const q = height(x + dx, y + dy); if (q < .2) return { ok: false, reason: 'Too close to the water’s edge.' };
+    const gq = groundInfo(x + dx, y + dy), q = gq.h; if (gq.wet || q < .2) return { ok: false, reason: 'Too close to the water’s edge.' };
     lo = Math.min(lo, q); hi = Math.max(hi, q);
   }
   if (hi - lo > MAX_SLOPE) return { ok: false, reason: 'The ground is too steep here.' };

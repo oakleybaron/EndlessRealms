@@ -6,6 +6,9 @@ import type {Chunk} from './chunk';
 import {clamp} from '../core/math';
 import {setEdits,edits,changedChunks} from './edits';
 import type {Edits} from './edits';
+import {installRegion,missingRegions,ensureRegions,dropRegions,regionKey} from './water';
+import {computeRegion,HY} from './hydro';
+import type {WaterRegion} from './hydro';
 
 /** The worker bundle (src/world/worker.ts), inlined as text by the build so the page stays a single file. */
 declare const __WORKER_SRC__: string;
@@ -22,13 +25,39 @@ interface GenWorker extends Worker { busy:number }
 export const WORKERS:GenWorker[]=[];
 export let inflight=0;
 
+// ── water regions (world/hydro.ts): a chunk is generated only once every region it reads is held by the workers.
+// One worker works a region out and it is posted to the others, so each is computed once.
+/** how far beyond its own area a chunk reads water: river banks (water.ts REACH) and the settlements near it, which
+ *  are sited by the water around their anchors (settlements.ts nearSettlements) */
+export const GEN_REACH=440;
+/** a region in the making counts as this many chunks of work for its worker */
+const REGION_COST=3;
+const asked=new Set<number>();
+function onRegion(from:GenWorker,r:WaterRegion){
+  installRegion(r);asked.delete(regionKey(r.rx,r.ry));from.busy-=REGION_COST;
+  for(const w of WORKERS)if(w!==from)w.postMessage({install:r});
+}
+/** whether chunk (cx, cy) can be generated now; if not, asks the workers for the regions it is waiting for */
+function waterReady(cx:number,cy:number){
+  const miss=missingRegions(cx*CS-GEN_REACH,cy*CS-GEN_REACH,(cx+1)*CS+GEN_REACH,(cy+1)*CS+GEN_REACH);
+  if(!miss.length)return true;
+  if(!WORKERS.length){ensureRegions(cx*CS-GEN_REACH,cy*CS-GEN_REACH,(cx+1)*CS+GEN_REACH,(cy+1)*CS+GEN_REACH);return true;}
+  for(const[rx,ry]of miss){const k=regionKey(rx,ry);if(asked.has(k))continue;asked.add(k);
+    const w=WORKERS.reduce((a,b)=>a.busy<=b.busy?a:b);w.busy+=REGION_COST;w.postMessage({region:[rx,ry]});}
+  return false;
+}
+let dropT=0;
+/** forgets regions far from the focus, here and in the workers */
+function dropFar(){if(++dropT%300)return;const r=HY.CORE*1.5;dropRegions(focus.x,focus.y,r);for(const w of WORKERS)w.postMessage({drop:[focus.x,focus.y,r]});}
+void computeRegion;
+
 export function startWorkers(seed:number){
   try{
     const url=URL.createObjectURL(new Blob([__WORKER_SRC__],{type:'text/javascript'}));
     const n=clamp((navigator.hardwareConcurrency||4)-1,1,3);
     for(let i=0;i<n;i++){const w=new Worker(url) as GenWorker;w.busy=0;w.postMessage({seed});
-      w.onmessage=e=>{const c:Chunk=e.data,k=ck(c.cx,c.cy);w.busy--;inflight--;receive(k,c);};
-      w.onerror=()=>{for(const x of WORKERS)x.terminate();WORKERS.length=0;inflight=0;qset.clear();queue.length=0;};
+      w.onmessage=e=>{if(e.data.region){onRegion(w,e.data.region);return;}const c:Chunk=e.data,k=ck(c.cx,c.cy);w.busy--;inflight--;receive(k,c);};
+      w.onerror=()=>{for(const x of WORKERS)x.terminate();WORKERS.length=0;inflight=0;qset.clear();queue.length=0;asked.clear();};
       WORKERS.push(w);}
   }catch(_){WORKERS.length=0;}
 }
@@ -48,6 +77,7 @@ function receive(k:number,c:Chunk){
 function pumpRegen(){
   for(const k of regen){
     const cx=Math.floor(k/65536)-32768,cy=(k%65536)-32768;
+    if(!waterReady(cx,cy))continue;
     if(WORKERS.length){const w=WORKERS.reduce((a,b)=>a.busy<=b.busy?a:b);if(w.busy>=4)return;w.busy++;inflight++;w.postMessage({cx,cy});}
     else{const c=genChunk(cx,cy);c.v=edits().version;receive(k,c);}
     regen.delete(k);
@@ -58,7 +88,12 @@ export function pumpGen(){
   if(!queue.length)return;
   const ccx=focus.x/CS,ccy=focus.y/CS,R=focus.r;
   queue.sort((a,b)=>((b[0]-ccx)**2+(b[1]-ccy)**2)-((a[0]-ccx)**2+(a[1]-ccy)**2));
-  const next=()=>{while(queue.length){const q=queue.pop()!;if(Math.hypot(q[0]+.5-ccx,q[1]+.5-ccy)<R)return q;qset.delete(ck(q[0],q[1]));}return null;};
+  // nearest first; chunks out of range are dropped, chunks still waiting for water stay queued
+  const next=()=>{for(let i=queue.length-1;i>=0;i--){const q=queue[i];
+      if(Math.hypot(q[0]+.5-ccx,q[1]+.5-ccy)>=R){queue.splice(i,1);qset.delete(ck(q[0],q[1]));continue;}
+      if(waterReady(q[0],q[1])){queue.splice(i,1);return q;}}
+    return null;};
+  dropFar();
   if(WORKERS.length){for(const w of WORKERS)while(w.busy<3){const q=next();if(!q)break;w.busy++;inflight++;w.postMessage({cx:q[0],cy:q[1]});}}
   else{const t0=performance.now();while(performance.now()-t0<9){const q=next();if(!q)break;const k=ck(q[0],q[1]);qset.delete(k);if(!chunks.has(k)){const c=genChunk(q[0],q[1]);c.v=edits().version;chunks.set(k,c);}}}
   if(chunks.size>1000)for(const[k,ch]of chunks)if(Math.hypot(ch.cx+.5-ccx,ch.cy+.5-ccy)>R+8)chunks.delete(k);
@@ -68,9 +103,21 @@ export function gndAt(ix:number,iy:number){const ch=chunkAt(ix,iy);return ch?ch.
 export function topAt(x:number,y:number){const ch=chunkAt(Math.floor(x),Math.floor(y));if(!ch)return null;return ch.top[((Math.floor(y)&CM)<<CSH)|(Math.floor(x)&CM)];}
 /** the surface you stand on and see up close: smooth ground (continuous across chunks), building tops, and no
  *  deeper than -1.25 in water (null where the chunk isn't loaded) */
+/** where you stand: the ground, but in fresh water (side 11) on the bed, at most WADE under the surface */
+export const WADE=1.25;
+export function walkAt(x:number,y:number){
+  const ix=Math.floor(x),iy=Math.floor(y),ch=chunkAt(ix,iy);if(!ch)return null;
+  const ci=((iy&CM)<<CSH)|(ix&CM);if(ch.side[ci]>=8&&ch.side[ci]<11&&ch.top[ci]>=0)return ch.top[ci];
+  const w=(a:number,b:number)=>{const c=chunkAt(a,b);if(!c)return ch.gnd[ci];const k=((b&CM)<<CSH)|(a&CM);return c.side[k]===11?c.gnd[k]-Math.min(c.wn[k],WADE):c.gnd[k];};
+  const A=w(ix,iy),B=w(ix+1,iy),C=w(ix,iy+1),D=w(ix+1,iy+1),u=x-ix,v=y-iy;
+  return Math.max(A+(B-A)*u+(C-A)*v+(A-B-C+D)*u*v,-WADE);
+}
+/** how deep the water is where you stand (fresh or sea), 0 on land */
+export function wadeAt(x:number,y:number){const ix=Math.floor(x),iy=Math.floor(y),ch=chunkAt(ix,iy);if(!ch)return 0;
+  const k=((iy&CM)<<CSH)|(ix&CM);return ch.side[k]===11?ch.wn[k]:Math.max(0,-ch.gnd[k]);}
 export function groundAt(x:number,y:number){
   const ix=Math.floor(x),iy=Math.floor(y),ch=chunkAt(ix,iy);if(!ch)return null;
-  const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx;if(ch.side[ci]>=8&&ch.top[ci]>=0)return ch.top[ci];
+  const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx;if(ch.side[ci]>=8&&ch.side[ci]<11&&ch.top[ci]>=0)return ch.top[ci];
   const g=ch.gnd,a=g[ci],b=lx<CM?g[ci+1]:gndAt(ix+1,iy),c=ly<CM?g[ci+CS]:gndAt(ix,iy+1),d=(lx<CM&&ly<CM)?g[ci+CS+1]:gndAt(ix+1,iy+1),u=x-ix,v=y-iy;
   return Math.max(a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v,-1.25);
 }

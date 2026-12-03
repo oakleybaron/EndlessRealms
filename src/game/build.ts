@@ -3,7 +3,7 @@
 import { game, changed } from './state';
 import { BUILDING_TYPES } from './buildingTypes';
 import type { BuildingKey, BuildingType } from './buildingTypes';
-import { height } from '../world/terrain';
+import { groundInfo } from '../world/water';
 import { roadsNear, roadDist } from '../world/settlements';
 import { chunkAt } from '../world/stream';
 import { BLD_STRIDE } from '../world/chunk';
@@ -46,7 +46,7 @@ export function placementCheck(key: BuildingKey, cell: [number, number], rot: nu
   const rs = roadSet();
   let lo = 1e9, hi = -1e9, sum = 0, n = 0;
   for (let y = f.y0; y < f.y1; y++) for (let x = f.x0; x < f.x1; x++) {
-    const h = height(x + .5, y + .5); if (h < .4) return { ok: false, reason: 'Can’t build in water.' };
+    const g = groundInfo(x + .5, y + .5), h = g.h; if (g.wet || h < .4) return { ok: false, reason: 'Can’t build in water.' };
     lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h; n++;
     if (rs.has(x + ',' + y)) return { ok: false, reason: 'There’s a road here.' };
   }
@@ -90,7 +90,7 @@ export function tickConstruction(dt: number) {
 function blockedForRoad(x: number, y: number, rs?: Set<string>) {
   if (!game.settlement) return 'no settlement';
   if (!insideClaim(x + .5, y + .5)) return 'Roads stay inside your claim for now.';
-  if (height(x + .5, y + .5) < .4) return 'Can’t lay a road in water.';
+  const g = groundInfo(x + .5, y + .5); if (g.wet || g.h < .4) return 'Can’t lay a road in water.';
   const c = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
   if (overlaps(c, bannerRect())) return 'Too close to your banner.';
   for (const b of buildings()) if (overlaps(c, footprint(typeOf(b), b.cell, b.rot))) return 'A building is in the way.';
@@ -117,11 +117,11 @@ export function autoRoad(b: Building): boolean {
     open.sort((a, b) => b[0] - a[0]); const [c0, k] = open.pop()!; if (c0 > cost[k]) continue;
     const x = ox + (k % N), y = oy + Math.floor(k / N);
     if (isGoal(x, y)) { goal = k; break; }
-    const hz = height(x + .5, y + .5);
+    const hz = groundInfo(x + .5, y + .5).h;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const nx = x + dx, ny = y + dy; if (nx < ox || ny < oy || nx >= ox + N || ny >= oy + N) continue;
       if (!isGoal(nx, ny) && blockedForRoad(nx, ny)) continue;
-      const dh = Math.abs(height(nx + .5, ny + .5) - hz); if (dh > 1.3) continue;
+      const dh = Math.abs(groundInfo(nx + .5, ny + .5).h - hz); if (dh > 1.3) continue;
       const nk = idx(nx, ny), nc = c0 + Math.hypot(dx, dy) + dh * 2; if (nc < cost[nk]) { cost[nk] = nc; from[nk] = k; open.push([nc, nk]); }
     }
   }

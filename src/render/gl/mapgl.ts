@@ -4,7 +4,7 @@
 import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,flatRGB} from './glutil';
 import type {Program} from './glutil';
-import {HEAD,COMMON,WATER} from './glsl';
+import {HEAD,COMMON,WATER,FRESHW} from './glsl';
 import {ensureResident,bindWorld,WORLD_GLSL} from './worldtex';
 import {mapFrame,MC,FY,FZ,ZMAX,BASEZ} from '../mapcam';
 import {abgr,lightRGB} from '../../core/color';
@@ -14,9 +14,9 @@ import {clock} from '../../app/state';
 import {BG} from '../cpu/palette';
 import {drawMapExtras} from './mapextras';
 
-const MARCH_FS=HEAD+COMMON+WATER+WORLD_GLSL+`
+const MARCH_FS=HEAD+COMMON+WATER+FRESHW+WORLD_GLSL+`
 uniform ivec2 u_base;uniform vec2 u_frac;uniform vec4 u_cam;uniform vec4 u_scr;uniform int u_vS,u_steps;uniform float u_zTop;uniform vec2 u_dr;
-uniform vec3 u_S1[11],u_S2[11],u_BG;
+uniform vec3 u_S1[12],u_S2[12],u_BG;
 layout(location=0) out vec4 o_col;layout(location=1) out vec4 o_mask;
 const float FY=${FY},FZ=${FZ},BASEZ=${BASEZ}.;
 void main(){
@@ -38,7 +38,8 @@ void main(){
     if(sy<=y){
       uvec4 inf=texelFetch(u_wInf,wt(c),0);ivec2 wc=c+${OFF};int cl=cloudLevel(wc);vec3 p;float m;
       if(water){float depth=-h;p=waterColor(int(inf.g),int(inf.b),depth,float(inf.a)/256.,wc,true);m=depth<8.?(1.+min(254.,floor(depth*30.)))/255.:1.;}
-      else{int sd=int(inf.r),top2=yb-sy<=3?yb:sy+2;p=y<top2?texelFetch(u_wCol,wt(c),0).rgb:y-sy<7?u_S1[sd]:u_S2[sd];m=0.;}
+      else{int sd=int(inf.r),top2=yb-sy<=3?yb:sy+2;p=y<top2?texelFetch(u_wCol,wt(c),0).rgb:y-sy<7?u_S1[sd]:u_S2[sd];m=0.;
+        if(sd==11&&y<top2)p=freshFx(p,vec2(c)+.5,int(inf.g),int(inf.b),1.);} // fresh water drifts downstream
       o_col=vec4(cloudMul(p,cl),1.);o_mask=vec4(m,0.,0.,1.);
       gl_FragDepth=clamp(((FZ*v-FY*(water?0.:h))-u_dr.x)*u_dr.y,0.,1.);return;}
     yb=sy;

@@ -6,7 +6,7 @@
 // out exactly as an infinite computation would: neighbouring regions agree along their shared edge, with no seams.
 // Ties are broken by global cell position, so nothing depends on where a window starts.
 //
-//  1. Sample the land (terrain landHeight, no rivers) at the centre of every CELL×CELL cell of the window.
+//  1. Sample the land (terrain height) at the centre of every CELL×CELL cell of the window.
 //  2. Priority flood from the sea and the window edge: every cell gets a spill level F (pits fill into lakes) and a
 //     downstream neighbour; drained area accumulates downstream.
 //  3. Lakes: deep basins (mean depth at least DEEP) keep their lake up to AMAX cells; broad shallow ones, which would
@@ -15,12 +15,14 @@
 //     basin follow its valleys down to the pond.
 //  4. Rivers: core cells draining at least T cells. Each becomes a quadratic curve through jittered nodes, from
 //     halfway to its main upstream neighbour to halfway to its downstream one, cut into pieces that carry the water
-//     level, width, foam and flow direction. The level only falls downstream: a drop steeper than FALL between two
-//     cells is a waterfall (a step where they meet), one steeper than RAPID a rapid.
+//     level, width, foam, flow direction and extra depth. The level only falls downstream. A run of river cells
+//     steeper than FALL drops in one waterfall at its top, into a plunge pool, and the river below is cut down to the
+//     run's bottom level, a gorge as a real fall wears back into the rock (runs dropping more than MAXFALL become
+//     several falls). Links steeper than RAPID are rapids.
 //  5. A distance field to the nearest river or lake cell, for siting settlements near water.
 //
 // The result is plain typed arrays, so a region worked out in one generation worker is posted to the others.
-import {landHeight} from './terrain';
+import {height} from './terrain';
 import {h32} from '../core/noise';
 
 export const HY={
@@ -30,7 +32,7 @@ export const HY={
   /** lakes: cap for deep basins, pond kept in shallow ones (cells), the mean depth that counts as deep, max depth */
   AMAX:3000, SHALLOW:75, DEEP:3, DMAX:16,
   /** slopes (drop per unit) that make a waterfall or a rapid between neighbouring river cells */
-  FALL:.4, RAPID:.22,
+  FALL:.4, RAPID:.22, MAXFALL:14,
   /** cells of ring kept around the core (bilinear lookups at its edge) */
   RING:2,
   /** how far from a river channel its banks are reshaped (units) */
@@ -39,8 +41,9 @@ export const HY={
   DMAXD:400,
 };
 const DX=[1,-1,0,0,1,1,-1,-1],DY=[0,0,1,-1,1,-1,1,-1];
-/** river pieces, PS floats each: ax ay bx by | level at a, at b | width at a, at b | foam at a, at b | flow dx dy | fall */
-export const PS=13;
+/** river pieces, PS floats each: ax ay bx by | level at a, at b | width at a, at b | foam at a, at b | flow dx dy |
+ *  fall (1 = the piece ends at the lip of a waterfall) | extra depth at a (a plunge pool; none at b) */
+export const PS=14;
 
 /** one region's water, as plain arrays (core plus RING cells, origin at world x0,y0, n cells a side) */
 export interface WaterRegion { rx:number; ry:number; x0:number; y0:number; n:number;
@@ -144,7 +147,7 @@ export function computeRegion(rx:number,ry:number,keepWindow=false):WaterRegion&
   const NW=(CORE+2*MARGIN)/CELL,NC=CORE/CELL,MC=MARGIN/CELL,cx0=rx*CORE-CORE/2,cy0=ry*CORE-CORE/2;
   const gi0=Math.round((cx0-MARGIN)/CELL),gj0=Math.round((cy0-MARGIN)/CELL);
   let H=new Float32Array(NW*NW) as Float32Array;
-  for(let j=0;j<NW;j++)for(let i=0;i<NW;i++)H[j*NW+i]=landHeight((gi0+i+.5)*CELL,(gj0+j+.5)*CELL);
+  for(let j=0;j<NW;j++)for(let i=0;i<NW;i++)H[j*NW+i]=height((gi0+i+.5)*CELL,(gj0+j+.5)*CELL);
   const{F,down}=flood(H,NW,gi0,gj0);
   for(let it=0;it<3;it++){const c=capLakes(H,F,down,NW);if(!c)break;H=c.H2;for(const b of mergeBoxes(c.boxes))refloodBox(H,F,down,NW,gi0,gj0,b);}
   const NN=NW*NW,acc=accumulate(down,NN);
@@ -156,25 +159,36 @@ export function computeRegion(rx:number,ry:number,keepWindow=false):WaterRegion&
   const up=new Int32Array(NN).fill(-1);
   for(let k=0;k<NN;k++){if(acc[k]<T||down[k]<0)continue;const d=down[k];if(up[d]<0||acc[k]>acc[up[d]])up[d]=k;}
   const dist=(a:number,b:number)=>(a%NW!==b%NW&&((a/NW)|0)!==((b/NW)|0)?1.414:1)*CELL;
-  const fallAt=(a:number,b:number)=>F[a]-F[b]>HY.FALL*dist(a,b);
+  // river levels RL: steep runs gathered into falls (see 4. above). River cells are taken highest first, so the top
+  // of a run comes before the cells inside it; a run ends where the river levels out, reaches a lake or the sea, or
+  // has dropped MAXFALL
+  const RL=F.slice(),inner=new Uint8Array(NN),steep=(a:number,b:number)=>F[a]-F[b]>HY.FALL*dist(a,b);
+  const rc:number[]=[];for(let k=0;k<NN;k++)if(river(k))rc.push(k);rc.sort((a,b)=>F[b]-F[a]);
+  for(const k of rc){if(inner[k])continue;const run:number[]=[];
+    for(let c=k;;){const n=down[c];if(n<0||!river(n)||!steep(c,n)||(run.length&&F[k]-F[n]>HY.MAXFALL))break;run.push(n);c=n;}
+    if(run.length<2)continue;const bot=F[run[run.length-1]];
+    for(let r=0;r<run.length;r++){RL[run[r]]=Math.min(RL[run[r]],bot);if(r<run.length-1)inner[run[r]]=1;}}
+  const fallAt=(a:number,b:number)=>RL[a]-RL[b]>HY.FALL*dist(a,b);
   const P:number[]=[];
-  const piece=(ax:number,ay:number,bx:number,by:number,wa:number,wb:number,w0:number,w1:number,fa:number,fb:number,fall:number)=>{
-    const l=Math.hypot(bx-ax,by-ay)||1;P.push(ax,ay,bx,by,wa,wb,w0,w1,fa,fb,(bx-ax)/l,(by-ay)/l,fall);};
+  const piece=(ax:number,ay:number,bx:number,by:number,wa:number,wb:number,w0:number,w1:number,fa:number,fb:number,fall:number,deep:number)=>{
+    const l=Math.hypot(bx-ax,by-ay)||1;P.push(ax,ay,bx,by,wa,wb,w0,w1,fa,fb,(bx-ax)/l,(by-ay)/l,fall,deep);};
   for(let j=MC;j<MC+NC;j++)for(let i=MC;i<MC+NC;i++){const k=j*NW+i;if(!river(k))continue;
-    const d=down[k],u=up[k],[nx,ny]=node(k),[dx,dy]=node(d),wk=riverWidth(acc[k]),Wk=F[k];
-    let p0x=nx,p0y=ny,L0=Wk,w0=wk*.7,f0=0;
-    if(u>=0){const[ux,uy]=node(u),fu=fallAt(u,k);p0x=(ux+nx)/2;p0y=(uy+ny)/2;L0=fu?Wk:(F[u]+Wk)/2;w0=(riverWidth(acc[u])+wk)/2;f0=fu?1:0;}
-    const p2x=(nx+dx)/2,p2y=(ny+dy)/2,fd=fallAt(k,d),L2=fd?Wk:(Wk+F[d])/2,w2=(wk+riverWidth(acc[d]))/2;
-    const rap=!fd&&F[k]-F[d]>HY.RAPID*dist(k,d)?Math.min(.6,.15+(F[k]-F[d])/dist(k,d)):0;
+    const d=down[k],u=up[k],[nx,ny]=node(k),[dx,dy]=node(d),wk=riverWidth(acc[k]),Wk=RL[k];
+    let p0x=nx,p0y=ny,L0=Wk,w0=wk*.7,f0=0,pool=0;
+    if(u>=0){const[ux,uy]=node(u),fu=fallAt(u,k);p0x=(ux+nx)/2;p0y=(uy+ny)/2;L0=fu?Wk:(RL[u]+Wk)/2;w0=(riverWidth(acc[u])+wk)/2;f0=fu?1:0;
+      // the foot of a fall: a plunge pool, deeper and wider the higher the fall
+      if(fu){pool=Math.min(2.5,.6+(RL[u]-Wk)*.12);w0*=1.35;}}
+    const p2x=(nx+dx)/2,p2y=(ny+dy)/2,fd=fallAt(k,d),L2=fd?Wk:(Wk+RL[d])/2,w2=(wk+riverWidth(acc[d]))/2;
+    const rap=!fd&&RL[k]-RL[d]>HY.RAPID*dist(k,d)?Math.min(.6,.15+(RL[k]-RL[d])/dist(k,d)):0;
     const B=(t:number)=>[(1-t)*(1-t)*p0x+2*(1-t)*t*nx+t*t*p2x,(1-t)*(1-t)*p0y+2*(1-t)*t*ny+t*t*p2y];
     const lev=(t:number)=>t<.5?L0+(Wk-L0)*t*2:Wk+(L2-Wk)*(t-.5)*2,wid=(t:number)=>t<.5?w0+(wk-w0)*t*2:wk+(w2-wk)*(t-.5)*2;
     const foam=(t:number)=>Math.max(rap,f0*Math.max(0,1-t*1.6),fd?Math.max(0,(t-.75)*1.6):0);
-    for(let s=0;s<4;s++){const ta=s/4,tb=(s+1)/4,[ax,ay]=B(ta),[bx,by]=B(tb);piece(ax,ay,bx,by,lev(ta),lev(tb),wid(ta),wid(tb),foam(ta),foam(tb),fd&&s===3?1:0);}
+    for(let s=0;s<4;s++){const ta=s/4,tb=(s+1)/4,[ax,ay]=B(ta),[bx,by]=B(tb);piece(ax,ay,bx,by,lev(ta),lev(tb),wid(ta),wid(tb),foam(ta),foam(tb),fd&&s===3?1:0,pool*Math.max(0,1-ta*2.5));}
     // tributaries join this curve at its middle
     const[mx,my]=B(.5);
     for(let e=0;e<8;e++){const a=i+DX[e],b=j+DY[e];const t=b*NW+a;if(t===u||down[t]!==k||!river(t))continue;
       const[tx,ty]=node(t),ft=fallAt(t,k),wt=riverWidth(acc[t]);
-      piece((tx+nx)/2,(ty+ny)/2,mx,my,ft?Wk:(F[t]+Wk)/2,Wk,wt,wt,ft?1:rap,rap,0);}
+      piece((tx+nx)/2,(ty+ny)/2,mx,my,ft?Wk:(RL[t]+Wk)/2,Wk,wt,wt,ft?1:rap,rap,0,0);}
   }
   // distance to the nearest river or lake cell (two chamfer passes), within the core plus a band around it
   const B0=Math.max(0,MC-Math.ceil(HY.DMAXD/CELL)),B1=Math.min(NW,MC+NC+Math.ceil(HY.DMAXD/CELL)),BW=B1-B0,Dw=new Float32Array(BW*BW);

@@ -2,9 +2,11 @@
 - basins: no drainage basin is wider than the region margin (the reason regions need no stitching)
 - seams: two neighbouring regions, worked out separately, agree cell for cell along their shared edge
 - determinism: working a region out twice gives identical arrays
-- rivers: the level never rises downstream along a piece; widths stay in range
+- rivers: the level never rises downstream along a piece; widths stay in range (pools widen them up to 35%)
 - lakes: a broad shallow lake keeps no more than a pond; a deep one at most AMAX cells
 - the big lake by the banner on 4038400 stays (option C), and queries find water there
+- chunks by the banner: fresh water squares, no wall of water above the land beside it (a few at lake outlets),
+  no trees or generated buildings in water
 - time: one region within BUDGET seconds (the page's main thread; workers do this in the game)
 usage: python3 tests/water.py <html>"""
 import sys, os
@@ -36,7 +38,7 @@ SEAMS = "()=>{" + COMMON + """
       const ka=(gj-a.gj0)*a.NW+gi-a.gi0,kb=(gj-b.gj0)*b.NW+gi-b.gi0;n++;if(a.acc[ka]>=HY.T)rivers++;
       if(a.F[ka]!==b.F[kb]||a.acc[ka]!==b.acc[kb]||gOf(a,a.down[ka])!==gOf(b,b.down[kb]))diff++;}}
   // rivers: levels fall (or hold) along every piece, widths in range
-  let rise=0,badW=0;const P=A.P;for(let o=0;o<P.length;o+=13){if(P[o+5]>P[o+4]+1e-4)rise++;if(!(P[o+6]>.8&&P[o+6]<=9&&P[o+7]>.8&&P[o+7]<=9))badW++;}
+  let rise=0,badW=0;const P=A.P;for(let o=0;o<P.length;o+=14){if(P[o+5]>P[o+4]+1e-4)rise++;if(!(P[o+6]>.8&&P[o+6]<=12.2&&P[o+7]>.8&&P[o+7]<=12.2))badW++;}
   // lakes: depressions (raised cells) inside the core grid, measured as hydro.ts does
   const n2=A.n,F=A.F,H=A.H,comp=new Int32Array(n2*n2).fill(-1);let over=0,worst='';
   const lake=k=>F[k]>.05&&F[k]-H[k]>.25,raised=k=>F[k]>.05&&F[k]>H[k];
@@ -44,11 +46,23 @@ SEAMS = "()=>{" + COMMON + """
     for(let q=0;q<l.length;q++){const k=l[q],i=k%n2,j=(k/n2)|0;if(!i||!j||i===n2-1||j===n2-1)edge=true;if(lake(k)){area++;vol+=F[k]-H[k];}
       for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const a=i+di,b=j+dj;if(a<0||b<0||a>=n2||b>=n2)continue;const m=b*n2+a;if(comp[m]<0&&raised(m)){comp[m]=1;l.push(m);}}}
     if(edge)continue;const cap=vol/area>=HY.DEEP?HY.AMAX:HY.SHALLOW;if(area>cap){over++;worst=`${area} cells, mean depth ${(vol/area).toFixed(1)}`;}}
-  return{ms:[A.ms,B.ms,Cr.ms,A2.ms],same,n,diff,rivers,pieces:P.length/13,rise,badW,over,worst};}"""
+  return{ms:[A.ms,B.ms,Cr.ms,A2.ms],same,n,diff,rivers,pieces:P.length/14,rise,badW,over,worst};}"""
 BIG_LAKE = "()=>{" + COMMON + """
   const x=69,y=59,w=W.waterAt(x,y,W.landHeight(x,y));let wet=0,lakeArea=0;
   for(let j=-240;j<=240;j+=4)for(let i=-240;i<=240;i+=4){const h=W.landHeight(x+i,y+j),q=W.waterAt(x+i,y+j,h);if(q&&q.wet&&q.speed===0&&Math.abs(q.wl-(w?w.wl:0))<.5)lakeArea+=16;}
   return{wet:!!(w&&w.wet),wl:w?w.wl:null,lakeArea,dist:W.waterDist(x,y)};}"""
+CHUNKS = "()=>{" + COMMON + """
+  // chunks around the banner on 4038400: fresh water squares, water standing above the dry land beside it (a "wall"
+  // of water; tolerated at a few lake outlets), trees and generated buildings standing in water
+  const r=window.__realm,C=[];for(let cy=-10;cy<=-4;cy++)for(let cx=-7;cx<=-1;cx++)C.push(r.gen(cx,cy));
+  const at=new Map();for(const c of C)at.set(c.cx+','+c.cy,c);
+  const cell=(x,y)=>{const c=at.get((x>>6)+','+(y>>6));return c?[c,((y&63)<<6)|(x&63)]:null;};
+  let fresh=0,walls=0,trees=0,houses=0,beds=[0,0,0,0];
+  for(const c of C)for(let k=0;k<4096;k++){if(c.side[k]!==11)continue;fresh++;beds[(c.wf[k]>>4)&3]++;const x=c.cx*64+(k&63),y=c.cy*64+(k>>6),wl=c.gnd[k];
+    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const q=cell(x+dx,y+dy);if(!q)continue;const[d,j]=q;if(d.side[j]===11||d.top[j]<0||d.side[j]===2)continue;if(d.gnd[j]<wl-.3)walls++;}}
+  const wetAt=(x,y)=>{const q=cell(Math.floor(x),Math.floor(y));return q&&q[0].side[q[1]]===11;};
+  for(const c of C){const T=c.trees;for(let i=0;i<T.length;i+=7)if(wetAt(T[i],T[i+1]))trees++;const B=c.bld;for(let i=0;i<B.length;i+=11)if(wetAt(B[i],B[i+1]))houses++;}
+  return{fresh,walls,trees,houses,beds};}"""
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
@@ -67,6 +81,9 @@ with sync_playwright() as p:
         check(r["over"] == 0, f"lakes over their cap: {r['over']} {r['worst']}")
         check(max(r["ms"]) < BUDGET * 1000, f"region times {r['ms']} ms (budget {BUDGET} s)")
         if seed == 4038400:
+            r = pg.evaluate(CHUNKS)
+            check(r["fresh"] > 500 and r["walls"] < 40 and r["trees"] == 0 and r["houses"] == 0,
+                  f"chunks by the banner: {r['fresh']} fresh water squares (beds sand/gravel/cobbles/mud {r['beds']}), {r['walls']} water walls, {r['trees']} trees and {r['houses']} buildings in water")
             r = pg.evaluate(BIG_LAKE)
             check(r["wet"] and r["lakeArea"] > 60000, f"the big lake stays: level {r['wl']}, about {r['lakeArea']} square units, water distance {r['dist']:.0f}")
         check(not errs, f"page errors {errs[:2]}")
