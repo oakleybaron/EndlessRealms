@@ -263,8 +263,10 @@ with an old lighthouse, and villages outside the walls).
 - **Ports:** coastal hamlets, villages and towns get piers (towns a harbour); ships between them come later.
 - **The map, zoomed out:** an atlas that fills in as you explore (fog of war), its shape depending on the world
   question below.
-- **Open: the world's shape.** Infinite plane (now), or a world that wraps east–west with frozen poles and climate
-  by latitude (a globe's feel without a sphere's rewrite). Changing it changes the land of existing worlds.
+- **The world's shape: round.** New worlds wrap east–west, about 61 km round (5 h 20 min on foot), 31 km from ice
+  to ice, with climate by latitude, ice caps, and a sheer ice wall at the world's end. Existing realms stay endless
+  (the land would change under them); a #seed visit is endless unless the URL says #globe. Size is one number
+  (`GLOBE.C`). Still to come: sea ice you can walk on, the atlas (a whole-world map that fills in as you explore).
 
 ## Decisions: people (2026-12-03)
 

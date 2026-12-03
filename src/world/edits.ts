@@ -2,6 +2,7 @@
 // so every view and every port reads one source of truth. The world stays a pure function of (seed, edits).
 // The list is plain data built by the game rules (game/build.ts) and sent to the generation workers.
 import { tempAt } from './terrain';
+import { nearX, wrapI, isGlobe, GLOBE } from './shape';
 
 /** a player building: footprint cells [x0,x1)×[y0,y1), facing rot (0..3 quarter turns), levelled at height h */
 export interface BuildingEdit {
@@ -19,18 +20,22 @@ export const BLD_FLAG = { SNOW: 1, DOOR: 2, PLAYER: 4, TALL: 8, SIGN: 16 } as co
 export const PLAYER_ID_BASE = 2_000_000;
 
 let E: Edits = { version: 0, buildings: [], roads: [] };
-const roadKey = (x: number, y: number) => (x + 1048576) * 2097152 + (y + 1048576);
+/** a road cell's key (on a globe, of the cell's one copy) */
+const roadKey = (x: number, y: number) => (wrapI(x, GLOBE.C) + 1048576) * 2097152 + (y + 1048576);
 let roadSet = new Set<number>();
 
 export function setEdits(e: Edits) { E = e; roadSet = new Set(); for (let i = 0; i < e.roads.length; i += 2) roadSet.add(roadKey(e.roads[i], e.roads[i + 1])); }
 export const edits = () => E;
 export const isRoadCell = (x: number, y: number) => roadSet.size > 0 && roadSet.has(roadKey(x, y));
+/** the player's buildings near a rectangle; on a globe each at its copy nearest the rectangle */
 export function buildingsNear(x0: number, y0: number, x1: number, y1: number, margin: number): BuildingEdit[] {
-  return E.buildings.filter(b => b.x1 + margin > x0 && b.x0 - margin < x1 && b.y1 + margin > y0 && b.y0 - margin < y1);
+  const l = isGlobe() ? E.buildings.map(b => shifted(b, nearX(b.x0, (x0 + x1) / 2) - b.x0)) : E.buildings;
+  return l.filter(b => b.x1 + margin > x0 && b.x0 - margin < x1 && b.y1 + margin > y0 && b.y0 - margin < y1);
 }
+const shifted = (b: BuildingEdit, d: number) => d ? { ...b, x0: b.x0 + d, x1: b.x1 + d } : b;
 export function roadsIn(x0: number, y0: number, x1: number, y1: number): number[] {
-  const out: number[] = []; const r = E.roads;
-  for (let i = 0; i < r.length; i += 2) if (r[i] >= x0 && r[i] < x1 && r[i + 1] >= y0 && r[i + 1] < y1) out.push(r[i], r[i + 1]);
+  const out: number[] = []; const r = E.roads, mid = (x0 + x1) / 2;
+  for (let i = 0; i < r.length; i += 2) { const x = isGlobe() ? nearX(r[i], mid) : r[i]; if (x >= x0 && x < x1 && r[i + 1] >= y0 && r[i + 1] < y1) out.push(x, r[i + 1]); }
   return out;
 }
 

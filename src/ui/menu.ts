@@ -7,12 +7,13 @@ import {currentView} from '../app/session';
 import {startPlacing} from './placement';
 import {setRoadMode} from './build';
 import {say} from './hud';
+import {world} from '../world/shape';
 
 const $=(id:string)=>document.getElementById(id)!;
 const btn=$('menuBtn'),menu=$('menu'),box=$('newWorldBox'),file=$('importFile') as HTMLInputElement,seedIn=$('newSeed') as HTMLInputElement;
 const ago=(t:number)=>{const s=(Date.now()-t)/1000;return s<10?'just now':s<60?`${Math.round(s)} s ago`:`${Math.round(s/60)} min ago`;};
 function refresh(){
-  $('seedTxt').textContent=String(game.seed);
+  $('seedTxt').textContent=String(game.seed);$('shapeTxt').textContent=world.shape==='globe'?'· round world':'· endless world';
   $('saveTxt').textContent=store.conflict?'This realm was saved on another device after you opened it. Reload to continue from there.'
     :store.where==='none'?`You’re visiting seed ${game.seed}. Nothing is saved — choose “New world” and enter this seed to keep it.`
     :(store.where==='cloud'?'Saved to your Claude account and this browser':'Saved in this browser')+(store.lastSaved?` · ${ago(store.lastSaved)}`:'');
@@ -34,6 +35,8 @@ file.addEventListener('change',async()=>{const f=file.files&&file.files[0];file.
 $('newWorld').addEventListener('click',()=>{box.hidden=!box.hidden;if(!box.hidden){seedIn.value=store.where==='none'?String(game.seed):'';seedIn.focus();}});
 $('newWorldNo').addEventListener('click',()=>{box.hidden=true;});
 $('newWorldGo').addEventListener('click',async()=>{const n=parseInt(seedIn.value.replace(/\D/g,''),10);
-  const seed=n>0?n%1e9:1+Math.floor(Math.random()*9999998);await replaceSave(freshSave(seed));restart();});
+  const seed=n>0?n%1e9:1+Math.floor(Math.random()*9999998);
+  // keeping a world you're visiting keeps its shape; any other new world is round
+  await replaceSave(freshSave(seed,store.where==='none'&&seed===game.seed?world.shape:'globe'));restart();});
 function restart(){history.replaceState(null,'',location.pathname+location.search);location.reload();}
 export {makeSave};

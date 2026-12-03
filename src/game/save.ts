@@ -2,6 +2,10 @@
 // Pure functions (no storage, no DOM); app/storage.ts decides where saves live.
 import { game, newGameState } from './state';
 import type { GameState, Settlement } from './state';
+import { world } from '../world/shape';
+
+/** a world's shape (world/shape.ts): saves from before round worlds have none and stay 'plane' */
+export type Shape = 'plane' | 'globe';
 
 export const SAVE_VERSION = 1;
 export interface SaveFile {
@@ -9,13 +13,15 @@ export interface SaveFile {
   version: number;
   savedAt: string;
   seed: number;
+  /** the world's shape; missing in saves from before round worlds (they are 'plane') */
+  shape?: Shape;
   state: Omit<GameState, 'seed'>;
   view: { mode: 'map' | 'fpv'; player: { x: number; y: number; z: number; yaw: number; placed: boolean }; camera: { x: number; y: number; a: number; zoom: number; close?: number } };
 }
 
 export function makeSave(view: SaveFile['view']): SaveFile {
   const { seed, ...state } = game;
-  return { game: 'endless-realm', version: SAVE_VERSION, savedAt: new Date().toISOString(), seed, state: JSON.parse(JSON.stringify(state)), view };
+  return { game: 'endless-realm', version: SAVE_VERSION, savedAt: new Date().toISOString(), seed, shape: world.shape, state: JSON.parse(JSON.stringify(state)), view };
 }
 
 /** Parses and checks a save; returns null (with a reason) if it isn't one we can read. Upgrades old versions. */
@@ -32,7 +38,7 @@ export function readSave(text: string): { save: SaveFile | null; error?: string 
     radius: Number(st.settlement.radius) || 20, level: Number(st.settlement.level) || 1,
     locked: !!st.settlement.locked, foundedAt: String(st.settlement.foundedAt || '') } : null;
   const save: SaveFile = {
-    game: 'endless-realm', version: SAVE_VERSION, savedAt: String(s.savedAt || ''), seed: s.seed >>> 0,
+    game: 'endless-realm', version: SAVE_VERSION, savedAt: String(s.savedAt || ''), seed: s.seed >>> 0, shape: s.shape === 'globe' ? 'globe' : 'plane',
     state: { ...base, settlement, buildings: Array.isArray(st.buildings) ? st.buildings : [], roads: Array.isArray(st.roads) ? st.roads : [],
       resources: st.resources && typeof st.resources === 'object' ? st.resources : {},
       // saves from before the economy: a founded settlement starts with its founding household and supplies
@@ -49,9 +55,9 @@ export function readSave(text: string): { save: SaveFile | null; error?: string 
 /** Loads a save's state into the live game object. */
 export function applySave(s: SaveFile) { Object.assign(game, newGameState(s.seed), s.state, { seed: s.seed }); }
 
-/** a save for a brand-new world on the given seed */
-export function freshSave(seed: number): SaveFile {
+/** a save for a brand-new world on the given seed: new worlds are round (they wrap east–west) */
+export function freshSave(seed: number, shape: Shape = 'globe'): SaveFile {
   const { seed: _s, ...state } = newGameState(seed);
-  return { game: 'endless-realm', version: SAVE_VERSION, savedAt: new Date().toISOString(), seed, state,
+  return { game: 'endless-realm', version: SAVE_VERSION, savedAt: new Date().toISOString(), seed, shape, state,
     view: { mode: 'map', player: { x: 0, y: 0, z: 0, yaw: 0, placed: false }, camera: { x: 0, y: 0, a: .35, zoom: 0 } } };
 }

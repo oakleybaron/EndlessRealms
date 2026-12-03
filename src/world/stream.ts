@@ -9,13 +9,15 @@ import type {Edits} from './edits';
 import {installRegion,missingRegions,ensureRegions,dropRegions,regionKey,REACH} from './water';
 import {SITE_R,SPREAD} from './settlements';
 import {computeRegion,HY} from './hydro';
+import {wrapI,dI,RING_CHUNKS,world} from './shape';
 import type {WaterRegion} from './hydro';
 
 /** The worker bundle (src/world/worker.ts), inlined as text by the build so the page stays a single file. */
 declare const __WORKER_SRC__: string;
 
 export const chunks=new Map<number,Chunk>();
-export const ck=(cx:number,cy:number)=>(cx+32768)*65536+(cy+32768);
+/** a chunk's key: on a globe, of its one copy (world/shape.ts), so a chunk one lap over is the same chunk */
+export const ck=(cx:number,cy:number)=>(wrapI(cx,RING_CHUNKS)+32768)*65536+(cy+32768);
 /** chunk coordinates waiting to be generated, and their keys (to avoid duplicates) */
 export const queue:[number,number][]=[];
 export const qset=new Set<number>();
@@ -56,7 +58,7 @@ export function startWorkers(seed:number){
   try{
     const url=URL.createObjectURL(new Blob([__WORKER_SRC__],{type:'text/javascript'}));
     const n=clamp((navigator.hardwareConcurrency||4)-1,1,3);
-    for(let i=0;i<n;i++){const w=new Worker(url) as GenWorker;w.busy=0;w.postMessage({seed});
+    for(let i=0;i<n;i++){const w=new Worker(url) as GenWorker;w.busy=0;w.postMessage({seed,shape:world.shape});
       w.onmessage=e=>{if(e.data.region){onRegion(w,e.data.region);return;}const c:Chunk=e.data,k=ck(c.cx,c.cy);w.busy--;inflight--;receive(k,c);};
       w.onerror=()=>{for(const x of WORKERS)x.terminate();WORKERS.length=0;inflight=0;qset.clear();queue.length=0;asked.clear();};
       WORKERS.push(w);}
@@ -97,7 +99,7 @@ export function pumpGen(){
   dropFar();
   if(WORKERS.length){for(const w of WORKERS)while(w.busy<3){const q=next();if(!q)break;w.busy++;inflight++;w.postMessage({cx:q[0],cy:q[1]});}}
   else{const t0=performance.now();while(performance.now()-t0<9){const q=next();if(!q)break;const k=ck(q[0],q[1]);qset.delete(k);if(!chunks.has(k)){const c=genChunk(q[0],q[1]);c.v=edits().version;chunks.set(k,c);}}}
-  if(chunks.size>1000)for(const[k,ch]of chunks)if(Math.hypot(ch.cx+.5-ccx,ch.cy+.5-ccy)>R+8)chunks.delete(k);
+  if(chunks.size>1000)for(const[k,ch]of chunks)if(Math.hypot(dI(ch.cx+.5-ccx,RING_CHUNKS),ch.cy+.5-ccy)>R+8)chunks.delete(k);
 }
 export const chunkAt=(ix:number,iy:number)=>chunks.get(ck(ix>>CSH,iy>>CSH));
 export function gndAt(ix:number,iy:number){const ch=chunkAt(ix,iy);return ch?ch.gnd[((iy&CM)<<CSH)|(ix&CM)]:0;}

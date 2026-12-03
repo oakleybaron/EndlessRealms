@@ -7,6 +7,8 @@ import type {Program} from './glutil';
 import {HEAD,COMMON,WATER,FRESHW} from './glsl';
 import {ensureResident,bindWorld,WORLD_GLSL} from './worldtex';
 import {mapFrame,MC,FY,FZ,ZMAX,BASEZ} from '../mapcam';
+import {CS} from '../../world/chunk';
+import {isGlobe,GLOBE} from '../../world/shape';
 import {abgr,lightRGB} from '../../core/color';
 import {SIDEPAL} from '../../world/palette';
 import {L3,LXY} from '../../world/sun';
@@ -15,7 +17,7 @@ import {BG} from '../cpu/palette';
 import {drawMapExtras} from './mapextras';
 
 const MARCH_FS=HEAD+COMMON+WATER+FRESHW+WORLD_GLSL+`
-uniform ivec2 u_base;uniform vec2 u_frac;uniform vec4 u_cam;uniform vec4 u_scr;uniform int u_vS,u_steps;uniform float u_zTop;uniform vec2 u_dr;
+uniform ivec2 u_base;uniform int u_lap;uniform vec2 u_frac;uniform vec4 u_cam;uniform vec4 u_scr;uniform int u_vS,u_steps;uniform float u_zTop;uniform vec2 u_dr;
 uniform vec3 u_S1[12],u_S2[12],u_BG;
 layout(location=0) out vec4 o_col;layout(location=1) out vec4 o_mask;
 const float FY=${FY},FZ=${FZ},BASEZ=${BASEZ}.;
@@ -36,10 +38,13 @@ void main(){
     if(sy>=yb)continue;
     if(y>=yb)break;
     if(sy<=y){
-      uvec4 inf=texelFetch(u_wInf,wt(c),0);ivec2 wc=c+${OFF};int cl=cloudLevel(wc);vec3 p;float m;
+      // patterns (foam lanes, glints, lily pads) go by the square's one copy on a round world, so they match whichever
+      // side of the date line the map looks from (u_lap: squares round the world, 0 on a plane)
+      ivec2 cr=c;if(u_lap>0)cr.x-=u_lap*int(floor((float(c.x)+float(u_lap)*.5)/float(u_lap)));
+      uvec4 inf=texelFetch(u_wInf,wt(c),0);ivec2 wc=cr+${OFF};int cl=cloudLevel(wc);vec3 p;float m;
       if(water){float depth=-h;p=waterColor(int(inf.g),int(inf.b),depth,float(inf.a)/256.,wc,true);m=depth<8.?(1.+min(254.,floor(depth*30.)))/255.:1.;}
       else{int sd=int(inf.r),top2=yb-sy<=3?yb:sy+2;p=y<top2?texelFetch(u_wCol,wt(c),0).rgb:y-sy<7?u_S1[sd]:u_S2[sd];m=0.;
-        if(sd==11&&y<top2)p=freshFx(p,vec2(c)+.5,int(inf.g),int(inf.b),1.);} // fresh water drifts downstream
+        if(sd==11&&y<top2)p=freshFx(p,vec2(cr)+.5,int(inf.g),int(inf.b),1.);} // fresh water drifts downstream
       o_col=vec4(cloudMul(p,cl),1.);o_mask=vec4(m,0.,0.,1.);
       gl_FragDepth=clamp(((FZ*v-FY*(water?0.:h))-u_dr.x)*u_dr.y,0.,1.);return;}
     yb=sy;
@@ -62,7 +67,7 @@ export function initMapGL(){march=program(gl,FULLSCREEN_VS,MARCH_FS,'map-march')
 let zTopSeen=ZMAX;
 export function renderMapGL(W:number,H:number,S:number){
   const mf=mapFrame(W,H);const{Rx,Ry,Fx,Fy,cx,cy,vS,vE,steps,grid}=mf;
-  targets(W,H);ensureResident(grid);
+  targets(W,H);ensureResident(grid,MC.x/CS);
   let zm=12;for(const ch of grid)if(ch&&ch.mx>zm)zm=ch.mx;zTopSeen=Math.min(ZMAX,zm+4);
   const t=clock.time;
   // side colours depend on which way the camera faces the sun
@@ -73,7 +78,7 @@ export function renderMapGL(W:number,H:number,S:number){
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
   gl.useProgram(march.prog);commonUniforms(march,t);bindWorld(march.u,1);
   const bx=Math.floor(MC.x),by=Math.floor(MC.y);
-  gl.uniform2i(march.u.u_base,bx,by);gl.uniform2f(march.u.u_frac,MC.x-bx,MC.y-by);
+  gl.uniform2i(march.u.u_base,bx,by);gl.uniform1i(march.u.u_lap,isGlobe()?GLOBE.C:0);gl.uniform2f(march.u.u_frac,MC.x-bx,MC.y-by);
   gl.uniform4f(march.u.u_cam,Rx,Ry,Fx,Fy);gl.uniform4f(march.u.u_scr,W,H,cx,cy);gl.uniform1i(march.u.u_vS,vS);gl.uniform1i(march.u.u_steps,steps);
   gl.uniform1f(march.u.u_zTop,zTopSeen);gl.uniform2f(march.u.u_dr,dmin,1/(dmax-dmin));
   gl.uniform3fv(march.u.u_S1,S1);gl.uniform3fv(march.u.u_S2,S2);gl.uniform3fv(march.u.u_BG,rgbOfABGR(BG));

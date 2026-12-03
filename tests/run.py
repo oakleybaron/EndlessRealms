@@ -26,6 +26,8 @@ py(f"{T}/economy.py", HTML)
 py(f"{T}/towns.py", HTML)
 # towns, in the showcase until they're approved for the game
 py(f"{T}/towns.py", os.path.join(ROOT, "dist/showcase.html"), "showcase")
+# round worlds: the date line from both sides, walking over it, building across it, the poles
+py(f"{T}/globe.py", HTML, f"{OUT}/globe")
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
 subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#seed=7331&gl"})
 if "--update" in sys.argv:

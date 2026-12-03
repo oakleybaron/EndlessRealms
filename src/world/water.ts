@@ -4,13 +4,17 @@
 import {HY,PS,computeRegion} from './hydro';
 import {height} from './terrain';
 import type {WaterRegion} from './hydro';
+import {wrapX,wrapI,dX,GLOBE} from './shape';
 
 interface Held extends WaterRegion { bins:Map<number,number[]> }
 const held=new Map<number,Held>();
 /** how many regions this thread had to work out itself (generation workers should never have to) */
 export const stats={computed:0};
 
-export const regionKey=(rx:number,ry:number)=>(rx+32768)*65536+(ry+32768);
+/** regions round a globe (its circumference is a whole number of cores) */
+const RING=GLOBE.C/HY.CORE;
+/** a region's key: on a globe, of its one copy (world/shape.ts), so a region one lap over is the same region */
+export const regionKey=(rx:number,ry:number)=>(wrapI(rx,RING)+32768)*65536+(ry+32768);
 /** the region whose core holds world coordinate v (x or y): regions are centred on multiples of CORE */
 export const regionOf=(v:number)=>Math.floor((v+HY.CORE/2)/HY.CORE);
 /** how far past a point waterAt looks: a river piece owned by a neighbouring region can shape the ground here */
@@ -29,8 +33,9 @@ export function installRegion(r:WaterRegion){
 export const hasRegion=(rx:number,ry:number)=>held.has(regionKey(rx,ry));
 /** the regions overlapping a rectangle of the world that this thread does not hold yet */
 export function missingRegions(x0:number,y0:number,x1:number,y1:number):[number,number][]{
-  const out:[number,number][]=[];
-  for(let ry=regionOf(y0);ry<=regionOf(y1);ry++)for(let rx=regionOf(x0);rx<=regionOf(x1);rx++)if(!hasRegion(rx,ry))out.push([rx,ry]);
+  const out:[number,number][]=[],seen=new Set<number>();
+  for(let ry=regionOf(y0);ry<=regionOf(y1);ry++)for(let rx=regionOf(x0);rx<=regionOf(x1);rx++){const k=regionKey(rx,ry);
+    if(!held.has(k)&&!seen.has(k)){seen.add(k);out.push([wrapI(rx,RING),ry]);}}
   return out;
 }
 /** makes sure the regions overlapping a rectangle are held, working out any that are missing here */
@@ -39,7 +44,7 @@ export function ensureRegions(x0:number,y0:number,x1:number,y1:number){
 }
 /** forgets regions whose core is farther than r from (x, y) */
 export function dropRegions(x:number,y:number,r:number){
-  for(const[k,h]of held){const c=HY.CORE,cx=h.rx*c,cy=h.ry*c;if(Math.max(Math.abs(x-cx),Math.abs(y-cy))>r+c/2)held.delete(k);}
+  for(const[k,h]of held){const c=HY.CORE,cx=h.rx*c,cy=h.ry*c;if(Math.max(Math.abs(dX(x-cx)),Math.abs(y-cy))>r+c/2)held.delete(k);}
 }
 function regionAt(x:number,y:number):Held{
   let h=held.get(regionKey(regionOf(x),regionOf(y)));
@@ -56,7 +61,7 @@ const lakeCell=(R:Held,k:number)=>R.F[k]>.05&&R.F[k]-R.H[k]>.25;
 
 /** the water at world point (x, y) whose land height is h, or null where there is none nearby */
 export function waterAt(x:number,y:number,h:number):Water|null{
-  const R=regionAt(x,y),C=HY.CELL,n=R.n;
+  x=wrapX(x);const R=regionAt(x,y),C=HY.CELL,n=R.n;
   // lakes: the level of the lake cells among the four around the point; water wherever the land is below it
   const fi=(x-R.x0)/C-.5,fj=(y-R.y0)/C-.5,i=Math.floor(fi),j=Math.floor(fj),u=fi-i,v=fj-j,k=j*n+i;
   let L=-1,wt=0;
@@ -65,15 +70,15 @@ export function waterAt(x:number,y:number,h:number):Water|null{
   let best:Water|null=null;
   if(L>0&&wt>.3&&L-h>.1)best={wl:L,ground:h,wet:true,foam:0,fall:false,dx:0,dy:0,speed:0,bank:0,width:0};
   // rivers: the nearest piece, in this region or a neighbour that owns a river running close by
-  let bd=1e9,bP:Float32Array|null=null,bo=0,bt=0;
-  const look=(H:Held|undefined)=>{if(!H)return;const l=H.bins.get(binKey(Math.floor(x/BIN),Math.floor(y/BIN)));if(!l)return;const P=H.P;
+  let bd=1e9,bP:Float32Array|null=null,bo=0,bt=0;const X=x;
+  const look=(H:Held|undefined,ox=0)=>{if(!H)return;const x=X-ox,l=H.bins.get(binKey(Math.floor(x/BIN),Math.floor(y/BIN)));if(!l)return;const P=H.P;
     for(const m of l){const o=m*PS,ax=P[o],ay=P[o+1],vx=P[o+2]-ax,vy=P[o+3]-ay,L2=vx*vx+vy*vy||1e-6,t=Math.max(0,Math.min(1,((x-ax)*vx+(y-ay)*vy)/L2));
       const d=Math.hypot(x-ax-vx*t,y-ay-vy*t)-(P[o+6]+(P[o+7]-P[o+6])*t)/2;if(d<bd){bd=d;bP=P;bo=o;bt=t;}}};
   look(R);
   const c=HY.CORE,ex=x-(R.rx*c-c/2),ey=y-(R.ry*c-c/2);
   if(ex<REACH||ey<REACH||ex>c-REACH||ey>c-REACH)
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(dx||dy){const nx=x+dx*REACH,ny=y+dy*REACH;
-      if(regionOf(nx)!==R.rx||regionOf(ny)!==R.ry){ensureRegions(nx,ny,nx,ny);look(held.get(regionKey(regionOf(nx),regionOf(ny))));}}
+      if(regionOf(nx)!==R.rx||regionOf(ny)!==R.ry){ensureRegions(nx,ny,nx,ny);const rx=regionOf(nx);look(held.get(regionKey(rx,regionOf(ny))),(rx-wrapI(rx,RING))*HY.CORE);}}
   if(!bP||bd>HY.PAD)return best;
   const P:Float32Array=bP,o=bo,t=bt,wl=P[o+4]+(P[o+5]-P[o+4])*t,w=P[o+6]+(P[o+7]-P[o+6])*t,foam=P[o+8]+(P[o+9]-P[o+8])*t;
   if(wl<=.05||h<0){ // a river mouth (or the river's last stretch over the seabed): the sea draws the water; the bed
@@ -95,6 +100,6 @@ export function groundInfo(x:number,y:number){const h=height(x,y);if(h<0)return{
 
 /** roughly how far (units) the nearest river or lake is from (x, y), up to HY.DMAXD */
 export function waterDist(x:number,y:number){
-  const R=regionAt(x,y),C=HY.CELL,n=R.n,fi=(x-R.x0)/C-.5,fj=(y-R.y0)/C-.5,i=Math.floor(fi),j=Math.floor(fj),u=fi-i,v=fj-j,k=j*n+i,D=R.D;
+  x=wrapX(x);const R=regionAt(x,y),C=HY.CELL,n=R.n,fi=(x-R.x0)/C-.5,fj=(y-R.y0)/C-.5,i=Math.floor(fi),j=Math.floor(fj),u=fi-i,v=fj-j,k=j*n+i,D=R.D;
   return(D[k]*(1-u)+D[k+1]*u)*(1-v)+(D[k+n]*(1-u)+D[k+n+1]*u)*v;
 }

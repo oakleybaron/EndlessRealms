@@ -22,6 +22,7 @@ import {CM,CS,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
 import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/stream';
 import {L3,LXY} from '../../world/sun';
+import {dX,ringCell} from '../../world/shape';
 
 // ════════════════════════════════ FIRST-PERSON VIEW
 const FAR=420,TREE_R=150,BUILD_R=130,HEDGE_R=60,T0=.35,OFF=1<<22;
@@ -36,9 +37,9 @@ export const STEEP_SIDE=[0,1,1,3,4,1,4,1,1,1,1,11];
 export const FADE0=1.2,FADE1=3;
 let RF,RFX,RFY,RRX,RRY,RHZ;const FSIDE=new Uint32Array(16);
 function drawFace(F,cloudK,cache){
-  const n=F.n,p0=F.pts[0];if(n[0]*(cam.x-p0[0])+n[1]*(cam.y-p0[1])+n[2]*(cam.z-p0[2])<=0)return;
+  const n=F.n,p0=F.pts[0];if(n[0]*dX(cam.x-p0[0])+n[1]*(cam.y-p0[1])+n[2]*(cam.z-p0[2])<=0)return;
   // to camera space, then clip against the near plane
-  let poly=F.pts.map(p=>{const ox=p[0]-cam.x,oy=p[1]-cam.y;return[ox*RFX+oy*RFY,ox*RRX+oy*RRY,p[2],p[3],p[4]];});
+  let poly=F.pts.map(p=>{const ox=dX(p[0]-cam.x),oy=p[1]-cam.y;return[ox*RFX+oy*RFY,ox*RRX+oy*RRY,p[2],p[3],p[4]];});
   const NEAR=.12,out=[];
   for(let i=0;i<poly.length;i++){const A=poly[i],B=poly[(i+1)%poly.length],ia=A[0]>=NEAR,ib=B[0]>=NEAR;if(ia)out.push(A);
     if(ia!==ib){const t=(NEAR-A[0])/(B[0]-A[0]);out.push(A.map((v,k)=>v+(B[k]-v)*t));}}
@@ -47,8 +48,8 @@ function drawFace(F,cloudK,cache){
   for(let i=1;i<V.length-1;i++)rastTri(V[0],V[i],V[i+1],F.tex,cloudK);
 }
 function drawPoly(pts,tex,lf,cull,cloudK){ // pts: [x,y,z,u,v] in world space
-  if(cull){const p0=pts[0];if(cull[0]*(cam.x-p0[0])+cull[1]*(cam.y-p0[1])+cull[2]*(cam.z-p0[2])<=0)return;}
-  let poly=pts.map(p=>{const ox=p[0]-cam.x,oy=p[1]-cam.y;return[ox*RFX+oy*RFY,ox*RRX+oy*RRY,p[2],p[3],p[4]];});
+  if(cull){const p0=pts[0];if(cull[0]*dX(cam.x-p0[0])+cull[1]*(cam.y-p0[1])+cull[2]*(cam.z-p0[2])<=0)return;}
+  let poly=pts.map(p=>{const ox=dX(p[0]-cam.x),oy=p[1]-cam.y;return[ox*RFX+oy*RFY,ox*RRX+oy*RRY,p[2],p[3],p[4]];});
   const NEAR=.12,out=[];
   for(let i=0;i<poly.length;i++){const A=poly[i],B=poly[(i+1)%poly.length],ia=A[0]>=NEAR,ib=B[0]>=NEAR;if(ia)out.push(A);if(ia!==ib){const t=(NEAR-A[0])/(B[0]-A[0]);out.push(A.map((v,k)=>v+(B[k]-v)*t));}}
   if(out.length<3)return;
@@ -153,7 +154,7 @@ export function renderFPV(overlay=null){
   // buildings within range, as textured 3D models
   const b0x=Math.floor((cam.x-BUILD_R)/CS),b1x=Math.floor((cam.x+BUILD_R)/CS),b0y=Math.floor((cam.y-BUILD_R)/CS),b1y=Math.floor((cam.y+BUILD_R)/CS);
   for(let cy=b0y;cy<=b1y;cy++)for(let cx=b0x;cx<=b1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.bld.length)continue;const Bl=ch.bld;
-    for(let i=0;i<Bl.length;i+=11){const ox=Bl[i]-cam.x,oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d>BUILD_R)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
+    for(let i=0;i<Bl.length;i+=11){const ox=dX(Bl[i]-cam.x),oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d>BUILD_R)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
       if(cam.closeView&&d+Math.hypot(Bl[i+2],Bl[i+3])<cam.closeView.cut)continue; // wholly nearer than the close view's cut, like the trees
       const id=Bl[i+10]*7+Bl[i+8];let model=BLD.get(id);if(!model){model=buildHouse(Array.from(Bl.subarray(i,i+11)));BLD.set(id,model);if(BLD.size>220){const k0=BLD.keys().next().value;BLD.delete(k0);}}
       const wx=(Bl[i]|0)+OFF,wy=(Bl[i+1]|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
@@ -161,52 +162,52 @@ export function renderFPV(overlay=null){
       if(Bl[i+8]===4){const qs=millBlades(millInfo(Bl,i),clock.time,[]);qs.forEach((q,k)=>drawPoly(q.map((p,j)=>[p[0],p[1],p[2],k&1?[0,3,3,0][j]:[0,0,BLADE.w,BLADE.w][j],k&1?[0,0,8,8][j]:[0,BLADE.h,BLADE.h,0][j]]),k&1?STOCK:BLADE,1,null,cl));}}}
   // the player's settlement: banner and campfire
   const town=game.settlement;let fire=null;
-  if(town){const x=town.cell[0]+.5,y=town.cell[1]+.5,ox=x-cam.x,oy=y-cam.y,d=ox*fx+oy*fy;
+  if(town){const x=town.cell[0]+.5,y=town.cell[1]+.5,ox=dX(x-cam.x),oy=y-cam.y,d=ox*fx+oy*fy;
     if(d>-10&&d<BUILD_R){const gz=groundAt(x,y)??0,fxw=x+FIRE_OFFSET[0],fyw=y+FIRE_OFFSET[1],gzF=groundAt(fxw,fyw)??gz;
       const wx=(x|0)+OFF,wy=(y|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
       for(const F of settlementFaces(x,y,gz,clock.time,gzF))drawPoly(F.pts,F.tex,faceLight(F.n[0],F.n[1],F.n[2]),F.dbl?null:F.n,cl);
       fire=[fxw,fyw,gzF];}}
   // buildings going up
-  for(const st of constructionSites()){const ox=st.x-cam.x,oy=st.y-cam.y,d=ox*fx+oy*fy;if(d<-14||d>FAR)continue;
+  for(const st of constructionSites()){const ox=dX(st.x-cam.x),oy=st.y-cam.y,d=ox*fx+oy*fy;if(d<-14||d>FAR)continue;
     const wx=(st.x|0)+OFF,wy=(st.y|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
     for(const F of st.faces)drawPoly(F.pts,F.tex,1,F.dbl?null:F.n,cl);}
   // ships, with their wakes
-  for(const sh of SHIPS){const ox=sh.x-cam.x,oy=sh.y-cam.y,d=ox*fx+oy*fy;if(d<-10||d>FAR)continue;
+  for(const sh of SHIPS){const ox=dX(sh.x-cam.x),oy=sh.y-cam.y,d=ox*fx+oy*fy;if(d<-10||d>FAR)continue;
     for(const q of shipPolys(sh))drawPoly(q.pts,q.tex,q.lf,q.dbl?null:q.n,0);
     for(const tp of sh.trail){const age=clock.time-tp.t;if(age>8)continue;const a=(1-age/8)*.8,spread=1.5+age*1.1,px=-Math.sin(tp.hd),py=Math.cos(tp.hd);
-      for(const sd of[-1,1])for(let k=-1;k<=1;k++){const wx=tp.x+px*spread*sd+Math.cos(tp.hd)*k*.6-cam.x,wy=tp.y+py*spread*sd+Math.sin(tp.hd)*k*.6-cam.y,dz=wx*fx+wy*fy;if(dz<.5)continue;
+      for(const sd of[-1,1])for(let k=-1;k<=1;k++){const wx=dX(tp.x+px*spread*sd+Math.cos(tp.hd)*k*.6-cam.x),wy=tp.y+py*spread*sd+Math.sin(tp.hd)*k*.6-cam.y,dz=wx*fx+wy*fy;if(dz<.5)continue;
         const X=Math.round(W/2+(wx*rx+wy*ry)*f/dz),Y=Math.round(hz+cam.z*f/dz);if(X<0||Y<0||X>=W||Y>=H)continue;const i=Y*W+X;if(zb[i]<dz)continue;img32[i]=mixPix(img32[i],FOAM,a);}}}
   // sprites: trees and ground clutter, depth-tested
   const list=[],cut=Math.max(.6,cam.closeView?cam.closeView.cut:0);
   const c0x=Math.floor((cam.x-TREE_R)/CS),c1x=Math.floor((cam.x+TREE_R)/CS),c0y=Math.floor((cam.y-TREE_R)/CS),c1y=Math.floor((cam.y+TREE_R)/CS);
   for(let cy=c0y;cy<=c1y;cy++)for(let cx=c0x;cx<=c1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch)continue;const T=ch.trees;
-    for(let i=0;i<T.length;i+=7){const ox=T[i]-cam.x,oy=T[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=TREE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;
+    for(let i=0;i<T.length;i+=7){const ox=dX(T[i]-cam.x),oy=T[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=TREE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;
       const hs=T[i+4]*sc;if(sx<-hs||sx>W+hs)continue;list.push(d,sx,hz+(cam.z-T[i+2])*sc,hs,T[i+3],T[i+6],(T[i]*7+T[i+1]*13)&3,T[i],T[i+1]);}}
   const h0x=Math.floor((cam.x-HEDGE_R)/CS),h1x=Math.floor((cam.x+HEDGE_R)/CS),h0y=Math.floor((cam.y-HEDGE_R)/CS),h1y=Math.floor((cam.y+HEDGE_R)/CS);
   for(let cy=h0y;cy<=h1y;cy++)for(let cx=h0x;cx<=h1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.hedge.length)continue;const Hg=ch.hedge;
-    for(let i=0;i<Hg.length;i+=4){const ox=Hg[i]-cam.x,oy=Hg[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-30||sx>W+30)continue;
+    for(let i=0;i<Hg.length;i+=4){const ox=dX(Hg[i]-cam.x),oy=Hg[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-30||sx>W+30)continue;
       const ht=1.7+Hg[i+3]*.18;list.push(d,sx,hz+(cam.z-Hg[i+2])*sc,ht*sc,200,0,Hg[i+3],Hg[i],Hg[i+1]);}}
   // plants by the water (world/chunk.ts plants)
   for(let cy=h0y;cy<=h1y;cy++)for(let cx=h0x;cx<=h1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.plants.length)continue;const Pl=ch.plants;
-    for(let i=0;i<Pl.length;i+=5){const ox=Pl[i]-cam.x,oy=Pl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
+    for(let i=0;i<Pl.length;i+=5){const ox=dX(Pl[i]-cam.x),oy=Pl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
       list.push(d,sx,hz+(cam.z-Pl[i+2])*sc,Pl[i+3]*sc,400,0,Pl[i+4],Pl[i],Pl[i+1]);}}
   // grass tufts around the camera (first person) or around the close view's focus
   const CRr=17,CG=.8,det=cam.closeView,tx0=det?det.x:cam.x,ty0=det?det.y:cam.y,TR=det?det.r:CRr;
   if(TR>0)for(let gy=Math.floor((ty0-TR)/CG);gy<=Math.floor((ty0+TR)/CG);gy++)for(let gx=Math.floor((tx0-TR)/CG);gx<=Math.floor((tx0+TR)/CG);gx++){
-    const hp=h32(gx,gy,70);if(hp>.42)continue;
-    const wx=(gx+.1+.8*h32(gx,gy,71))*CG,wy=(gy+.1+.8*h32(gx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1)continue;
+    const hx=ringCell(gx,CG),hp=h32(hx,gy,70);if(hp>.42)continue;
+    const wx=(gx+.1+.8*h32(hx,gy,71))*CG,wy=(gy+.1+.8*h32(hx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1)continue;
     if(det?(wx-tx0)**2+(wy-ty0)**2>TR*TR:d>CRr)continue;
     const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
     const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
     if(g<.15||sd===2||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue; // no tufts on paths, snow, cliffs, buildings
     if(Math.hypot(gndAt(ix+1,iy)-g,gndAt(ix,iy+1)-g)>CLIFF_SLOPE)continue; // nor on ground drawn as rock
     let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
-    const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
+    const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(hx,gy,73)*.4:cls===4?.4:.28+h32(hx,gy,73)*.24;
     list.push(d,sx,hz+(cam.z-z)*sc,ht*sc,100+cls,0,(gx*3+gy)&3,wx,wy);}
   // people (render/people.ts), each with its own sprite (kind 500: index into PPL)
-  PPL.length=0;{const det=cam.closeView;for(const p of peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry)){const ox=p.x-cam.x,oy=p.y-cam.y,d=ox*fx+oy*fy;if(d<cut)continue;
+  PPL.length=0;{const det=cam.closeView;for(const p of peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry)){const ox=dX(p.x-cam.x),oy=p.y-cam.y,d=ox*fx+oy*fy;if(d<cut)continue;
     const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;PPL.push(p.tex);list.push(d,sx,hz+(cam.z-p.z)*sc,PERSON_H*sc,500,0,PPL.length-1,p.x,p.y);}}
-  if(fire){const ox=fire[0]-cam.x,oy=fire[1]-cam.y,d=ox*fx+oy*fy;if(d>.6){const sc=f/d;list.push(d,W/2+(ox*rx+oy*ry)*sc,hz+(cam.z-fire[2]-.05)*sc,.95*sc,300,0,Math.floor(clock.time*8)%3,fire[0],fire[1]);}}
+  if(fire){const ox=dX(fire[0]-cam.x),oy=fire[1]-cam.y,d=ox*fx+oy*fy;if(d>.6){const sc=f/d;list.push(d,W/2+(ox*rx+oy*ry)*sc,hz+(cam.z-fire[2]-.05)*sc,.95*sc,300,0,Math.floor(clock.time*8)%3,fire[0],fire[1]);}}
   const n=list.length/9,ord=new Int32Array(n).map((_,i)=>i);ord.sort((a,b)=>list[b*9]-list[a*9]);
   for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
     const sp=kind===500?PPL[list[q+6]]:kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;

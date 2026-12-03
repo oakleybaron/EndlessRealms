@@ -2,7 +2,7 @@
 // cloud space when the page runs as a Claude artifact (the `db` capability, path data/users/<id>/save), which
 // lets a realm follow the player between devices. On start the newest of the two wins.
 import {makeSave,readSave} from '../game/save';
-import type {SaveFile} from '../game/save';
+import type {SaveFile,Shape} from '../game/save';
 
 const LOCAL_KEY='endless-realm.save';
 type Doc={get():Promise<{exists:boolean,data():Record<string,unknown>|undefined}>;set(d:Record<string,unknown>):Promise<void>;
@@ -36,19 +36,20 @@ async function connectCloud():Promise<Doc|null>{
 
 /**
  * Decides which realm to open. A #seed=N in the URL opens that world as a visit (nothing is saved) unless
- * the saved realm is on the same seed. Otherwise the newest save (browser or cloud) is opened, or a new world.
+ * the saved realm is on the same seed: an endless world, or a round one with #globe. Otherwise the newest save
+ * (browser or cloud) is opened, with the shape it was made with, or a new world, which is round.
  */
-export async function openSession(urlSeed:number|null):Promise<{seed:number,save:SaveFile|null}>{
+export async function openSession(urlSeed:number|null,urlShape:Shape='plane'):Promise<{seed:number,save:SaveFile|null,shape:Shape}>{
   const local=readLocal();
   cloudDoc=urlSeed===null||(local&&local.seed===urlSeed)?await connectCloud():null;
   let cloud:SaveFile|null=null;
   if(cloudDoc){try{const snap=await timeout(cloudDoc.get(),6000,null);if(snap&&snap.exists)cloud=readSave(JSON.stringify(snap.data())).save;}catch{cloudDoc=null;}}
   const newest=[local,cloud].filter(Boolean).sort((a,b)=>(b!.savedAt>a!.savedAt?1:-1))[0]||null;
-  if(urlSeed!==null&&(!newest||newest.seed!==urlSeed)){store.where='none';return{seed:urlSeed,save:null};}
+  if(urlSeed!==null&&(!newest||newest.seed!==urlSeed)){store.where='none';return{seed:urlSeed,save:null,shape:urlShape};}
   store.where=cloudDoc?'cloud':'local';
   if(newest)lastWrittenAt=newest.savedAt;
   if(cloudDoc)watchCloud();
-  return newest?{seed:newest.seed,save:newest}:{seed:1+Math.floor(Math.random()*9999998),save:null};
+  return newest?{seed:newest.seed,save:newest,shape:newest.shape||'plane'}:{seed:1+Math.floor(Math.random()*9999998),save:null,shape:'globe'};
 }
 function watchCloud(){
   cloudDoc!.onSnapshot(s=>{

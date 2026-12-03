@@ -3,6 +3,7 @@
 // Projection, in low-res pixels: with d the depth along the view direction and l the offset to the right,
 // screenX = W/2 + l·f/d and screenY = hz + (cam.z − z)·f/d. Pitch moves the horizon line hz instead of tilting
 // the camera, so verticals stay vertical.
+import {dX} from '../world/shape';
 import {groundAt} from '../world/stream';
 
 export interface PerspCam { x:number; y:number; z:number; yaw:number; pitch:number;
@@ -26,7 +27,7 @@ export function perspFrame(W:number,H:number):PerspFrame{
 /** low-res screen position of a world point and its scale (pixels per world unit there); null when behind */
 export function projectPersp(x:number,y:number,z:number):[number,number,number]|null{
   const{fx,fy,rx,ry,f,hz,W}=PF;if(fx===undefined)return null;
-  const ox=x-cam.x,oy=y-cam.y,d=ox*fx+oy*fy;if(d<.3)return null;const k=f/d;
+  const ox=dX(x-cam.x),oy=y-cam.y,d=ox*fx+oy*fy;if(d<.3)return null;const k=f/d;
   return[W/2+(ox*rx+oy*ry)*k,hz+(cam.z-z)*k,k];
 }
 

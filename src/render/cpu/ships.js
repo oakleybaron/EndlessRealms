@@ -1,4 +1,5 @@
 // render/cpu/ships.js — CPU renderer — ship models and their drawing in the map view.
+import {dX} from '../../world/shape';
 import {clock} from '../../app/state';
 import {abgr,mix,mixPix} from '../../core/color';
 import {SHIPS} from '../../game/ships';
@@ -48,11 +49,11 @@ export function shipPolys(sh){const ps=shipPose(sh),out=[];
   return out;}
 export function drawShips(Rx,Ry,Fx,Fy,cx,cy){
   for(const sh of SHIPS){
-    const dx=sh.x-MC.x,dy=sh.y-MC.y,sx=Math.round(cx+dx*Rx+dy*Ry),sy=Math.round(cy-(dx*Fx+dy*Fy)*FY);
+    const dx=dX(sh.x-MC.x),dy=sh.y-MC.y,sx=Math.round(cx+dx*Rx+dy*Ry),sy=Math.round(cy-(dx*Fx+dy*Fy)*FY);
     if(sx<-30||sx>W+30||sy<-40||sy>H+20)continue;
     if(sy>=0&&sy<H&&sx>=0&&sx<W&&wmask[sy*W+sx]===0)continue;
     for(const tp of sh.trail){const age=clock.time-tp.t;if(age>8)continue;const a=(1-age/8)*.8,spread=1.5+age*1.1,px=-Math.sin(tp.hd),py=Math.cos(tp.hd);
-      for(const sd of[-1,1]){const wx=tp.x+px*spread*sd-MC.x,wy=tp.y+py*spread*sd-MC.y,qx=Math.round(cx+wx*Rx+wy*Ry),qy=Math.round(cy-(wx*Fx+wy*Fy)*FY);
+      for(const sd of[-1,1]){const wx=dX(tp.x+px*spread*sd-MC.x),wy=tp.y+py*spread*sd-MC.y,qx=Math.round(cx+wx*Rx+wy*Ry),qy=Math.round(cy-(wx*Fx+wy*Fy)*FY);
         if(qx<0||qy<0||qx>=W||qy>=H)continue;const i=qy*W+qx;if(wmask[i]===0)continue;img32[i]=mixPix(img32[i],FOAM,a);}}
     mapPolys(shipPolys(sh));
   }

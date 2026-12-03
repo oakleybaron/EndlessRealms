@@ -1,5 +1,6 @@
 // render/gl/models.ts — turns the renderer-neutral model descriptions (textured polygons, as built by
 // render/cpu/models.js and ships.js) into GPU meshes with one texture atlas per model.
+import {dX} from '../../world/shape';
 import {gl} from './core';
 import {Shelf} from './glutil';
 
@@ -39,7 +40,7 @@ export function makeAtlas(texs:Tex[]):Atlas{
 /** Appends fan-triangulated faces to a float array (positions relative to ox,oy). */
 export function pushFaces(out:number[],faces:Face[],atlas:Atlas,ox=0,oy=0){
   for(const f of faces){const[ax,ay]=atlas.place.get(f.tex)!,r=[ax,ay,ax+f.tex.w,ay+f.tex.h],P=f.pts;
-    for(let i=1;i<P.length-1;i++)for(const p of[P[0],P[i],P[i+1]])out.push(p[0]-ox,p[1]-oy,p[2],ax+p[3],ay+p[4],r[0],r[1],r[2],r[3],f.n[0],f.n[1],f.n[2],f.dbl?1:0);}
+    for(let i=1;i<P.length-1;i++)for(const p of[P[0],P[i],P[i+1]])out.push(dX(p[0]-ox),p[1]-oy,p[2],ax+p[3],ay+p[4],r[0],r[1],r[2],r[3],f.n[0],f.n[1],f.n[2],f.dbl?1:0);}
 }
 export function buildMesh(faces:Face[],ox=0,oy=0):Mesh{
   const atlas=makeAtlas(faces.map(f=>f.tex)),v:number[]=[];pushFaces(v,faces,atlas,ox,oy);

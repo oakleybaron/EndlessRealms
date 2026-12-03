@@ -130,7 +130,7 @@ body.map.settled #placebar{bottom:76px}
 </div>
 <button id="menuBtn" class="px" aria-label="Realm menu" aria-expanded="false" title="Realm menu"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="2" width="10" height="2"/><rect x="1" y="5" width="10" height="2"/><rect x="1" y="8" width="10" height="2"/></svg></button>
 <div id="menu" class="px" role="dialog" aria-label="Realm menu" hidden>
-  <div class="row"><span>Seed <b id="seedTxt"></b></span><button id="seedCopy" class="mini">Copy</button></div>
+  <div class="row"><span>Seed <b id="seedTxt"></b> <span id="shapeTxt"></span></span><button id="seedCopy" class="mini">Copy</button></div>
   <div id="saveTxt" class="note"></div>
   <button id="moveTown" class="wide">Move settlement</button>
   <div class="row" role="group" aria-label="Roads"><span>Roads</span><button id="roadAuto" class="wide" aria-pressed="true">Automatic</button><button id="roadManual" class="wide" aria-pressed="false">Manual</button></div>
@@ -138,7 +138,7 @@ body.map.settled #placebar{bottom:76px}
   <input id="importFile" type="file" accept=".json,application/json" hidden>
   <button id="newWorld" class="wide">New world…</button>
   <div id="newWorldBox" hidden>
-    <div class="note">Start a new world? Your current realm will be replaced.</div>
+    <div class="note">Start a new world? Your current realm will be replaced. New worlds are round: about 61 km east to west, with ice at the poles.</div>
     <label class="row">Seed <input id="newSeed" inputmode="numeric" placeholder="random" maxlength="9"></label>
     <div class="row"><button id="newWorldGo" class="wide warn">New world</button><button id="newWorldNo" class="wide">Keep this one</button></div>
   </div>

@@ -1,5 +1,5 @@
 // world/settlements.ts — Villages, farms, cabins and the roads that join neighbouring settlements.
-// Each 250-unit grid cell may hold a settlement. Its anchor (where the cell puts it, from the land alone) decides
+// Each 250-unit grid cell (256 on a globe, world/shape.ts gridOf) may hold a settlement. Its anchor (where the cell puts it, from the land alone) decides
 // whether it exists and where roads between settlements run, so roads far away never need the water simulation.
 // The settlement itself is then sited near its anchor, drawn to rivers and lakes but never on them, and a short
 // spur road (part of its plan) joins it to its anchor.
@@ -8,8 +8,11 @@ import {h32,vn} from '../core/noise';
 import {gMM,gPM,height,tempAt} from './terrain';
 import {waterAt,waterDist} from './water';
 import {planSettlement,placeMill,dry,lineDist} from './plan';
+import {gridOf,ringCell,fq,isGlobe,GLOBE,wrapI} from './shape';
 
-const SG=250,SETS=new Map(),ANCH=new Map();
+/** the anchor grid (250 units; on a globe 256, which goes round a whole number of times). Cells are hashed round the
+ *  world (ringCell), so a settlement one lap over is the same settlement */
+const sg=()=>gridOf(250),SETS=new Map(),ANCH=new Map();
 /** towns are generated only where the build allows them (the showcase, until they're approved for the game) */
 declare const __TOWNS__:boolean;
 /** how far from its anchor a settlement may be sited, and how far from that centre its buildings and fields reach
@@ -35,9 +38,10 @@ const RAW=new Map();
 /** where grid cell (gx, gy) would put a settlement and of which tier, from the land alone */
 function rawAnchor(gx,gy){
   const key=gx*100003+gy;if(RAW.has(key))return RAW.get(key);let a=null;
-  if(h32(gx,gy,31)<.66){const x=(gx+.2+.6*h32(gx,gy,32))*SG,y=(gy+.2+.6*h32(gx,gy,33))*SG,h=landOk(x,y);
-    if(h!==null){const big=h32(gx,gy,34),tier:Tier=__TOWNS__&&big>TIERS.town.above?'town':big>TIERS.village.above?'village':big>TIERS.hamlet.above?'hamlet':'farm';
-      a={x,y,h,id:(gx*7919+gy*104729)|0,tier,village:tier!=='farm',big,gx,gy};}}
+  const hx=ringCell(gx,sg());
+  if(h32(hx,gy,31)<.66){const x=(gx+.2+.6*h32(hx,gy,32))*sg(),y=(gy+.2+.6*h32(hx,gy,33))*sg(),h=landOk(x,y);
+    if(h!==null){const big=h32(hx,gy,34),tier:Tier=__TOWNS__&&big>TIERS.town.above?'town':big>TIERS.village.above?'village':big>TIERS.hamlet.above?'hamlet':'farm';
+      a={x,y,h,id:(hx*7919+gy*104729)|0,tier,village:tier!=='farm',big,gx,gy};}}
   RAW.set(key,a);return a;}
 /** whether anchor A outranks anchor B: higher tier, then the higher draw, then the cell (a strict order, so the
  *  stronger of two never depends on the weaker) */
@@ -46,13 +50,13 @@ const outranks=(A,B)=>TIERS[A.tier].rank!==TIERS[B.tier].rank?TIERS[A.tier].rank
  *  than the stronger tier's spacing) gives way, so big villages have room round them */
 function anchor(gx,gy){
   const key=gx*100003+gy;if(ANCH.has(key))return ANCH.get(key);let a=rawAnchor(gx,gy);
-  if(a){const M=Math.ceil(Math.max(...Object.values(TIERS).map(t=>t.apart))/SG)+1;
+  if(a){const M=Math.ceil(Math.max(...Object.values(TIERS).map(t=>t.apart))/sg())+1;
     search:for(let j=-M;j<=M;j++)for(let i=-M;i<=M;i++){if(!i&&!j)continue;const B=rawAnchor(gx+i,gy+j);
       const keep=TIERS[a.tier].rank<TIERS.village.rank?TIERS[B?.tier as Tier]?.room??TIERS[B?.tier as Tier]?.apart:TIERS[B?.tier as Tier]?.apart;
       if(B&&outranks(B,a)&&Math.hypot(B.x-a.x,B.y-a.y)<keep!){a=null;break search;}}}
   ANCH.set(key,a);return a;}
 /** the settlements that outrank an anchor and could reach its site (already settled: they never depend on it) */
-function stronger(an){const out=[],M=Math.ceil((SITE_R*2+SPREAD*2)/SG)+1,gx=an.gx,gy=an.gy;
+function stronger(an){const out=[],M=Math.ceil((SITE_R*2+SPREAD*2)/sg())+1,gx=an.gx,gy=an.gy;
   for(let j=-M;j<=M;j++)for(let i=-M;i<=M;i++){if(!i&&!j)continue;const B=anchor(gx+i,gy+j);if(B&&outranks(B,an)&&Math.hypot(B.x-an.x,B.y-an.y)<SITE_R*2+TIERS[B.tier].reach+TIERS[an.tier].reach+20){const st=settlement(gx+i,gy+j);if(st)out.push(st);}}
   return out;}
 /** the settlement of grid cell (gx, gy), or null. Sited near its anchor (closest to water while keeping clear of
@@ -60,12 +64,12 @@ function stronger(an){const out=[],M=Math.ceil((SITE_R*2+SPREAD*2)/SG)+1,gx=an.g
 function settlement(gx,gy){
   const key=gx*100003+gy;if(SETS.has(key))return SETS.get(key);
   const an=anchor(gx,gy);let st=null;
-  if(an){
+  if(an){const hx=ringCell(gx,sg());
     const{big,village}=an,T=TIERS[an.tier as Tier],n=T.houses[0]+((big*9973)|0)%(T.houses[1]-T.houses[0]+1),clear=village?CLEAR_V:CLEAR_F;
     // keep clear of the buildings of every stronger settlement nearby
     const near=stronger(an),free=(x,y)=>near.every(o=>Math.hypot(o.x-x,o.y-y)>TIERS[o.tier as Tier].reach+T.reach+20);
     const cands=[[an.x,an.y]];
-    for(let r=1;r<=3;r++)for(let q=0;q<6;q++){const t=(q+h32(gx,gy,90+r))*TAU/6,rr=SITE_R*r/3;cands.push([an.x+Math.cos(t)*rr,an.y+Math.sin(t)*rr]);}
+    for(let r=1;r<=3;r++)for(let q=0;q<6;q++){const t=(q+h32(hx,gy,90+r))*TAU/6,rr=SITE_R*r/3;cands.push([an.x+Math.cos(t)*rr,an.y+Math.sin(t)*rr]);}
     const scored=[];
     for(let i=0;i<cands.length;i++){const[x,y]=cands[i],h=i?landOk(x,y):an.h;if(h===null||!free(x,y))continue;const d=waterDist(x,y);if(d<clear)continue;
       scored.push([d<clear+REACH_W?Math.abs(d-clear-12):1e3+i,x,y,h]);}
@@ -76,8 +80,8 @@ function settlement(gx,gy){
       const T=TIERS[tier],houses=tier===an.tier?n:T.houses[1];
       const site={x,y,h,id:an.id,village,tier,houses,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads,linked};
       const p=planSettlement(site,T.reach);if((tier==='town'?p.buildings.filter(b=>b.kind===0).length:p.buildings.length)<T.min)continue; // a town counts its houses, not its stalls
-      const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=T.field[0]+T.field[1]*p.buildings.length+h32(gx,gy,36)*12;
-      if(tier!=='farm'||h32(gx,gy,37)<.3)placeMill(p,cx,cy,rf,an.id,gx,gy,roads);
+      const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=T.field[0]+T.field[1]*p.buildings.length+h32(hx,gy,36)*12;
+      if(tier!=='farm'||h32(hx,gy,37)<.3)placeMill(p,cx,cy,rf,an.id,hx,gy,roads);
       // how far it reaches: its fields, or its furthest building or street if those go further (chunks look this far)
       const ext=Math.max(rf*1.2,...p.buildings.map(b=>Math.hypot(b.x-cx,b.y-cy)+Math.hypot(b.a,b.b)),...p.streets.flatMap(l=>l.filter((_,i)=>!(i&1)).map((lx,i)=>Math.hypot(lx-cx,l[i*2+1]-cy))))+8;
       st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,tier,rf,ext,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,fronts:p.fronts,joins:p.joins,paved:p.paved,square:sq,yards:p.yards,n:p.buildings.length};
@@ -88,20 +92,22 @@ function settlement(gx,gy){
 /** roads between settlement anchors passing within r of (x, y), as polylines */
 function roadLines(x,y,r){
   const out=[],seen=new Set(),M=950+r;
-  for(let gy=Math.floor((y-M)/SG);gy<=Math.floor((y+M)/SG);gy++)for(let gx=Math.floor((x-M)/SG);gx<=Math.floor((x+M)/SG);gx++){
+  for(let gy=Math.floor((y-M)/sg());gy<=Math.floor((y+M)/sg());gy++)for(let gx=Math.floor((x-M)/sg());gx<=Math.floor((x+M)/sg());gx++){
     const A=anchor(gx,gy);if(!A)continue;
     for(const[,bx,by]of nearest2(gx,gy)){const B=anchor(bx,by),key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(seen.has(key))continue;seen.add(key);
       const p=roadBetween(A,B);if(p&&lineDist(p,x,y)<r)out.push(p);}}
   return out;}
-export const CG=340,CABS=new Map();
-export function cabin(gx,gy){const key=gx*100003+gy;if(CABS.has(key))return CABS.get(key);let c=null;
-  if(h32(gx,gy,51)<.45){const x=(gx+.2+.6*h32(gx,gy,52))*CG,y=(gy+.2+.6*h32(gx,gy,53))*CG,h=height(x,y);
-    if(h>24&&h<50&&gMM>.2&&dry(x,y,h)){const sl=Math.abs(height(x+5,y)-h)+Math.abs(height(x,y+5)-h);if(sl<4)c={x,y,h,a:2.6,b:2,rot:h32(gx,gy,54)*Math.PI,roof:0x8a6a48,wall:0x9a7652,kind:0,snow:tempAt(x,y)-h/230<.3?1:0};}}
+/** the grid of hill cabins (340 units; 320 on a globe) */
+export const cabinGrid=()=>gridOf(340);
+const CABS=new Map();
+export function cabin(gx,gy){const key=gx*100003+gy;if(CABS.has(key))return CABS.get(key);let c=null;const CG=cabinGrid(),hx=ringCell(gx,CG);
+  if(h32(hx,gy,51)<.45){const x=(gx+.2+.6*h32(hx,gy,52))*CG,y=(gy+.2+.6*h32(hx,gy,53))*CG,h=height(x,y);
+    if(h>24&&h<50&&gMM>.2&&dry(x,y,h)){const sl=Math.abs(height(x+5,y)-h)+Math.abs(height(x,y+5)-h);if(sl<4)c={x,y,h,a:2.6,b:2,rot:h32(hx,gy,54)*Math.PI,roof:0x8a6a48,wall:0x9a7652,kind:0,snow:tempAt(x,y)-h/230<.3?1:0};}}
   CABS.set(key,c);return c;}
 /** settlements whose footprint may reach a rectangle. Only anchors within SITE_R + SPREAD of it are sited, so this
  *  reads water at most SITE_R + SPREAD + SITE_R + SPREAD + water.ts REACH from the rectangle (stream.ts GEN_REACH) */
 export function nearSettlements(x0,y0,x1,y1){const out=[],R=SPREAD+SITE_R+30;
-  for(let gy=Math.floor((y0-R)/SG);gy<=Math.floor((y1+R)/SG);gy++)for(let gx=Math.floor((x0-R)/SG);gx<=Math.floor((x1+R)/SG);gx++){
+  for(let gy=Math.floor((y0-R)/sg());gy<=Math.floor((y1+R)/sg());gy++)for(let gx=Math.floor((x0-R)/sg());gx<=Math.floor((x1+R)/sg());gx++){
     const a=anchor(gx,gy);if(!a||a.x<x0-R||a.x>x1+R||a.y<y0-R||a.y>y1+R)continue;
     const st=settlement(gx,gy);if(st&&st.x+st.ext>x0&&st.x-st.ext<x1&&st.y+st.ext>y0&&st.y-st.ext<y1)out.push(st);}
   return out;}
@@ -111,7 +117,7 @@ export function settledAt(list,x,y){
   for(const st of list){const d=Math.hypot(x-st.x,y-st.y);if(d>st.rf*1.2+8)continue;
     const sq=st.square;if(sq&&Math.hypot(x-sq.x,y-sq.y)<sq.r)return[2,st,false];
     const Y=st.yards;for(let i=0;i<Y.length;i+=3)if(Math.hypot(x-Y[i],y-Y[i+1])<Y[i+2])return[2,st,true];
-    if(d<st.rf*(.82+.36*vn(x*.03+st.id%97,y*.03)))return[1,st];}
+    if(d<st.rf*(.82+.36*vn(x*fq(.03)+st.id%97,y*.03)))return[1,st];}
   return null;}
 const ROADS=new Map();
 /** longest stretch of water a road may bridge; a road that would need more stops at both shores */
@@ -121,7 +127,7 @@ export const MAX_BRIDGE=24;
  *  no lower way, crosses rivers where they're narrow (bridges, MAX_BRIDGE) and never the sea. The same for every
  *  chunk and thread: it depends on the two anchors and the height of the land alone. */
 function roadBetween(A,B){
-  const key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(ROADS.has(key))return ROADS.get(key);
+  const key=(A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id)+(isGlobe()?'@'+Math.min(A.gx,B.gx):''); // a globe's ids repeat each lapif(ROADS.has(key))return ROADS.get(key);
   const pts=A.id<B.id?route(A,B):route(B,A); // the same either way round
   ROADS.set(key,pts);return pts;}
 /** road finding: grid size, how far the search may stray from the straight line (at least, and as a share of the
@@ -143,7 +149,7 @@ function route(A,B){
   while(heap.length){const i=pop();if(i===goal){found=true;break;}const ix=i%W,iy=(i/W)|0,hi=hAt(i),gi=g[i];
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const jx=ix+dx,jy=iy+dy;if(jx<0||jy<0||jx>=W||jy>=H)continue;
       const j=jy*W+jx,hj=hAt(j);if(hj<.2&&j!==goal)continue; // never into the sea
-      const d=(dx&&dy?1.4142:1)*G,sl=Math.abs(hj-hi)/d,grain=1+GRAIN*(h32(x0/G+jx|0,y0/G+jy|0,95)-.5);
+      const d=(dx&&dy?1.4142:1)*G,sl=Math.abs(hj-hi)/d,grain=1+GRAIN*(h32(isGlobe()?wrapI(Math.floor(x0/G+jx),GLOBE.C/G):x0/G+jx|0,y0/G+jy|0,95)-.5);
       const c=gi+d*grain*(1+CLIMB*sl+STEEP_K*Math.max(0,sl-STEEP)+HIGH_K*Math.max(0,hj-HIGH));
       if(c<g[j]){g[j]=c;from[j]=i;push(j,c+Math.hypot(jx-gx,jy-gy)*G);}}}
   if(!found)return null;
@@ -188,7 +194,7 @@ function bridgesOf(p:number[],x0:number,y0:number,x1:number,y1:number,out:any[])
 /** the bridges whose middles lie in the rectangle (roads between settlements and the spurs to them) */
 export function bridgesNear(x0:number,y0:number,x1:number,y1:number){
   const out:any[]=[],M=950,seen=new Set(),take=(p:number[])=>bridgesOf(p,x0,y0,x1,y1,out);
-  for(let gy=Math.floor((y0-M)/SG);gy<=Math.floor((y1+M)/SG);gy++)for(let gx=Math.floor((x0-M)/SG);gx<=Math.floor((x1+M)/SG);gx++){
+  for(let gy=Math.floor((y0-M)/sg());gy<=Math.floor((y1+M)/sg());gy++)for(let gx=Math.floor((x0-M)/sg());gx<=Math.floor((x1+M)/sg());gx++){
     const A=anchor(gx,gy);if(!A)continue;
     for(const[,bx,by]of nearest2(gx,gy)){const B=anchor(bx,by),key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(seen.has(key))continue;seen.add(key);
       const L=Math.hypot(B.x-A.x,B.y-A.y);if(Math.min(A.x,B.x)-L*.2>x1||Math.max(A.x,B.x)+L*.2<x0||Math.min(A.y,B.y)-L*.2>y1||Math.max(A.y,B.y)+L*.2<y0)continue;
@@ -213,7 +219,7 @@ function nearest2(gx,gy){const key=gx*100003+gy;if(NEIGH.has(key))return NEIGH.g
 /** road segments [ax,ay,bx,by,…] near a rectangle: roads between settlement anchors and the spurs into settlements */
 export function roadsNear(x0,y0,x1,y1){
   const out=[],M=950,seen=new Set();
-  for(let gy=Math.floor((y0-M)/SG);gy<=Math.floor((y1+M)/SG);gy++)for(let gx=Math.floor((x0-M)/SG);gx<=Math.floor((x1+M)/SG);gx++){
+  for(let gy=Math.floor((y0-M)/sg());gy<=Math.floor((y1+M)/sg());gy++)for(let gx=Math.floor((x0-M)/sg());gx<=Math.floor((x1+M)/sg());gx++){
     const A=anchor(gx,gy);if(!A)continue;
     for(const[,bx,by]of nearest2(gx,gy)){const B=anchor(bx,by),key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(seen.has(key))continue;seen.add(key);
       const L=Math.hypot(B.x-A.x,B.y-A.y);

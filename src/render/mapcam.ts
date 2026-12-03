@@ -2,6 +2,7 @@
 // The map uses a parallel oblique projection: one world unit = one low-res pixel across, FY pixels per unit
 // of depth and FZ pixels per unit of height. screenX = cx + u, screenY = cy - v·FY - z·FZ, where u/v are the
 // offsets from the camera centre along its right (R) and forward (F) axes.
+import {dX} from '../world/shape';
 import {CSH} from '../world/chunk';
 import type {Chunk} from '../world/chunk';
 import {chunks,ck,focus,qset,queue,topAt} from '../world/stream';
@@ -45,6 +46,6 @@ export function pickMap(bx:number,by:number,H:number):[number,number]|null{
 
 /** low-res screen position of a world point in the last map frame */
 export function projectMap(x:number,y:number,z:number):[number,number]{
-  const{Rx,Ry,Fx,Fy,cx,cy}=MV,dx=x-MC.x,dy=y-MC.y;
+  const{Rx,Ry,Fx,Fy,cx,cy}=MV,dx=dX(x-MC.x),dy=y-MC.y;
   return[Math.round(cx+dx*Rx+dy*Ry),Math.round(cy-(dx*Fx+dy*Fy)*FY-z*FZ)];
 }

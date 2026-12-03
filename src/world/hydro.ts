@@ -24,6 +24,7 @@
 // The result is plain typed arrays, so a region worked out in one generation worker is posted to the others.
 import {height} from './terrain';
 import {h32} from '../core/noise';
+import {ringCell} from './shape';
 
 export const HY={
   CELL:8, CORE:4096, MARGIN:3072,
@@ -154,7 +155,7 @@ export function computeRegion(rx:number,ry:number,keepWindow=false):WaterRegion&
   const lake=(k:number)=>isLake(F,H,k);
   const river=(k:number)=>acc[k]>=T&&H[k]>=0&&!lake(k)&&down[k]>=0;
   const node=(k:number):[number,number]=>{const gi=gi0+k%NW,gj=gj0+((k/NW)|0);
-    return[(gi+.5+(h32(gi,gj,301)-.5)*.55)*CELL,(gj+.5+(h32(gi,gj,302)-.5)*.55)*CELL];};
+    const hi=ringCell(gi,CELL);return[(gi+.5+(h32(hi,gj,301)-.5)*.55)*CELL,(gj+.5+(h32(hi,gj,302)-.5)*.55)*CELL];};
   // the main inflow of each cell: its upstream neighbour (river or lake) draining the most, ties to the lower id
   const up=new Int32Array(NN).fill(-1);
   for(let k=0;k<NN;k++){if(acc[k]<T||down[k]<0)continue;const d=down[k];if(up[d]<0||acc[k]>acc[up[d]])up[d]=k;}

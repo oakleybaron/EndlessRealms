@@ -2,14 +2,14 @@
 // Rivers and lakes are simulated on this land (world/hydro.ts) and cut into it during chunk generation.
 import {smooth} from '../core/math';
 import {vn,pvn} from '../core/noise';
-import {F,R,GLOBE,world,latOf} from './shape';
+import {F,R,GLOBE,world,latOf,wrapX} from './shape';
 
 // ════════════════════════════════════ world shape
 /** fields of the last height() call, read by probe() and chunk generation; gSEA: the point is sea floor */
 export let gPM=0,gMM=0,gE0=0,gST=0,gSEA=0;
 /** the land height at a world point, before rivers cut it (chunk generation reshapes it with world/water.ts) */
 export function height(x:number,y:number){
-  gSEA=0;
+  gSEA=0;if(world.shape==='globe')x=wrapX(x); // a globe's one copy: the same answer one lap over, bit for bit
   const qx=F(x,y,.0019,3,3.1,-1.7)-.5,qy=F(x,y,.0019,3,-5.2,8.3)-.5;
   const wx=x+qx*260,wy=y+qy*260;
   let e=(F(wx,wy,.0011,5)-.5)*2.8;const eL=e;
@@ -46,17 +46,17 @@ export function height(x:number,y:number){
   return h;
 }
 // climate
-export const moistAt=(x,y)=>F(x,y,.0042,3,100,-50)+(F(x,y,.03,2)-.5)*.16;
+export const moistAt=(x,y)=>(x=wrapX(x),F(x,y,.0042,3,100,-50)+(F(x,y,.03,2)-.5)*.16);
 /** warmth, about 0..1 (snow lies below .3 once height is taken off, chunkgen.ts): on a globe it falls with latitude
  *  from the equator to the poles, with the same wander as a plane world's */
-export const tempAt=(x,y)=>{const n=world.shape==='plane'?vn(x*.06,y*.06):pvn(x*Math.round(GLOBE.C*.06)/GLOBE.C,y*.06,Math.round(GLOBE.C*.06));
+export const tempAt=(x,y)=>{x=wrapX(x);const n=world.shape==='plane'?vn(x*.06,y*.06):pvn(x*Math.round(GLOBE.C*.06)/GLOBE.C,y*.06,Math.round(GLOBE.C*.06));
   const w=F(x,y,.00045,3,-300,200);
   if(world.shape==='plane')return w+(n-.5)*.05;
   const lat=latOf(y);return .8-.66*lat*lat+(w-.5)*.32+(n-.5)*.05;};
-export const autumnAt=(x,y)=>smooth(.42,.66,F(x,y,.0018,2,9,-4));
+export const autumnAt=(x,y)=>smooth(.42,.66,F(wrapX(x),y,.0018,2,9,-4));
 /** a globe's land: continents a few thousand units across (about seven round the world) shape where the land
- *  rises, and past the edge of the polar ice it rises into a wall of ice and rock */
+ *  rises; toward the poles it climbs into an ice cap, and at the world's end (latitude 1.08–1.1) a sheer ice wall */
 function globeLand(x:number,y:number,e:number){
   const lat=Math.abs(latOf(y)),cont=(F(x,y,7/GLOBE.C,4,0,40)-.5)*2;
   e=e*.42+cont*1.5-.24;
-  return e+smooth(.97,1.06,lat)*3;}
+  return e+smooth(.97,1.06,lat)*3+smooth(1.08,1.1,lat)*4;}

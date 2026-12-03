@@ -1,4 +1,5 @@
 // render/gl/mapextras.ts — ships (with wakes), turning windmill sails and the explorer marker in the GL map view.
+import {dX} from '../../world/shape';
 import {gl,T} from './core';
 import {program,rgbOfABGR} from './glutil';
 import type {Program} from './glutil';
@@ -83,10 +84,10 @@ export function drawMapExtras(mf:MapFrame,W:number,H:number,dmin:number,dmax:num
   const pts:number[]=[];const foam=rgbOfABGR(FOAM);
   gl.uniform1i(modelP.u.u_lit,1);
   for(const sh of SHIPS){
-    const dx=sh.x-MC.x,dy=sh.y-MC.y,sx=Math.round(cx+dx*Rx+dy*Ry),sy=Math.round(cy-(dx*Fx+dy*Fy)*FY);
+    const dx=dX(sh.x-MC.x),dy=sh.y-MC.y,sx=Math.round(cx+dx*Rx+dy*Ry),sy=Math.round(cy-(dx*Fx+dy*Fy)*FY);
     if(sx<-30||sx>W+30||sy<-40||sy>H+20)continue;
     for(const tp of sh.trail){const age=t-tp.t;if(age>8)continue;const a=(1-age/8)*.8,spread=1.5+age*1.1,px=-Math.sin(tp.hd),py=Math.cos(tp.hd);
-      for(const sd of[-1,1]){const wx=tp.x+px*spread*sd-MC.x,wy=tp.y+py*spread*sd-MC.y,qx=Math.round(cx+wx*Rx+wy*Ry),qy=Math.round(cy-(wx*Fx+wy*Fy)*FY);
+      for(const sd of[-1,1]){const wx=dX(tp.x+px*spread*sd-MC.x),wy=tp.y+py*spread*sd-MC.y,qx=Math.round(cx+wx*Rx+wy*Ry),qy=Math.round(cy-(wx*Fx+wy*Fy)*FY);
         if(qx<0||qy<0||qx>=W||qy>=H)continue;pts.push(qx,qy,foam[0],foam[1],foam[2],a);}}
     const m=shipMeshes[sh.v]||(shipMeshes[sh.v]=buildMesh(shipModel(sh.v)));const ps=shipPose(sh);
     gl.uniformMatrix4fv(modelP.u.u_m,false,new Float32Array([ps.c,ps.s,0,0,-ps.s,ps.c,ps.rl,0,0,0,1,0,dx,dy,ps.z,1]));

@@ -1,6 +1,7 @@
 // game/build.ts — placing, constructing and demolishing the player's buildings, and their roads.
 // Rules only. app/worldsync.ts turns the result into world edits so the world shows it.
-import { game, changed } from './state';
+import { game, changed, atSettlement } from './state';
+import { nearX } from '../world/shape';
 import { BUILDING_TYPES } from './buildingTypes';
 import type { BuildingKey, BuildingType } from './buildingTypes';
 import { groundInfo } from '../world/water';
@@ -43,6 +44,7 @@ const roadSet = () => { const r = roads(), s = new Set<string>(); for (let i = 0
 
 export function placementCheck(key: BuildingKey, cell: [number, number], rot: number, ignoreId = -1): Verdict & { h?: number } {
   const s = game.settlement; if (!s) return { ok: false, reason: 'Plant your banner first.' };
+  cell = [atSettlement(cell[0]), cell[1]];
   const t = BUILDING_TYPES[key], f = footprint(t, cell, rot);
   if (t.unique && buildings().some(b => b.type === key && b.id !== ignoreId)) return { ok: false, reason: `You already have a ${t.name}.` };
   if (t.people && people() < t.people) return { ok: false, reason: `Needs ${t.people} people (you have ${people()}).` };
@@ -62,12 +64,13 @@ export function placementCheck(key: BuildingKey, cell: [number, number], rot: nu
   const segs = roadsNear(f.x0 - 3, f.y0 - 3, f.x1 + 3, f.y1 + 3);
   if (segs.length) for (let y = f.y0; y < f.y1; y++) for (let x = f.x0; x < f.x1; x++) if (roadDist(segs, x + .5, y + .5) < 1.6) return { ok: false, reason: 'There’s a road here.' };
   for (const [x, y] of [[f.x0, f.y0], [f.x1, f.y1]]) { const ch = chunkAt(Math.floor(x), Math.floor(y)); if (!ch) continue; const B = ch.bld;
-    for (let i = 0; i < B.length; i += BLD_STRIDE) if (B[i] > f.x0 - 3 && B[i] < f.x1 + 3 && B[i + 1] > f.y0 - 3 && B[i + 1] < f.y1 + 3 && B[i + 10] < 2e6) return { ok: false, reason: 'Too close to a building.' }; }
+    for (let i = 0; i < B.length; i += BLD_STRIDE) if (nearX(B[i], f.x0) > f.x0 - 3 && nearX(B[i], f.x0) < f.x1 + 3 && B[i + 1] > f.y0 - 3 && B[i + 1] < f.y1 + 3 && B[i + 10] < 2e6) return { ok: false, reason: 'Too close to a building.' }; }
   const h = key === 'quarry' ? lo - .3 : Math.round(sum / n * 10) / 10;
   return { ok: true, h };
 }
 
 export function placeBuilding(key: BuildingKey, cell: [number, number], rot: number, by?: 'steward'): Verdict {
+  cell = [atSettlement(cell[0]), cell[1]];
   const v = placementCheck(key, cell, rot); if (!v.ok) return v;
   const id = game.nextId++, t = BUILDING_TYPES[key], f = footprint(t, cell, rot);
   const b: Building = { id, type: key, cell, rot: rot & 3, h: v.h!, work: 0, q: Math.round(landQuality(key, f.x0, f.y0, f.x1, f.y1) * 100) / 100 };
@@ -90,6 +93,7 @@ export function demolish(id: number) {
   changed('buildings');
 }
 export function buildingAt(x: number, y: number): Building | null {
+  x = atSettlement(x);
   for (const b of buildings()) { const f = footprint(typeOf(b), b.cell, b.rot); if (x >= f.x0 && x < f.x1 && y >= f.y0 && y < f.y1) return b; }
   return null;
 }
@@ -113,6 +117,7 @@ function blockedForRoad(x: number, y: number, rs?: Set<string>) {
 }
 /** manual road tool: lay or lift a road square */
 export function toggleRoad(x: number, y: number): Verdict {
+  x = atSettlement(x);
   const r = roads();
   for (let i = 0; i < r.length; i += 2) if (r[i] === x && r[i + 1] === y) { r.splice(i, 2); changed('roads'); return { ok: true }; }
   const why = blockedForRoad(x, y); if (why) return { ok: false, reason: why };

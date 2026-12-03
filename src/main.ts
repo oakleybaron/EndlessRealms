@@ -1,5 +1,5 @@
 // main.ts — boot sequence and frame loop.
-import {SEED,startWorld,urlSeed} from './app/world';
+import {SEED,startWorld,urlSeed,urlShape} from './app/world';
 import {openSession,saveNow,tickCloud,whenConflict,store} from './app/storage';
 import {currentView,applyView} from './app/session';
 import {game,newGameState,takeDirty,changed} from './game/state';
@@ -41,6 +41,8 @@ import {zoom,initZoom,setZoomNow,swoopClose,closeAt} from './input/zoom';
 import {pickView} from './input/input';
 import {closeOverlay} from './render/overlays';
 import {SHIPS} from './game/ships';
+import {keepInLap,POLE_LIMIT} from './app/lap';
+import {world,GLOBE} from './world/shape';
 import {keys} from './input/input';
 import {$,showHint,setCruise,setFly} from './ui/hud';
 import {enterFPV,enterMap} from './app/modes';
@@ -93,7 +95,7 @@ let last=0,rt=0,frames=0,checked=false,dtAvg=1/60;
 function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
-  if(app.mode==='map')updateMap(dt);else updateFPV(dt);
+  keepInLap();if(app.mode==='map')updateMap(dt);else updateFPV(dt);
   game.playTime+=dt;tickRules(dt);tickTool(dt);tickStock(dt);autosave(dt);
   pumpGen();const a=performance.now();draw();rt=rt*.9+(performance.now()-a)*.1;
   // after ~2 s, drop the internal resolution on slow devices: by script time for the software renderer,
@@ -118,9 +120,9 @@ async function boot(){
   // 1. which realm: the newest save (this browser or your account), a #seed=N visit, or a new world
   $('pct').textContent='';
   // the showcase build opens its own world as a visit (app/showcase.ts): nothing is saved, no realm menu
-  const session=__SHOWCASE__?{seed:SHOWCASE.seed,save:null}:await openSession(urlSeed());
+  const session=__SHOWCASE__?{seed:SHOWCASE.seed,save:null,shape:'plane' as const}:await openSession(urlSeed(),urlShape());
   if(__SHOWCASE__){store.where='none';$('menuBtn').style.display='none';}
-  startWorld(session.seed);
+  startWorld(session.seed,session.shape);
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
   changed('loaded'); // UI picks up the loaded state; also syncs the world edits // the player's buildings and roads, before any chunk is generated
@@ -138,19 +140,21 @@ async function boot(){
     if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);if(__SHOWCASE__)showcaseUI($('hint'));}};
   step();
   // test/debug handle (used by tests/golden.py and the screenshot scripts)
-  dbg.__realm={get SEED(){return SEED},SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,walkAt,wadeAt,probe,findSet,
+  dbg.__realm={get SEED(){return SEED},get shape(){return world.shape},GLOBE,SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,walkAt,wadeAt,probe,findSet,
     get mode(){return app.mode},get rt(){return rt},get S(){return S},get queue(){return queue.length+inflight},
     zoom(v:number){setZoomNow(Math.min(v,scale.max));},setTime(t:number){clock.time=t;},
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */
     get close(){return app.close?close.d:0},closeAt,zoomState:zoom,swoopClose,pickView,
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
-    step(dt:number){clock.time+=dt;if(app.mode==='map')updateMap(dt);else updateFPV(dt);},gen:genChunk,height,
+    step(dt:number){clock.time+=dt;keepInLap();if(app.mode==='map')updateMap(dt);else updateFPV(dt);},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */
     showcase:{views:SHOWCASE.views,go:goView},
     /** settlements and their plans (tests/towns.py) */
     settlements:{near:nearSettlements,roads:roadsNear},
+    /** round worlds (world/shape.ts, app/lap.ts; tests/globe.py) */
+    keepInLap,POLE_LIMIT,
     game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
     placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
     /** the economy, zones and steward (tests/economy.py); run(s) plays the rules forward s seconds in 1 s steps */

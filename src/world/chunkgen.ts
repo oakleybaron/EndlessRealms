@@ -1,12 +1,13 @@
 // world/chunkgen.ts — Builds one chunk: ground, water, roads, hedgerows, buildings and trees, with lighting baked in.
 import {BAY,abgr,lightRGB,mix} from '../core/color';
 import {clamp,smooth} from '../core/math';
-import {fbm,h32,vn} from '../core/noise';
+import {h32,vn} from '../core/noise';
+import {F,fq,ringCell,gridOf,wrapI,RING_CHUNKS} from './shape';
 import {CM,CS,CSH,PLANT_STRIDE} from './chunk';
 import {HY} from './hydro';
 import type {Chunk} from './chunk';
 import {AUT,BED,CONIF,DECID,FRESH,P} from './palette';
-import {CG,cabin,nearSettlements,roadDist,roadsNear,settledAt,bridgesNear} from './settlements';
+import {cabinGrid,cabin,nearSettlements,roadDist,roadsNear,settledAt,bridgesNear} from './settlements';
 import {ROAD_HALF} from './plan';
 import {L3,SHX,SHY} from './sun';
 import {autumnAt,gE0,gMM,gPM,gST,height,moistAt,tempAt} from './terrain';
@@ -20,6 +21,9 @@ function cobble(x:number,y:number,snowy:boolean){const q=h32(x,y,58),s=h32(x>>1,
   if(snowy)return q<.2?0xb8b6ae:0xdcdcd4;
   return q<.12?0x6f6b62:mix(s<.5?0x8e897e:0x9c978b,q<.5?0x837e73:0xa8a397,.5);}
 export function genChunk(cx,cy):Chunk{
+  cx=wrapI(cx,RING_CHUNKS); // a globe's chunk is made for its one copy (world/shape.ts)
+  // east–west frequencies of detail noise: on a globe, ones that repeat round the world (no seam)
+  const f05=fq(.05),f07=fq(.07),f09=fq(.09),f13=fq(.13),f21=fq(.21);
   const x0=cx*CS,y0=cy*CS,W1=CS+2,N=CS*CS;
   const Hm=new Float32Array(W1*W1),PM=new Float32Array(W1*W1),E0=new Float32Array(W1*W1),ST=new Float32Array(W1*W1),MM=new Float32Array(W1*W1);
   for(let j=0;j<W1;j++)for(let i=0;i<W1;i++){const k=j*W1+i;Hm[k]=height(x0+i-1,y0+j-1);PM[k]=gPM;E0[k]=gE0;ST[k]=gST;MM[k]=gMM;}
@@ -63,10 +67,10 @@ export function genChunk(cx,cy):Chunk{
   const ROCK=new Float32Array(N).fill(-99),RLIT=new Float32Array(N).fill(1),RCOL=new Int32Array(N);
   const gq=(x:number,y:number)=>{const i=Math.floor(x)-x0+WB,j=Math.floor(y)-y0+WB;return i>=0&&j>=0&&i<WW&&j<WW?j*WW+i:-1;};
   {const G=6;for(let gy=Math.floor((y0-2)/G);gy<=Math.floor((y0+CS+2)/G);gy++)for(let gx=Math.floor((x0-2)/G);gx<=Math.floor((x0+CS+2)/G);gx++){
-    const roll=h32(gx,gy,401);if(roll>.45)continue;
-    const bx=(gx+.15+.7*h32(gx,gy,402))*G,by=(gy+.15+.7*h32(gx,gy,403))*G,q=gq(bx,by);if(q<0)continue;
+    const hx=ringCell(gx,G),roll=h32(hx,gy,401);if(roll>.45)continue;
+    const bx=(gx+.15+.7*h32(hx,gy,402))*G,by=(gy+.15+.7*h32(hx,gy,403))*G,q=gq(bx,by);if(q<0)continue;
     const wet=WL[q]>-99,p=wet?(WSP[q]>.5&&WL[q]-WG[q]>.35?.45:0):(SD[q]<2.5&&SB[q]>=1?.2:0);if(roll>=p)continue;
-    const s=h32(gx,gy,404),r=.8+s*.8,hb=.6+s*.9+h32(gx,gy,405)*.4,base=wet?WL[q]-.3:WG[q],rc=h32(gx,gy,406)<.5?P.rock:P.drock;
+    const s=h32(hx,gy,404),r=.8+s*.8,hb=.6+s*.9+h32(hx,gy,405)*.4,base=wet?WL[q]-.3:WG[q],rc=h32(hx,gy,406)<.5?P.rock:P.drock;
     for(let iy=Math.floor(by-r);iy<=Math.floor(by+r);iy++)for(let ix=Math.floor(bx-r);ix<=Math.floor(bx+r);ix++){const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
       const ox=ix+.5-bx,oy=iy+.5-by,d=Math.hypot(ox,oy)/r;if(d>=1)continue;const c=lj*CS+li,qc=gq(ix,iy),z=base+hb*Math.sqrt(1-d*d);
       if(rd[c]<2||z<(WL[qc]>-99?WL[qc]:WG[qc])+.05||z<=ROCK[c])continue;
@@ -75,12 +79,12 @@ export function genChunk(cx,cy):Chunk{
     if(wet&&WDI[q]<255){const a=WDI[q]/254*Math.PI*2,fx=Math.cos(a),fy=Math.sin(a);
       for(let sw=1;sw<=5;sw++)for(let lat=-1;lat<=1;lat++){const qq=gq(bx+fx*(r+sw)-fy*lat*r*.6,by+fy*(r+sw)+fx*lat*r*.6);if(qq>=0&&WL[qq]>-99)WFO[qq]=Math.max(WFO[qq],.5*(1-sw/6));}}}
   // stepping stones: now and then a row across a shallow, gentle stream
-  const G2=34;for(let gy=Math.floor((y0-6)/G2);gy<=Math.floor((y0+CS+6)/G2);gy++)for(let gx=Math.floor((x0-6)/G2);gx<=Math.floor((x0+CS+6)/G2);gx++){
-    if(h32(gx,gy,410)>.55)continue;const px=(gx+.2+.6*h32(gx,gy,411))*G2,py=(gy+.2+.6*h32(gx,gy,412))*G2,q=gq(px,py);
+  const G2=gridOf(34);for(let gy=Math.floor((y0-6)/G2);gy<=Math.floor((y0+CS+6)/G2);gy++)for(let gx=Math.floor((x0-6)/G2);gx<=Math.floor((x0+CS+6)/G2);gx++){
+    const hx=ringCell(gx,G2);if(h32(hx,gy,410)>.55)continue;const px=(gx+.2+.6*h32(hx,gy,411))*G2,py=(gy+.2+.6*h32(hx,gy,412))*G2,q=gq(px,py);
     if(q<0||WL[q]<=-99||WWD[q]>4||WSP[q]>.7||WL[q]-WG[q]>.8||WDI[q]===255)continue;
     const a=WDI[q]/254*Math.PI*2,nx=-Math.sin(a),ny=Math.cos(a);
     for(let k=-4;k<=4;k++){const sx=px+nx*k*1.15,sy=py+ny*k*1.15,li=Math.floor(sx)-x0,lj=Math.floor(sy)-y0,qc=gq(sx,sy);if(li<0||lj<0||li>=CS||lj>=CS||qc<0||WL[qc]<=-99)continue;
-      const c=lj*CS+li,z=WL[qc]+.12+h32(li,lj+gx,413)*.06;if(z>ROCK[c]){ROCK[c]=z;RCOL[c]=h32(gx,k,414)<.5?0x8e8b82:0x9d9a90;RLIT[c]=1;}}}}
+      const c=lj*CS+li,z=WL[qc]+.12+h32(li,lj+hx,413)*.06;if(z>ROCK[c]){ROCK[c]=z;RCOL[c]=h32(hx,k,414)<.5?0x8e8b82:0x9d9a90;RLIT[c]=1;}}}}
   // openness: share of open water within ~44 units, from a coarse grid with a summed-area table
   let hasW=false;for(let k=0;k<W1*W1;k++)if(Hm[k]<0){hasW=true;break;}
   const OG=8,OR=6,ON=CS/OG+OR*2+1,SAT=new Int32Array((ON+1)*(ON+1));
@@ -98,20 +102,20 @@ export function genChunk(cx,cy):Chunk{
       wf[c]=64|Math.min(3,Math.round(WFO[q]*3))|(Math.min(3,Math.floor(WSP[q]*4))<<2)|(SB[q]<<4);continue;}
     if(h<0){const dd=-h+(BAY[((y&3)<<2)|(x&3)]-.5)*1.4,band=dd<.7?0:dd<1.8?1:dd<3.8?2:dd<8?3:dd<16?4:5;wh[c]=(h32(x,y,97)*255)|0;
       if(rd[c]<1.1){gnd[c]=top[c]=.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
-      wn[c]=-E0[k]*26+(vn(x*.05,y*.05)-.5)*.5;wf[c]=band|(vn(x*.13+7,y*.13-3)>.38?8:0)|(openAt(i,j)<<5);continue;}
+      wn[c]=-E0[k]*26+(vn(x*f05,y*.05)-.5)*.5;wf[c]=band|(vn(x*f13+7,y*.13-3)>.38?8:0)|(openAt(i,j)<<5);continue;}
     const gx=(Hm[k+1]-Hm[k-1])*.5,gy=(Hm[k+W1]-Hm[k-W1])*.5,sl=Math.hypot(gx,gy),pm=PM[k];
     const nl=1/Math.hypot(gx,gy,1),ndl=(-gx*L3.x-gy*L3.y+L3.z)*nl;
-    const t=tempAt(x,y),eff=t-h/230,snowy=eff<.3,m=moistAt(x,y),r=h32(x,y,1),n2=vn(x*.09,y*.09);
+    const t=tempAt(x,y),eff=t-h/230,snowy=eff<.3,m=moistAt(x,y),r=h32(x,y,1),n2=vn(x*f09,y*.09);
     let cc,sd;
     if(h<.95&&sl<1.4){cc=snowy?P.ssand:(h<.35?P.wet:P.sand);sd=3;}
-    else if(h>30&&!(pm>.3)){const snl=50+(t-.5)*70+(fbm(x*.018,y*.018,2)-.5)*16;
+    else if(h>30&&!(pm>.3)){const snl=50+(t-.5)*70+(F(x,y,.018,2)-.5)*16;
       if(h>snl&&sl<.75+n2*.7+(h-snl)*.008){cc=P.snow;sd=4;}else if(sl>.78){cc=h>snl-8?(n2>.55?P.rock:P.drock):P.rock;sd=1;}else if(snowy){cc=P.snow;sd=4;}else{cc=mix(P.alp,P.meadow,smooth(44,32,h));sd=1;}}
     else if(sl>1.5){if(pm>.3){cc=P.lime;sd=0;}else if(snowy&&sl<1.9){cc=P.snow;sd=4;}else{cc=P.rock;sd=1;}}
     else if(snowy){cc=P.snow;sd=4;}
-    else if(ST[k]>.45){const q=fbm(x*.03+9,y*.03,2);cc=q>.58?0x8f9672:q<.4?0xb3b475:0xa9b06c;sd=pm>.3?0:7;}
+    else if(ST[k]>.45){const q=F(x,y,.03,2,9,0);cc=q>.58?0x8f9672:q<.4?0xb3b475:0xa9b06c;sd=pm>.3?0:7;}
     else{
       cc=m<.44?mix(P.dry,P.meadow,smooth(.38,.44,m)):m>.5?mix(P.meadow,P.floor,smooth(.5,.56,m)):P.meadow;
-      if(m>.36&&m<.52&&fbm(x*.0016-70,y*.0016+33,2)>.56){const hn=fbm(x*.035+60,y*.035,2)+(r-.5)*.12;if(hn>.66)cc=r<.3?0x4f4262:P.heath;else if(hn>.62&&r<.35)cc=P.heath;}
+      if(m>.36&&m<.52&&F(x,y,.0016,2,-70,33)>.56){const hn=F(x,y,.035,2,60,0)+(r-.5)*.12;if(hn>.66)cc=r<.3?0x4f4262:P.heath;else if(hn>.62&&r<.35)cc=P.heath;}
       sd=pm>.3?0:(h>20?1:7);
     }
     if(pm>.3&&sl>1.1&&!snowy){cc=P.lime;sd=0;}
@@ -147,12 +151,12 @@ export function genChunk(cx,cy):Chunk{
   // in); stones on gravel and cobble shores. Reeds stand on the bed: the water hides their foot
   const PL:number[]=[];
   for(let c=0;c<N;c++){const i=c&CM,j=c>>CSH,x=x0+i,y=y0+j,q=(j+WB)*WW+i+WB;if(SD[q]>=99||ROCK[c]>-99||rd[c]<ROAD_HALF||occ[c]===4)continue;
-    const fresh=side[c]===11,lev=fresh?WL[q]:WG[q],eff=tempAt(x,y)-lev/230,mild=eff>.38&&lev<30,rn=vn(x*.07-3,y*.07+11)*.6+vn(x*.21+5,y*.21)*.4,hq=h32(x,y,420);
+    const fresh=side[c]===11,lev=fresh?WL[q]:WG[q],eff=tempAt(x,y)-lev/230,mild=eff>.38&&lev<30,rn=vn(x*f07-3,y*.07+11)*.6+vn(x*f21+5,y*.21)*.4,hq=h32(x,y,420);
     const px=x+.2+.6*h32(x,y,421),py=y+.2+.6*h32(x,y,422),depth=fresh?WL[q]-WG[q]:0;
     if(fresh){
       if(depth<.45&&LD[q]<2.6&&WSP[q]<.4&&SB[q]!==2&&mild&&rn>.5&&hq<.75){const cat=h32(x,y,423)<.35;PL.push(px,py,WG[q],(cat?1.2:1)+h32(x,y,424)*.4+depth,(cat?1:0)*4+((h32(x,y,425)*3)|0));
         base[c]=mix(base[c],cat?0x6b6a3a:0x75803e,.45);}
-      else if(depth>=.45&&depth<1.6&&WSP[q]<.3&&WFO[q]===0&&eff>.42&&vn(x*.05+20,y*.05-7)>.58){wf[c]|=128;
+      else if(depth>=.45&&depth<1.6&&WSP[q]<.3&&WFO[q]===0&&eff>.42&&vn(x*f05+20,y*.05-7)>.58){wf[c]|=128;
         if(hq<.55)base[c]=hq<.04?0xe8e2d6:mix(0x557f3a,0x6f9a48,h32(x,y,426));}
       else if(depth<.3&&SB[q]>=1&&WSP[q]>.3&&hq<.15)PL.push(px,py,WG[q],.22+h32(x,y,424)*.12+depth,2*4+((h32(x,y,425)*3)|0));
       continue;}
@@ -167,7 +171,7 @@ export function genChunk(cx,cy):Chunk{
   // ── buildings
   const houses=[];for(const st of sets)for(const hs of st.houses)houses.push(hs);
   for(const b of pBld)houses.push(houseOf(b));
-  for(let gy=Math.floor((y0-8)/CG);gy<=Math.floor((y0+CS+8)/CG);gy++)for(let gx=Math.floor((x0-8)/CG);gx<=Math.floor((x0+CS+8)/CG);gx++){const cb=cabin(gx,gy);if(cb)houses.push(cb);}
+  {const CG=cabinGrid();for(let gy=Math.floor((y0-8)/CG);gy<=Math.floor((y0+CS+8)/CG);gy++)for(let gx=Math.floor((x0-8)/CG);gx<=Math.floor((x0+CS+8)/CG);gx++){const cb=cabin(gx,gy);if(cb)houses.push(cb);}}
   const HS=[];
   /** a pier's deck painted over the water for far views (the model draws it close up) */
   const stampDeck=(hs:any)=>{const ca=Math.cos(hs.rot),sn=Math.sin(hs.rot),R2=Math.ceil(hs.a)+1;
@@ -225,8 +229,8 @@ export function genChunk(cx,cy):Chunk{
   const G=3,M=6,SHR=13,TREE_H=1.4,TREE_W=1.3,TRUNK=2;
   const mx0=M+(SHX>0?SHR:0),mx1=M+(SHX<0?SHR:0),my0=M+(SHY>0?SHR:0),my1=M+(SHY<0?SHR:0);
   for(let gy=Math.floor((y0-my0)/G);gy<=Math.floor((y0+CS+my1)/G);gy++)for(let gx=Math.floor((x0-mx0)/G);gx<=Math.floor((x0+CS+mx1)/G);gx++){
-    const hp=h32(gx,gy,7);if(hp>.93)continue;
-    const tx=(gx+.12+.76*h32(gx,gy,8))*G,ty=(gy+.12+.76*h32(gx,gy,9))*G;
+    const hx=ringCell(gx,G),hp=h32(hx,gy,7);if(hp>.93)continue;
+    const tx=(gx+.12+.76*h32(hx,gy,8))*G,ty=(gy+.12+.76*h32(hx,gy,9))*G;
     const m=moistAt(tx,ty),forest=smooth(.47,.53,m);
     if(hp>Math.max(.045,forest*.93))continue;
     const h=height(tx,ty),pmT=gPM,stT=gST;if(h<1.4)continue;
@@ -236,15 +240,15 @@ export function genChunk(cx,cy):Chunk{
     if(roadSegs.length&&roadDist(roadSegs,tx,ty)<2.6)continue;
     if(pBld.length&&pBld.some(b=>tx>b.x0-2.6&&tx<b.x1+2.6&&ty>b.y0-2.6&&ty<b.y1+2.6))continue;
     if(pRoads.length&&nearRoad(tx,ty))continue;
-    if(sets.length){const sa=settledAt(sets,tx,ty);if(sa&&(h32(gx,gy,55)>.06||(sa[0]===2&&!sa[2])))continue;} // the odd tree in fields and gardens, none on a square
+    if(sets.length){const sa=settledAt(sets,tx,ty);if(sa&&(h32(hx,gy,55)>.06||(sa[0]===2&&!sa[2])))continue;} // the odd tree in fields and gardens, none on a square
     if(sets.length&&houses.some(b=>Math.hypot(b.x-tx,b.y-ty)<Math.max(b.a,b.b)+2.5))continue; // nor growing through a roof
     if(pmT>.3&&Math.abs(height(tx+2,ty)-h)+Math.abs(height(tx,ty+2)-h)>3)continue;
     const t=tempAt(tx,ty),eff=t-h/230;if(h>46||(h>34&&hp>.2)||(eff<.3&&h>26))continue;
-    const hs=h32(gx,gy,10),snowyT=eff<.3,conif=snowyT||h32(gx,gy,11)<clamp(.3+(.56-eff)*2.2+h/90,0,1);
+    const hs=h32(hx,gy,10),snowyT=eff<.3,conif=snowyT||h32(hx,gy,11)<clamp(.3+(.56-eff)*2.2+h/90,0,1);
     const small=stT>.45,rr=(small?1.1+hs*.4:conif?1.6+hs*.9:2.1+hs*1.0)*TREE_W,th=(small?3.4+hs*1.6:conif?6+hs*4.5:4.2+hs*2.6)*TREE_H;
     let tc;
     if(conif)tc=CONIF[(hs*3)|0];
-    else{const a=autumnAt(tx,ty),q=h32(gx,gy,12);tc=q<a*.55?AUT[(q*7)%4|0]:DECID[(hs*3)|0];}
+    else{const a=autumnAt(tx,ty),q=h32(hx,gy,12);tc=q<a*.55?AUT[(q*7)%4|0]:DECID[(hs*3)|0];}
     const lift=conif?0:TRUNK,R2=Math.ceil(rr);
     if(tx>=x0&&tx<x0+CS&&ty>=y0&&ty<y0+CS)TR.push(tx,ty,h,(conif?0:1)+(snowyT?2:0),th+lift,rr,tc);
     for(let dy=-R2;dy<=R2;dy++)for(let dx=-R2;dx<=R2;dx++){

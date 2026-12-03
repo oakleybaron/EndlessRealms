@@ -33,6 +33,7 @@ import {shipModel,shipPose} from '../cpu/ships';
 import {buildHouse,BLADE,STOCK} from '../cpu/models';
 import {tuftSprite} from '../cpu/sprites';
 import {game} from '../../game/state';
+import {dX,ringCell} from '../../world/shape';
 import {settlementFaces,SETTLEMENT_TEXTURES,FLAME,FIRE_OFFSET} from '../models/settlement';
 import {FOGC,SKYT,SKYH,CLW,CLS,FOUND,FOAM} from '../cpu/palette';
 
@@ -202,12 +203,12 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   // distant boxes
   const fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY),FS=flatRGB(SIDEPAL.map(c=>rgbOfABGR(abgr(lightRGB(c,fsd)))));
   for(const p of[P_top,P_wall]){camU(p);if(p===P_wall)gl.uniform3fv(p.u.u_FS,FS);
-    for(const ch of farList){const L=lodOf(ch),m=boxFor(ch,L,budget());if(!m)continue;gl.uniform1f(p.u.u_lod,L);gl.uniform2f(p.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(p.u.u_orgCell,ch.cx*CS+OFF,ch.cy*CS+OFF);
+    for(const ch of farList){const L=lodOf(ch),m=boxFor(ch,L,budget());if(!m)continue;gl.uniform1f(p.u.u_lod,L);gl.uniform2f(p.u.u_org,dX(ch.cx*CS-cam.x),ch.cy*CS-cam.y);gl.uniform2i(p.u.u_orgCell,ch.cx*CS+OFF,ch.cy*CS+OFF);
       if(p===P_top){gl.bindVertexArray(m.tops);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTops);}else if(m.nWalls){gl.bindVertexArray(m.walls);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nWalls);}}}
   // near ground
   camU(P_gnd);gl.uniform3fv(P_gnd.u.u_FOUND,rgbOfABGR(FOUND));gl.uniform3fv(P_gnd.u.u_FS,FS);
   gl.uniform1i(P_gnd.u.u_gc,0);gl.uniform1i(P_gnd.u.u_inf,1);gl.uniform1i(P_gnd.u.u_fl,2);
-  for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_gnd.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(P_gnd.u.u_oc,ch.cx*CS,ch.cy*CS);
+  for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_gnd.u.u_org,dX(ch.cx*CS-cam.x),ch.cy*CS-cam.y);gl.uniform2i(P_gnd.u.u_oc,ch.cx*CS,ch.cy*CS);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,m.gc);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,m.inf);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,m.fl);
     gl.bindVertexArray(m.ground);gl.drawElements(gl.TRIANGLES,N_IDX,gl.UNSIGNED_SHORT,0);}
   // buildings, sails, ships
@@ -219,7 +220,7 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   // screen, and only roof tips and chimneys would poke up from the bottom edge
   const nearCut=cam.closeView?cam.closeView.cut:-1e9;
   for(const ch of nearList){const Bl=ch.bld;if(!Bl.length)continue;let hasMill=false;
-    for(let i=0;i<Bl.length;i+=BLD_STRIDE){const ox=Bl[i]-cam.x,oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d+Math.hypot(Bl[i+2],Bl[i+3])<nearCut)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
+    for(let i=0;i<Bl.length;i+=BLD_STRIDE){const ox=dX(Bl[i]-cam.x),oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d+Math.hypot(Bl[i+2],Bl[i+3])<nearCut)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
       if(Bl[i+8]===4)hasMill=true;
       const id=Bl[i+10]*7+Bl[i+8];let m=bldMeshes.get(id);
       if(!m){if(!budget())continue;m=buildMesh(buildHouse(Array.from(Bl.subarray(i,i+BLD_STRIDE))),Bl[i],Bl[i+1]);bldMeshes.set(id,m);
@@ -233,30 +234,30 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
       gl.bindVertexArray(dynVao);gl.drawArrays(gl.TRIANGLES,0,v.length/STRIDE);}}
   // buildings going up (pre-lit like the building models)
   gl.uniform1i(P_model.u.u_lit,0);gl.uniform2f(P_model.u.u_nrot,1,0);gl.uniformMatrix4fv(P_model.u.u_m,false,translate(0,0,0));
-  for(const st of constructionSites()){const d=(st.x-cam.x)*fx+(st.y-cam.y)*fy;if(d<-14||d>FAR)continue;
+  for(const st of constructionSites()){const d=dX(st.x-cam.x)*fx+(st.y-cam.y)*fy;if(d<-14||d>FAR)continue;
     const at=siteAtlas(st.id,st.texs),v:number[]=[];pushFaces(v,st.faces,at,cam.x,cam.y);gl.uniform1i(P_model.u.u_cl,cloudAt(st.x,st.y));
     gl.bindTexture(gl.TEXTURE_2D,at.tex);gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);
     gl.bindVertexArray(dynVao);gl.drawArrays(gl.TRIANGLES,0,v.length/STRIDE);}
   // the player's settlement: banner and campfire (lit like the ships)
   gl.uniform1i(P_model.u.u_lit,1);gl.uniform1i(P_model.u.u_cl,0);gl.uniform2f(P_model.u.u_nrot,1,0);
   let fire:number[]|null=null;const town=game.settlement;
-  if(town){const x=town.cell[0]+.5,y=town.cell[1]+.5,d=(x-cam.x)*fx+(y-cam.y)*fy;
+  if(town){const x=town.cell[0]+.5,y=town.cell[1]+.5,d=dX(x-cam.x)*fx+(y-cam.y)*fy;
     if(d>-10&&d<FAR){const gz=groundAt(x,y)??0,fxw=x+FIRE_OFFSET[0],fyw=y+FIRE_OFFSET[1],gzF=groundAt(fxw,fyw)??gz,v:number[]=[];
       pushFaces(v,settlementFaces(x,y,gz,t,gzF),townAtlas,cam.x,cam.y);gl.uniformMatrix4fv(P_model.u.u_m,false,translate(0,0,0));gl.uniform1i(P_model.u.u_cl,cloudAt(x,y));
       gl.bindTexture(gl.TEXTURE_2D,townAtlas.tex);gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);
       gl.bindVertexArray(dynVao);gl.drawArrays(gl.TRIANGLES,0,v.length/STRIDE);gl.uniform1i(P_model.u.u_cl,0);fire=[fxw,fyw,gzF];}}
   const foam=rgbOfABGR(FOAM),pts:number[]=[];
-  for(const sh of SHIPS){const ox=sh.x-cam.x,oy=sh.y-cam.y,d=ox*fx+oy*fy;if(d<-10||d>FAR)continue;
+  for(const sh of SHIPS){const ox=dX(sh.x-cam.x),oy=sh.y-cam.y,d=ox*fx+oy*fy;if(d<-10||d>FAR)continue;
     const m=shipMeshes[sh.v]||(shipMeshes[sh.v]=buildMesh(shipModel(sh.v)));const ps=shipPose(sh);
     gl.uniformMatrix4fv(P_model.u.u_m,false,new Float32Array([ps.c,ps.s,0,0,-ps.s,ps.c,ps.rl,0,0,0,1,0,ox,oy,ps.z,1]));gl.uniform2f(P_model.u.u_nrot,ps.c,ps.s);
     gl.bindTexture(gl.TEXTURE_2D,m.atlas);gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.count);
     for(const tp of sh.trail){const age=t-tp.t;if(age>8)continue;const a=(1-age/8)*.8,spread=1.5+age*1.1,px=-Math.sin(tp.hd),py=Math.cos(tp.hd);
-      for(const sd of[-1,1])for(let k=-1;k<=1;k++){const wx=tp.x+px*spread*sd+Math.cos(tp.hd)*k*.6-cam.x,wy=tp.y+py*spread*sd+Math.sin(tp.hd)*k*.6-cam.y,dz=wx*fx+wy*fy;if(dz<.5)continue;
+      for(const sd of[-1,1])for(let k=-1;k<=1;k++){const wx=dX(tp.x+px*spread*sd+Math.cos(tp.hd)*k*.6-cam.x),wy=tp.y+py*spread*sd+Math.sin(tp.hd)*k*.6-cam.y,dz=wx*fx+wy*fy;if(dz<.5)continue;
         const X=Math.round(W/2+(wx*rx+wy*ry)*f/dz),Y=Math.round(hz+cam.z*f/dz);if(X<0||Y<0||X>=W||Y>=H)continue;pts.push(X,Y,dz,foam[0],foam[1],foam[2],a);}}}
   // billboards: trees and hedges per near chunk, then tufts around the feet
   camU(P_bb);gl.uniform1i(P_bb.u.u_atlas,0);gl.uniform1i(P_bb.u.u_emit,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex());
   gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);gl.uniform1f(P_bb.u.u_cut,cam.closeView?cam.closeView.cut:0);gl.uniform1i(P_bb.u.u_fade,1);
-  for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_bb.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(P_bb.u.u_oc,ch.cx*CS,ch.cy*CS);
+  for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_bb.u.u_org,dX(ch.cx*CS-cam.x),ch.cy*CS-cam.y);gl.uniform2i(P_bb.u.u_oc,ch.cx*CS,ch.cy*CS);
     if(m.trees){gl.bindVertexArray(m.trees);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTrees);}
     if(m.hedges){gl.bindVertexArray(m.hedges);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nHedges);}
     // plants by the water are small: they don't dissolve near the camera like trees
@@ -273,7 +274,7 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
       gl.uniform1f(P_bb.u.u_cut,0);}}
   if(fire){const bx=Math.floor(cam.x),by=Math.floor(cam.y),r=spriteRect(FLAME[Math.floor(t*8)%3]);
     gl.uniform1i(P_bb.u.u_emit,1);gl.uniform1i(P_bb.u.u_flip,0);gl.uniform2f(P_bb.u.u_org,bx-cam.x,by-cam.y);gl.uniform2i(P_bb.u.u_oc,bx,by);
-    gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([fire[0]-bx,fire[1]-by,fire[2]+.05,.95,...r]),gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([dX(fire[0]-bx),fire[1]-by,fire[2]+.05,.95,...r]),gl.DYNAMIC_DRAW);
     gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,1);gl.uniform1i(P_bb.u.u_emit,0);}
   // wake foam last, blended, depth-tested
   if(pts.length){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);camU(P_pts);
@@ -288,9 +289,9 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   gl.bindVertexArray(null);
   blit(T.colB!,S,false);
 }
-const dist=(c:Chunk)=>Math.hypot((c.cx+.5)*CS-cam.x,(c.cy+.5)*CS-cam.y);
+const dist=(c:Chunk)=>Math.hypot(dX((c.cx+.5)*CS-cam.x),(c.cy+.5)*CS-cam.y);
 /** distant chunks use coarser boxes, close to how sparsely the CPU view samples at that range */
-const lodOf=(c:Chunk)=>{const dx=Math.max(0,Math.abs(cam.x-(c.cx+.5)*CS)-CS/2),dy=Math.max(0,Math.abs(cam.y-(c.cy+.5)*CS)-CS/2),d=Math.hypot(dx,dy);return d<180?1:d<320?2:4;};
+const lodOf=(c:Chunk)=>{const dx=Math.max(0,Math.abs(dX(cam.x-(c.cx+.5)*CS))-CS/2),dy=Math.max(0,Math.abs(cam.y-(c.cy+.5)*CS)-CS/2),d=Math.hypot(dx,dy);return d<180?1:d<320?2:4;};
 function neighboursReady(ch:Chunk){for(const[dx,dy]of[[1,0],[0,1],[1,1],[-1,0],[0,-1],[-1,-1],[1,-1],[-1,1]])if(!chunks.get(ck(ch.cx+dx,ch.cy+dy)))return false;return true;}
 const translate=(x:number,y:number,z:number)=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1]);
 function cloudLevelJS(ix:number,iy:number,t:number){const cox=Math.floor(t*7),coy=Math.floor(t*3.2);
@@ -302,15 +303,15 @@ function tuftList(fx:number,fy:number,rx:number,ry:number,f:number,W:number):num
   const det=cam.closeView,out:number[]=[],CRr=17,CG=.8,bx=Math.floor(cam.x),by=Math.floor(cam.y);
   const ox0=det?det.x:cam.x,oy0=det?det.y:cam.y,R=det?det.r:CRr;if(R<=0)return out;
   for(let gy=Math.floor((oy0-R)/CG);gy<=Math.floor((oy0+R)/CG);gy++)for(let gx=Math.floor((ox0-R)/CG);gx<=Math.floor((ox0+R)/CG);gx++){
-    const hp=h32(gx,gy,70);if(hp>.42)continue;
-    const wx=(gx+.1+.8*h32(gx,gy,71))*CG,wy=(gy+.1+.8*h32(gx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1)continue;
+    const hx=ringCell(gx,CG),hp=h32(hx,gy,70);if(hp>.42)continue;
+    const wx=(gx+.1+.8*h32(hx,gy,71))*CG,wy=(gy+.1+.8*h32(hx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1)continue;
     if(det?(wx-ox0)**2+(wy-oy0)**2>R*R:d>CRr)continue;
     const lat=ox*rx+oy*ry,sx=W/2+lat*f/d;if(sx<-20||sx>W+20)continue;
     const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
     if(g<.15||sd===2||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue; // no tufts on paths, snow, cliffs, buildings
     if(Math.hypot(gndAt(ix+1,iy)-g,gndAt(ix,iy+1)-g)>CLIFF_SLOPE)continue; // nor on ground drawn as rock
     let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
-    const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(gx,gy,73)*.4:cls===4?.4:.28+h32(gx,gy,73)*.24;
+    const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(hx,gy,73)*.4:cls===4?.4:.28+h32(hx,gy,73)*.24;
     const r=spriteRect(tuftSprite(cls,((gx*3+gy)&3)%3));out.push(wx-bx,wy-by,z,ht,...r);}
   return out;
 }

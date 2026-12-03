@@ -7,6 +7,7 @@ import {settlers} from '../game/settlers';
 import {groundAt} from '../world/stream';
 import {personSprite} from './cpu/sprites';
 import type {Tex} from './gl/models';
+import {nearX} from '../world/shape';
 
 /** how tall a person stands, units (a house wall is 2.6) */
 export const PERSON_H=1.75;
@@ -14,7 +15,8 @@ export interface Shown { x:number; y:number; z:number; tex:Tex }
 /** people within r of (x, y) at time t, as seen along the camera's forward (fx, fy) and right (rx, ry) */
 export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:number,rx:number,ry:number):Shown[]{
   const out:Shown[]=[];
-  const each=(ps:ReturnType<typeof settlers>)=>{for(const p of ps){const q=poseAt(p,t);if(!q||Math.abs(q.x-x)>r||Math.abs(q.y-y)>r)continue;
+  // the player's settlers live where the settlement is; on a globe they're shown at their copy nearest (x, y)
+  const each=(ps:ReturnType<typeof settlers>)=>{for(const p of ps){const q0=poseAt(p,t);if(!q0)continue;const q={...q0,x:nearX(q0.x,x)};if(Math.abs(q.x-x)>r||Math.abs(q.y-y)>r)continue;
     const z=groundAt(q.x,q.y);if(z===null)continue;
     const a=q.dx*fx+q.dy*fy,l=q.dx*rx+q.dy*ry,tool=q.act===2||q.act===3;
     const view=!tool&&Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;

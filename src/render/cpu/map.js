@@ -1,4 +1,5 @@
 // render/cpu/map.js — CPU renderer — the map view: oblique column march with reflections and cloud shadows, tap picking.
+import {dX} from '../../world/shape';
 import {clock} from '../../app/state';
 import {BAY,abgr,lightRGB,mixPix,mulPix} from '../../core/color';
 import {h32} from '../../core/noise';
@@ -93,7 +94,7 @@ function rastOrtho(A,B,C,tex,lf){
 export function mapPolys(list){ // list of {pts(world xyz uv), tex, lf, n, dbl}; projected with the map's oblique camera, far to near
   const{Rx,Ry,Fx,Fy,cx,cy}=MV,DX=Fx*FZ,DY=Fy*FZ,DZ=-FY;
   const items=[];for(const q of list){if(!q.dbl&&q.n&&q.n[0]*DX+q.n[1]*DY+q.n[2]*DZ>=0)continue;let dep=0;
-    const V=q.pts.map(p=>{const dx=p[0]-MC.x,dy=p[1]-MC.y,v=dx*Fx+dy*Fy;dep+=v;return[cx+dx*Rx+dy*Ry,cy-v*FY-p[2]*FZ,p[3],p[4]];});items.push([dep/V.length,V,q]);}
+    const V=q.pts.map(p=>{const dx=dX(p[0]-MC.x),dy=p[1]-MC.y,v=dx*Fx+dy*Fy;dep+=v;return[cx+dx*Rx+dy*Ry,cy-v*FY-p[2]*FZ,p[3],p[4]];});items.push([dep/V.length,V,q]);}
   items.sort((a,b)=>b[0]-a[0]);
   for(const[,V,q]of items)for(let i=1;i<V.length-1;i++)rastOrtho(V[0],V[i],V[i+1],q.tex,q.lf);
 }

@@ -1,5 +1,6 @@
 // game/state.ts — the persistent game state: everything a save file holds beyond the world seed.
 // Plain data only (no DOM, no renderer types), so it serialises directly and ports as-is.
+import { nearX } from '../world/shape';
 
 export interface Settlement {
   /** banner position: a whole-number grid square */
@@ -40,6 +41,10 @@ export function newGameState(seed: number): GameState {
 
 /** The live game state. Replace its contents with load(), never the object itself (other modules hold it). */
 export const game: GameState = newGameState(0);
+
+/** an x from the views (picking, the player) in the settlement's frame: on a round world (world/shape.ts) its copy
+ *  nearest the banner, so the rules compare positions as if the world were flat around the settlement */
+export const atSettlement = (x: number) => game.settlement ? nearX(x, game.settlement.cell[0]) : x;
 
 type Listener = (what: string) => void;
 const listeners: Listener[] = [];

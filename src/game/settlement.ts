@@ -1,6 +1,7 @@
 // game/settlement.ts — founding (and, until the first building, moving) the player's settlement.
 // Rules only: callers pass a spot, get a verdict or a state change. See docs/DESIGN.md for the numbers.
 import { game, changed } from './state';
+import { dX, wrapX } from '../world/shape';
 import { groundInfo } from '../world/water';
 import { nearSettlements, roadsNear, roadDist } from '../world/settlements';
 import { chunkAt } from '../world/stream';
@@ -37,9 +38,9 @@ export function foundingCheck(ix: number, iy: number): Verdict {
   for (const [ox, oy] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) {
     const ch = chunkAt(Math.floor(x + ox), Math.floor(y + oy))!; if (seen.has(ch)) continue; seen.add(ch);
     const T = ch.trees;
-    for (let i = 0; i < T.length; i += TREE_STRIDE) if (Math.hypot(T[i] - x, T[i + 1] - y) < TREE_CLEAR + T[i + 5] * .3) return { ok: false, reason: 'A tree is in the way.' };
+    for (let i = 0; i < T.length; i += TREE_STRIDE) if (Math.hypot(dX(T[i] - x), T[i + 1] - y) < TREE_CLEAR + T[i + 5] * .3) return { ok: false, reason: 'A tree is in the way.' };
     // buildings and roads of the generated world
-    const B = ch.bld; for (let i = 0; i < B.length; i += BLD_STRIDE) if (Math.hypot(B[i] - x, B[i + 1] - y) < 8) return { ok: false, reason: 'Too close to a building.' };
+    const B = ch.bld; for (let i = 0; i < B.length; i += BLD_STRIDE) if (Math.hypot(dX(B[i] - x), B[i + 1] - y) < 8) return { ok: false, reason: 'Too close to a building.' };
   }
   if (roadDist(roadsNear(x - 4, y - 4, x + 4, y + 4), x, y) < 2.5) return { ok: false, reason: 'That’s a road.' };
   return { ok: true };
@@ -51,7 +52,8 @@ export function foundSettlement(ix: number, iy: number): Verdict {
   if (game.settlement && game.settlement.locked) return { ok: false, reason: 'Your settlement is already established.' };
   const v = foundingCheck(ix, iy); if (!v.ok) return v;
   const moved = !!game.settlement;
-  game.settlement = { cell: [ix, iy], radius: game.settlement?.radius || CLAIM_RADIUS, level: 1, locked: false, foundedAt: game.settlement?.foundedAt || new Date().toISOString() };
+  game.settlement = { cell: [wrapX(ix), iy], // on a round world, the banner's one copy (world/shape.ts)
+    radius: game.settlement?.radius || CLAIM_RADIUS, level: 1, locked: false, foundedAt: game.settlement?.foundedAt || new Date().toISOString() };
   startEconomy();
   changed(moved ? 'settlement-moved' : 'settlement-founded');
   return { ok: true };

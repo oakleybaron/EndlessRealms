@@ -158,15 +158,36 @@ published as its own page for reviewing assets and scenery. Views are picked wit
 chunks (find the spots that have what is to be shown, then a dry place to stand facing them); update the list,
 rebuild, republish. The real game is published separately, once the director has seen the showcase.
 
-## World shape (groundwork, not in the game yet)
+## World shape (round worlds)
 
-`world/shape.ts` holds the world's shape: `'plane'` (endless, the game today) or `'globe'` (wraps east–west every
-`GLOBE.C` units, polar ice past `±GLOBE.Y`), set by `initWorld(seed, shape)`. Terrain noise goes through its `F`
-and `R` wrappers, which call plain `fbm`/`ridged` on a plane (bit-identical to before) and the periodic `pfbm`/
-`pridged` (`core/noise.ts`, lattice repeating every P cells) on a globe, so the land meets itself seamlessly.
-On a globe `terrain.ts globeLand` adds continents and the polar ice rise, and `tempAt` follows latitude
-(`latOf`). Still to wrap before the game can use it: every other world hash keyed by position (settlement anchors
-and ids, hydro cells, trees, routes), keys for player edits, frozen seas, and a shape stored per save.
+`world/shape.ts` holds the world's shape: `'plane'` (endless: worlds from before, #seed visits) or `'globe'` (new
+worlds: wraps east–west every `GLOBE.C` = 61,440 units, ice past `±GLOBE.Y`), set by `initWorld(seed, shape)` on
+every thread (workers get it with the seed) and stored in the save (`SaveFile.shape`; missing means plane). Every
+helper there is the identity on a plane, so plane worlds stay bit for bit (the goldens).
+
+A globe has one copy, x in [-C/2, C/2), and the rules that keep it seamless are:
+- **Terrain and climate** canonicalise x on entry (`height`, `tempAt`, `moistAt`, `autumnAt`), and their noise
+  repeats once round (`F`/`R` → `pfbm`/`pridged`). `globeLand` adds continents, the ice caps and the ice wall at
+  latitude 1.08–1.1; `tempAt` follows latitude.
+- **Worked out over an area, keyed by the one copy:** chunks (`stream.ts ck` wraps cx; `genChunk` makes the
+  canonical chunk), water regions (`water.ts regionKey`; `waterAt`/`waterDist` canonicalise x and read a neighbour
+  region over the line at the point moved to that region's copy).
+- **Placed on a grid, hashed round the world:** grids are sizes the circumference is a whole number of (`gridOf`:
+  anchors 256, cabins 320, stepping stones 32; chunks, regions, trees, rocks already are), and cell hashes and ids
+  use `ringCell`, so a settlement, road or tree one lap over comes out the same (worked out separately, equal to
+  floating-point noise). Road A* grain is hashed the same way; the road cache keys on the lap.
+- **Detail noise** of x uses frequencies that repeat round (`fq` for `vn`; `F` for fbm), so colours have no seam.
+- **Player edits** are read at their copy nearest the chunk (`edits.ts buildingsNear`, `roadsIn`; road cells
+  keyed by their one copy). The rules keep positions in the settlement's frame (`state.ts atSettlement`: inputs
+  from picking or the player move to their copy nearest the banner).
+- **Views draw everything at its copy nearest the camera:** `dX(world − camera)` wherever a chunk origin, record,
+  model face, site, ship or person is placed (both renderers, projections, `pushFaces`); settlers via `nearX`. The
+  GL map's slot table holds each chunk's copy nearest the focus, and its water patterns use the square's one copy.
+- **The scene stays on the one copy:** `app/lap.ts keepInLap` (start of each frame) wraps the explorer, the map's
+  focus and the ships, and holds them inside the ice (`POLE_LIMIT`). Nothing on screen moves when it happens.
+- `tests/globe.py` checks generation across the date line (terrain, water, settlements and roads seen from either
+  side), the views from both sides in both renderers, walking over it, a building across it, the poles, and which
+  shape opens.
 
 ## Data
 

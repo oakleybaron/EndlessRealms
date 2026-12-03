@@ -3,6 +3,7 @@
 //   node build.mjs --dev    readable build (no minification) for debugging
 //   node build.mjs --gl-test  dist/gl-test.html: same game with the frame-time overlay on
 //   node build.mjs --showcase dist/showcase.html: the showcase (app/showcase.ts): fixed world, named views, no saving
+//   --out=path writes the page there instead
 import * as esbuild from 'esbuild';
 import fs from 'fs';
 const dev=process.argv.includes('--dev'),glTest=process.argv.includes('--gl-test'),showcase=process.argv.includes('--showcase');
@@ -19,7 +20,8 @@ if(/<\/script/i.test(js))js=js.replace(/<\/script/gi,'<\\/script');
 const shell=fs.readFileSync('web/index.html','utf8');
 if(!shell.includes('/*__BUNDLE__*/'))throw new Error('web/index.html is missing the /*__BUNDLE__*/ marker');
 fs.mkdirSync('dist',{recursive:true});
-const out=glTest?'dist/gl-test.html':showcase?'dist/showcase.html':'dist/index.html';
+const outArg=process.argv.find(a=>a.startsWith('--out=')); // --out=path: write elsewhere (e.g. while the suite reads dist/)
+const out=outArg?outArg.slice(6):glTest?'dist/gl-test.html':showcase?'dist/showcase.html':'dist/index.html';
 let page=shell.replace('/*__BUNDLE__*/',()=>js);if(showcase)page=page.replace(/<title>[^<]*<\/title>/,'<title>Endless Realm — showcase</title>');
 fs.writeFileSync(out,page);
 console.log(`${out}  ${(fs.statSync(out).size/1024).toFixed(1)} KB  (worker ${(workerSrc.length/1024).toFixed(1)} KB)${dev?'  [dev]':''}`);

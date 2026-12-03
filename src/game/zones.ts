@@ -1,7 +1,7 @@
 // game/zones.ts — zones painted in the settlement: which squares are for homes, farmland or work. Once the
 // Steward's Hall stands, the steward's builders fill them (game/steward.ts). Rules and data only; the brush tool is
 // ui/zones.ts. Stored in the save as flat x,y pairs per kind; a map from square to kind is kept alongside.
-import { game, changed } from './state';
+import { game, changed, atSettlement } from './state';
 import { BUILDING_TYPES } from './buildingTypes';
 import type { BuildingKey } from './buildingTypes';
 import { groundInfo } from '../world/water';
@@ -24,7 +24,7 @@ function map() {
   for (const z of ZONE_KINDS) { const c = game.zones[z] || []; for (let i = 0; i < c.length; i += 2) cache.set(key(c[i], c[i + 1]), z); }
   return cache;
 }
-export const zoneAt = (x: number, y: number): ZoneKind | null => map().get(key(x, y)) || null;
+export const zoneAt = (x: number, y: number): ZoneKind | null => map().get(key(atSettlement(x), y)) || null;
 export const zoneCells = (z: ZoneKind) => (game.zones[z] || []) as number[];
 export const hasZones = () => ZONE_KINDS.some(z => zoneCells(z).length > 0);
 
@@ -34,6 +34,7 @@ export const zonesUnlocked = () => (game.buildings as { type: BuildingKey; work:
 /** paints (or with null, clears) the squares within r of (x, y) that lie in the claim and on dry land; returns how many changed */
 export function paintZone(kind: ZoneKind | null, x: number, y: number, r: number): number {
   const s = game.settlement; if (!s) return 0;
+  x = atSettlement(x);
   const m = map(), sx = s.cell[0] + .5, sy = s.cell[1] + .5;
   let n = 0;
   for (let j = Math.floor(y - r); j <= Math.ceil(y + r); j++) for (let i = Math.floor(x - r); i <= Math.ceil(x + r); i++) {

@@ -6,11 +6,12 @@
 import {gl} from './core';
 import {CS} from '../../world/chunk';
 import type {Chunk} from '../../world/chunk';
+import {isGlobe,RING_CHUNKS} from '../../world/shape';
 
 export const SLOTS=32,N=SLOTS*CS,BLK=16,NB=N/BLK,VOID_H=-10;
 export const W={top:null as WebGLTexture|null,col:null as WebGLTexture|null,inf:null as WebGLTexture|null,
   hmax:null as WebGLTexture|null,slot:null as WebGLTexture|null};
-const held:(Chunk|null)[]=new Array(SLOTS*SLOTS).fill(null);
+const held:(Chunk|null)[]=new Array(SLOTS*SLOTS).fill(null),heldX=new Int32Array(SLOTS*SLOTS);
 const raw=new Float32Array(NB*NB).fill(VOID_H),dil=new Float32Array(NB*NB).fill(VOID_H);
 
 function tex(internal:number,w:number,h:number){const t=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,internal,w,h);
@@ -21,20 +22,24 @@ function init(){
   gl.bindTexture(gl.TEXTURE_2D,W.hmax);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,NB,NB,gl.RED,gl.FLOAT,dil);
 }
 const infTmp=new Uint8Array(CS*CS*4);
-/** Makes sure every given chunk is resident; returns how many were uploaded. */
-export function ensureResident(list:(Chunk|null)[]):number{
+/** Makes sure every given chunk is resident; returns how many were uploaded. On a globe a chunk is held as its copy
+ *  nearest chunk column nearCx (the slot table records that copy's index, which is what the march asks for; the
+ *  slots themselves repeat round the world, 960 being a whole number of 32) */
+export function ensureResident(list:(Chunk|null)[],nearCx=0):number{
   if(!W.top)init();let n=0;
-  for(const ch of list){if(!ch)continue;const s=(ch.cy&31)*SLOTS+(ch.cx&31);if(held[s]===ch)continue;upload(ch,s);n++;}
+  for(const ch of list){if(!ch)continue;const s=(ch.cy&31)*SLOTS+(ch.cx&31),lx=isGlobe()?ch.cx+RING_CHUNKS*Math.round((nearCx-ch.cx)/RING_CHUNKS):ch.cx;
+    if(held[s]===ch){if(heldX[s]!==lx){heldX[s]=lx;gl.bindTexture(gl.TEXTURE_2D,W.slot);gl.texSubImage2D(gl.TEXTURE_2D,0,ch.cx&31,ch.cy&31,1,1,gl.RG_INTEGER,gl.INT,new Int32Array([lx,ch.cy]));}continue;}
+    upload(ch,s,lx);n++;}
   return n;
 }
-function upload(ch:Chunk,s:number){
-  held[s]=ch;const x0=(ch.cx&31)*CS,y0=(ch.cy&31)*CS;
+function upload(ch:Chunk,s:number,lx:number){
+  held[s]=ch;heldX[s]=lx;const x0=(ch.cx&31)*CS,y0=(ch.cy&31)*CS;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   gl.bindTexture(gl.TEXTURE_2D,W.top);gl.texSubImage2D(gl.TEXTURE_2D,0,x0,y0,CS,CS,gl.RED,gl.FLOAT,ch.top);
   gl.bindTexture(gl.TEXTURE_2D,W.col);gl.texSubImage2D(gl.TEXTURE_2D,0,x0,y0,CS,CS,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(ch.col.buffer,ch.col.byteOffset,CS*CS*4));
   for(let c=0;c<CS*CS;c++){const w=ch.wn[c];infTmp[c*4]=ch.side[c];infTmp[c*4+1]=ch.wf[c];infTmp[c*4+2]=ch.wh[c];infTmp[c*4+3]=Math.floor((w-Math.floor(w))*256)&255;}
   gl.bindTexture(gl.TEXTURE_2D,W.inf);gl.texSubImage2D(gl.TEXTURE_2D,0,x0,y0,CS,CS,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,infTmp);
-  gl.bindTexture(gl.TEXTURE_2D,W.slot);gl.texSubImage2D(gl.TEXTURE_2D,0,ch.cx&31,ch.cy&31,1,1,gl.RG_INTEGER,gl.INT,new Int32Array([ch.cx,ch.cy]));
+  gl.bindTexture(gl.TEXTURE_2D,W.slot);gl.texSubImage2D(gl.TEXTURE_2D,0,ch.cx&31,ch.cy&31,1,1,gl.RG_INTEGER,gl.INT,new Int32Array([lx,ch.cy]));
   // block maxima for this chunk, then re-dilate the blocks it can influence
   const bx0=x0/BLK,by0=y0/BLK,k=CS/BLK;
   for(let by=0;by<k;by++)for(let bx=0;bx<k;bx++){let m=VOID_H;for(let y=0;y<BLK;y++)for(let x=0;x<BLK;x++){const t=ch.top[(by*BLK+y)*CS+bx*BLK+x];if(t>m)m=t;}raw[(by0+by)*NB+bx0+bx]=Math.max(m,0);}

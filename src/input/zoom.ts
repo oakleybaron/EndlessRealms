@@ -3,6 +3,7 @@
 // device pixels per world unit at the focus, so things keep their width at the hand-over. There is no resting
 // place between the map's closest zoom and the close view's furthest stop: zooming into that gap glides down to
 // the close view's home distance, and zooming out of it glides back up to the map.
+import {nearX} from '../world/shape';
 import {app} from '../app/state';
 import {clamp} from '../core/math';
 import {game} from '../game/state';
@@ -49,7 +50,7 @@ export function closeAt(d:number){setZoomNow(uOf(d));snapClose();}
 /** picking a build tool: glide into the close view, over the settlement if the focus is away from it */
 export function swoopClose(){
   const s=game.settlement;
-  if(s){const x=s.cell[0]+.5,y=s.cell[1]+.5,dist=Math.hypot(MC.x-x,MC.y-y);
+  if(s){const x=nearX(s.cell[0]+.5,MC.x),y=s.cell[1]+.5,dist=Math.hypot(MC.x-x,MC.y-y);
     if(dist>s.radius+8){if(dist>300){MC.x=x;MC.y=y;goto=null;snapClose();}else goto=[x,y];}}
   if(!headingClose())zoom.t=uOf(CLOSE.home);
 }
@@ -60,7 +61,7 @@ export function tickZoom(dt:number){
   sync();
   const L=Math.log(zoom.t/zoom.u);
   if(L){const step=Math.max(Math.abs(L)*Math.min(1,dt*6),dt*2.5);zoom.u=Math.abs(L)<=step?zoom.t:zoom.u*Math.exp(Math.sign(L)*step);apply();}
-  if(goto){const k=Math.min(1,dt*4);MC.x+=(goto[0]-MC.x)*k;MC.y+=(goto[1]-MC.y)*k;if(Math.hypot(goto[0]-MC.x,goto[1]-MC.y)<.2)goto=null;}
+  if(goto){const k=Math.min(1,dt*4),gx=nearX(goto[0],MC.x);MC.x+=(gx-MC.x)*k;MC.y+=(goto[1]-MC.y)*k;if(Math.hypot(gx-MC.x,goto[1]-MC.y)<.2)goto=null;}
 }
 /** shows the current zoom: the map's pixel scale, or the close view's distance */
 function apply(){
