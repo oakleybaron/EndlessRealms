@@ -174,11 +174,21 @@ surprising details, rich lighting, long view distance, an interactive world and 
   several falls. Falls are 5–14 units high and a point of interest.
 - **Wading:** you walk on the bed of rivers and lakes, at most chest deep, slower above the knee and slower still
   above the waist.
+- **Rivers reach the sea and lakes:** a river runs on into the sea (its bed cut below sea level, its banks sloping
+  down to a beach) or into the lake it feeds, with no strip of land between.
+- **Life by the water (step 5):** reeds and cattails grow in clumps along shallow, slow, mild-climate edges and in
+  the shallows within a few squares of the shore (never across a whole pond); lily pads (round leaves with a notch,
+  the odd white or pink flower) float on still water 0.4–1.6 deep; boulders stand in rapids with foam trailing
+  behind them and on gravel and cobble banks, and block you; small stones lie on gravel shores; now and then a row
+  of stepping stones crosses a shallow stream. Plants stand on the bed, so the water hides their feet.
+- **Showcase for feedback:** a separate page, the real game on a fixed world with a strip of named views ("Reedy
+  pond", "Rapids", "Waterfall"…), used to show new assets and scenery before they go into the game.
 - **Your realm on 4038400:** your claim is dry; the nearest stream runs about 30 units from the banner.
 - **Plan:** (1) the water layer for the whole world, with tests — **done**; (2) terrain fits the rivers, banks and
   beds — **done**; (3) water drawn in both renderers, wading, and the settlement, road, bridge and building rules —
   **done** (your own roads can't cross water yet: bridges you build come later); (4) the water shader — depth, flow,
-  foam, falls and the bed showing through are **in**; lily pads and polish to come; (5) rocks, reeds and cattails.
+  foam, falls, the bed showing through and lily pads — **done**; (5) rocks, reeds and cattails — **done**, shown in the
+  showcase first.
 
 ## Open questions
 

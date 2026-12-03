@@ -16,7 +16,7 @@ import {settlementFaces,FLAME,FIRE_OFFSET} from '../models/settlement';
 import {constructionSites} from '../models/construction';
 import {CALM,CEDGE,CLS,CLW,FOAM,FOAM2,FOGC,FOUND,GLINT,RIVC,SKYH,SKYT,WC,WLINE} from './palette';
 import {shipPolys} from './ships';
-import {hedgeSprite,treeSprite,tuftSprite} from './sprites';
+import {hedgeSprite,plantSprite,treeSprite,tuftSprite} from './sprites';
 import {CM,CS,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
 import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/stream';
@@ -182,6 +182,10 @@ export function renderFPV(overlay=null){
   for(let cy=h0y;cy<=h1y;cy++)for(let cx=h0x;cx<=h1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.hedge.length)continue;const Hg=ch.hedge;
     for(let i=0;i<Hg.length;i+=4){const ox=Hg[i]-cam.x,oy=Hg[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-30||sx>W+30)continue;
       const ht=1.7+Hg[i+3]*.18;list.push(d,sx,hz+(cam.z-Hg[i+2])*sc,ht*sc,200,0,Hg[i+3],Hg[i],Hg[i+1]);}}
+  // plants by the water (world/chunk.ts plants)
+  for(let cy=h0y;cy<=h1y;cy++)for(let cx=h0x;cx<=h1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.plants.length)continue;const Pl=ch.plants;
+    for(let i=0;i<Pl.length;i+=5){const ox=Pl[i]-cam.x,oy=Pl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
+      list.push(d,sx,hz+(cam.z-Pl[i+2])*sc,Pl[i+3]*sc,400,0,Pl[i+4],Pl[i],Pl[i+1]);}}
   // grass tufts around the camera (first person) or around the close view's focus
   const CRr=17,CG=.8,det=cam.closeView,tx0=det?det.x:cam.x,ty0=det?det.y:cam.y,TR=det?det.r:CRr;
   if(TR>0)for(let gy=Math.floor((ty0-TR)/CG);gy<=Math.floor((ty0+TR)/CG);gy++)for(let gx=Math.floor((tx0-TR)/CG);gx<=Math.floor((tx0+TR)/CG);gx++){
@@ -198,7 +202,7 @@ export function renderFPV(overlay=null){
   if(fire){const ox=fire[0]-cam.x,oy=fire[1]-cam.y,d=ox*fx+oy*fy;if(d>.6){const sc=f/d;list.push(d,W/2+(ox*rx+oy*ry)*sc,hz+(cam.z-fire[2]-.05)*sc,.95*sc,300,0,Math.floor(clock.time*8)%3,fire[0],fire[1]);}}
   const n=list.length/9,ord=new Int32Array(n).map((_,i)=>i);ord.sort((a,b)=>list[b*9]-list[a*9]);
   for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
-    const sp=kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
+    const sp=kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
     const X0=Math.max(0,Math.ceil(x0)),X1=Math.min(W-1,Math.floor(x0+ws)),Y0=Math.max(0,Math.ceil(y0)),Y1=Math.min(H-1,Math.floor(by));if(X1<X0||Y1<Y0)continue;
     const fg=d>70?Math.pow((d-70)/(FAR-70),1.25):0,wx=(list[q+7]|0)+OFF,wy=(list[q+8]|0)+OFF,fade=(kind<100||kind===200)&&d<FADE1?clamp((d-FADE0)/(FADE1-FADE0),0,1):1;
     const cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;

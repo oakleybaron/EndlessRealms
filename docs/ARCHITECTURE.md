@@ -106,9 +106,21 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   a settlement exists and where roads between settlements run; the settlement is then sited within 110 units of its
   anchor, beside water but clear of it, with a spur road to the anchor. Roads drop water crossings longer than a
   bridge by sampling only near the chunk being made. So generating a chunk reads water at most `GEN_REACH` away.
+- **Life by the water (`chunkgen.ts`):** boulders (in rapids, with foam wakes, and on gravel and cobble banks) and
+  rows of stepping stones are raised rock squares, so every view and the walking rules see them as ground; reeds,
+  cattails and small stones are records in `chunk.plants`, drawn as billboards (GL per near chunk, CPU in the sprite
+  list); lily pads are a flag on fresh water squares that the GL water shader draws (the map gets their colour baked).
 - **Renderers:** the GL ground shader draws fresh water itself (depth bands over the bed, flow streaks, foam,
   waterfalls on steep faces, a crisp water line where banks rise out of it); the map march animates it per cell;
   the software renderer shows the baked colours.
+
+## Showcase
+
+`node build.mjs --showcase` builds `dist/showcase.html`: the game opened on a fixed world (`app/showcase.ts`, seed
+4038400) as a visit, with a strip of named views (first person, close view or map) and a note for each. It is
+published as its own page for reviewing assets and scenery. Views are picked with small search scripts over generated
+chunks (find the spots that have what is to be shown, then a dry place to stand facing them); update the list,
+rebuild, republish. The real game is published separately, once the director has seen the showcase.
 
 ## Data
 

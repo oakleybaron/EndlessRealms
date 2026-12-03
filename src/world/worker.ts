@@ -13,5 +13,5 @@ self.onmessage=(e:MessageEvent)=>{
   if(d.drop){dropRegions(d.drop[0],d.drop[1],d.drop[2]);return;}
   if(d.region){const r=computeRegion(d.region[0],d.region[1]);installRegion(r);(self as unknown as Worker).postMessage({region:r,selfComputed:stats.computed});return;}
   const c=genChunk(d.cx,d.cy);c.v=edits().version;
-  (self as unknown as Worker).postMessage(c,[c.top.buffer,c.col.buffer,c.side.buffer,c.wn.buffer,c.wf.buffer,c.wh.buffer,c.gnd.buffer,c.gcol.buffer,c.trees.buffer,c.bld.buffer,c.hedge.buffer]);
+  (self as unknown as Worker).postMessage(c,[c.top.buffer,c.col.buffer,c.side.buffer,c.wn.buffer,c.wf.buffer,c.wh.buffer,c.gnd.buffer,c.gcol.buffer,c.trees.buffer,c.bld.buffer,c.hedge.buffer,c.plants.buffer]);
 };

@@ -1,4 +1,4 @@
-// render/cpu/sprites.js — CPU renderer — pixel-art sprites for trees, grass tufts and hedges.
+// render/cpu/sprites.js — CPU renderer — pixel-art sprites for trees, grass tufts, hedges and plants by the water.
 import {abgr,mix} from '../../core/color';
 import {TAU,mulberry32} from '../../core/math';
 import {h32} from '../../core/noise';
@@ -55,5 +55,23 @@ export function tuftSprite(cls,variant){
   else{const n=cls===3?5:7;for(let k=0;k<n;k++){let x=1.5+R()*(w-3);const bh=Math.max(3,Math.round(h*(.45+R()*.55))),lean=(R()-.5)*.5,c=pal[(R()*3)|0];
     for(let q=0;q<bh;q++){const y=h-1-q,xi=Math.round(x+lean*q);if(xi>=0&&xi<w)b[y*w+xi]=abgr(q===bh-1?pal[2]:q<2?pal[1]:c);}}
     if(cls===0&&variant===2)for(let k=0;k<2;k++){const x=2+((R()*(w-4))|0),y=(R()*3)|0;b[y*w+x]=abgr([0xf4f1e4,0xf2d14a,0xec8fb0][(R()*3)|0]);}}
+  s={w,h,px:b};SPR.set(key,s);return s;
+}
+/** plants by the water (world/chunk.ts PLANT): 0 reeds, 1 cattails (reeds with brown seed heads), 2 a few stones */
+const REED=[0x6f7f3a,0x58682e,0x8f9a52],REEDTIP=[0xb2a868,0xc4b67a],STONE=[0x8a8d88,0x75776f,0xa6a69c];
+export function plantSprite(kind,variant){
+  const key=-(1000+kind*8+variant);let s=SPR.get(key);if(s)return s;
+  const R=mulberry32(kind*131+variant*17+5);let w,h,b;
+  if(kind===2){ // stones: two to four rounded pebbles, lit from the upper left
+    w=12;h=6;b=new Uint32Array(w*h);const n=2+((R()*3)|0);
+    for(let k=0;k<n;k++){const cx=1.5+R()*(w-3),rx=1+R()*1.6,ry=.9+R()*1.1,c=STONE[(R()*3)|0];
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=(x+.5-cx)/rx,dy=(y+.5-(h-ry))/ry;if(dx*dx+dy*dy>1)continue;
+        b[y*w+x]=abgr(dx+dy<-.6?mix(c,0xe2e0d6,.35):dx+dy>.7?mix(c,0x3a3c3a,.35):c);}}}
+  else{ // reeds: thin blades, some arching; cattails add stiff stalks with a brown head below the tip
+    w=12;h=26;b=new Uint32Array(w*h);const n=7+((R()*4)|0);
+    for(let k=0;k<n;k++){const x0=1.5+R()*(w-3),bh=Math.round(h*(.45+R()*.55)),lean=(R()-.5)*.35,curl=(R()-.5)*.012,c=REED[(R()*3)|0];
+      for(let q=0;q<bh;q++){const y=h-1-q,xi=Math.round(x0+lean*q+curl*q*q);if(xi<0||xi>=w)continue;b[y*w+xi]=abgr(q>bh-3?REEDTIP[(R()*2)|0]:q<3?0x4a5628:c);}}
+    if(kind===1)for(let k=0;k<2+((R()*2)|0);k++){const x=2+((R()*(w-4))|0),top=(R()*5)|0;
+      for(let y=top;y<h;y++)b[y*w+x]=abgr(y<top+2?0x8f9a52:0x5e6a30);for(let y=top+2;y<top+7&&y<h;y++){b[y*w+x]=abgr(y===top+2?0x7a5634:0x5a3c22);if(x+1<w)b[y*w+x+1]=abgr(0x6b4a2a);}}}
   s={w,h,px:b};SPR.set(key,s);return s;
 }

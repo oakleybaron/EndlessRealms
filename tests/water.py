@@ -6,7 +6,7 @@
 - lakes: a broad shallow lake keeps no more than a pond; a deep one at most AMAX cells
 - the big lake by the banner on 4038400 stays (option C), and queries find water there
 - chunks by the banner: fresh water squares, no wall of water above the land beside it (a few at lake outlets),
-  no trees or generated buildings in water
+  no trees or generated buildings in water; lily pads, reeds, cattails and stones present, none on buildings
 - time: one region within BUDGET seconds (the page's main thread; workers do this in the game)
 usage: python3 tests/water.py <html>"""
 import sys, os
@@ -57,12 +57,13 @@ CHUNKS = "()=>{" + COMMON + """
   const r=window.__realm,C=[];for(let cy=-10;cy<=-4;cy++)for(let cx=-7;cx<=-1;cx++)C.push(r.gen(cx,cy));
   const at=new Map();for(const c of C)at.set(c.cx+','+c.cy,c);
   const cell=(x,y)=>{const c=at.get((x>>6)+','+(y>>6));return c?[c,((y&63)<<6)|(x&63)]:null;};
-  let fresh=0,walls=0,trees=0,houses=0,beds=[0,0,0,0];
-  for(const c of C)for(let k=0;k<4096;k++){if(c.side[k]!==11)continue;fresh++;beds[(c.wf[k]>>4)&3]++;const x=c.cx*64+(k&63),y=c.cy*64+(k>>6),wl=c.gnd[k];
+  let fresh=0,walls=0,trees=0,houses=0,beds=[0,0,0,0],lilies=0,plants=[0,0,0],plantsOnBuildings=0;
+  for(const c of C){const P=c.plants;for(let i=0;i<P.length;i+=5){plants[P[i+4]>>2]++;const q=cell(Math.floor(P[i]),Math.floor(P[i+1]));if(q&&q[0].side[q[1]]>=8&&q[0].side[q[1]]<11)plantsOnBuildings++;}}
+  for(const c of C)for(let k=0;k<4096;k++){if(c.side[k]!==11)continue;fresh++;beds[(c.wf[k]>>4)&3]++;if(c.wf[k]&128)lilies++;const x=c.cx*64+(k&63),y=c.cy*64+(k>>6),wl=c.gnd[k];
     for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const q=cell(x+dx,y+dy);if(!q)continue;const[d,j]=q;if(d.side[j]===11||d.top[j]<0||d.side[j]===2)continue;if(d.gnd[j]<wl-.3)walls++;}}
   const wetAt=(x,y)=>{const q=cell(Math.floor(x),Math.floor(y));return q&&q[0].side[q[1]]===11;};
   for(const c of C){const T=c.trees;for(let i=0;i<T.length;i+=7)if(wetAt(T[i],T[i+1]))trees++;const B=c.bld;for(let i=0;i<B.length;i+=11)if(wetAt(B[i],B[i+1]))houses++;}
-  return{fresh,walls,trees,houses,beds};}"""
+  return{fresh,walls,trees,houses,beds,lilies,plants,plantsOnBuildings};}"""
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
@@ -84,6 +85,8 @@ with sync_playwright() as p:
             r = pg.evaluate(CHUNKS)
             check(r["fresh"] > 500 and r["walls"] < 40 and r["trees"] == 0 and r["houses"] == 0,
                   f"chunks by the banner: {r['fresh']} fresh water squares (beds sand/gravel/cobbles/mud {r['beds']}), {r['walls']} water walls, {r['trees']} trees and {r['houses']} buildings in water")
+            check(r["lilies"] > 0 and r["plants"][0] > 0 and r["plants"][1] > 0 and r["plants"][2] > 0 and r["plantsOnBuildings"] == 0,
+                  f"life by the water: {r['lilies']} lily squares, reeds/cattails/stones {r['plants']}, {r['plantsOnBuildings']} on buildings")
             r = pg.evaluate(BIG_LAKE)
             check(r["wet"] and r["lakeArea"] > 60000, f"the big lake stays: level {r['wl']}, about {r['lakeArea']} square units, water distance {r['dist']:.0f}")
         check(not errs, f"page errors {errs[:2]}")

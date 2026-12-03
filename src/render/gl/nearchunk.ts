@@ -3,13 +3,13 @@
 // for tree and hedge billboards.
 import {gl} from './core';
 import {spriteRect} from './spriteatlas';
-import {CS,CSH,CM,TREE_STRIDE,HEDGE_STRIDE} from '../../world/chunk';
+import {CS,CSH,CM,TREE_STRIDE,HEDGE_STRIDE,PLANT_STRIDE} from '../../world/chunk';
 import type {Chunk} from '../../world/chunk';
 import {chunkAt} from '../../world/stream';
-import {treeSprite,hedgeSprite} from '../cpu/sprites';
+import {treeSprite,hedgeSprite,plantSprite} from '../cpu/sprites';
 
 export interface NearMesh { ground:WebGLVertexArrayObject; heights:WebGLBuffer; gc:WebGLTexture; inf:WebGLTexture; fl:WebGLTexture;
-  trees:WebGLVertexArrayObject|null; nTrees:number; hedges:WebGLVertexArrayObject|null; nHedges:number; bufs:WebGLBuffer[]; complete:boolean }
+  trees:WebGLVertexArrayObject|null; nTrees:number; hedges:WebGLVertexArrayObject|null; nHedges:number; plants:WebGLVertexArrayObject|null; nPlants:number; bufs:WebGLBuffer[]; complete:boolean }
 
 const L=CS+1,B=CS+2;
 let index:WebGLBuffer|null=null;const N_IDX=CS*CS*6;
@@ -58,12 +58,15 @@ export function buildNear(ch:Chunk):NearMesh{
   for(let i=0;i<T.length;i+=TREE_STRIDE){const sp=treeSprite(T[i+3],T[i+6],((T[i]*7+T[i+1]*13)&3)%3),r=spriteRect(sp);tl.push(T[i]-ox,T[i+1]-oy,T[i+2],T[i+4],...r);}
   const Hg=ch.hedge,hl:number[]=[];
   for(let i=0;i<Hg.length;i+=HEDGE_STRIDE){const r=spriteRect(hedgeSprite(Hg[i+3]));hl.push(Hg[i]-ox,Hg[i+1]-oy,Hg[i+2],1.7+Hg[i+3]*.18,...r);}
-  let trees=null,hedges=null;
+  const Pl=ch.plants,pl:number[]=[];
+  for(let i=0;i<Pl.length;i+=PLANT_STRIDE){const r=spriteRect(plantSprite(Pl[i+4]>>2,Pl[i+4]&3));pl.push(Pl[i]-ox,Pl[i+1]-oy,Pl[i+2],Pl[i+3],...r);}
+  let trees=null,hedges=null,plants=null;
+  if(pl.length){const b=billboards(pl);plants=b.vao;bufs.push(b.buf);}
   if(tl.length){const b=billboards(tl);trees=b.vao;bufs.push(b.buf);}
   if(hl.length){const b=billboards(hl);hedges=b.vao;bufs.push(b.buf);}
   return {ground,heights,gc:mkTex(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(gc.buffer)),inf:mkTex(gl.RGBA8UI,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,inf),
-    fl:mkTex(gl.RGBA32F,gl.RGBA,gl.FLOAT,fl),trees,nTrees:tl.length/8,hedges,nHedges:hl.length/8,bufs,complete};
+    fl:mkTex(gl.RGBA32F,gl.RGBA,gl.FLOAT,fl),trees,nTrees:tl.length/8,hedges,nHedges:hl.length/8,plants,nPlants:pl.length/8,bufs,complete};
 }
-export function freeNear(m:NearMesh){gl.deleteVertexArray(m.ground);if(m.trees)gl.deleteVertexArray(m.trees);if(m.hedges)gl.deleteVertexArray(m.hedges);
+export function freeNear(m:NearMesh){gl.deleteVertexArray(m.ground);if(m.trees)gl.deleteVertexArray(m.trees);if(m.hedges)gl.deleteVertexArray(m.hedges);if(m.plants)gl.deleteVertexArray(m.plants);
   for(const b of m.bufs)gl.deleteBuffer(b);for(const t of[m.gc,m.inf,m.fl])gl.deleteTexture(t);}
 export {N_IDX};

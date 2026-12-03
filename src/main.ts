@@ -16,6 +16,7 @@ import {app,clock} from './app/state';
 import {height} from './world/terrain';
 import {computeRegion,HY} from './world/hydro';
 import {waterAt,waterDist,ensureRegions,stats as waterStats} from './world/water';
+import {SHOWCASE,showcaseUI,go as goView} from './app/showcase';
 import {probe,findSet,genChunk} from './world/generator';
 import {chunks,queue,inflight,WORKERS,pumpGen} from './world/stream';
 import {buildClouds} from './render/cpu/clouds';
@@ -51,7 +52,7 @@ function setRenderer(r:string){
   app.renderer=r==='gl'&&glReady?'gl':'cpu';
 }
 /** build-time defaults (see build.mjs --gl-test) */
-declare const __DEFAULT_RENDERER__:string, __DEBUG_HUD__:boolean;
+declare const __DEFAULT_RENDERER__:string, __DEBUG_HUD__:boolean, __SHOWCASE__:boolean;
 const wantRenderer=/(^|[#&])gl\b/.test(location.hash)?'gl':/(^|[#&])cpu\b/.test(location.hash)?'cpu':__DEFAULT_RENDERER__;
 
 // frame-time overlay (F3, #debug, or always on in the GL test build)
@@ -106,7 +107,9 @@ whenConflict(()=>say('Saved on another device — reload to continue there'));
 async function boot(){
   // 1. which realm: the newest save (this browser or your account), a #seed=N visit, or a new world
   $('pct').textContent='';
-  const session=await openSession(urlSeed());
+  // the showcase build opens its own world as a visit (app/showcase.ts): nothing is saved, no realm menu
+  const session=__SHOWCASE__?{seed:SHOWCASE.seed,save:null}:await openSession(urlSeed());
+  if(__SHOWCASE__){store.where='none';$('menuBtn').style.display='none';}
   startWorld(session.seed);
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
@@ -115,13 +118,14 @@ async function boot(){
   // 2. where to start: the saved view, else above a stretch of coast
   const fresh=!session.save||(!session.save.state.settlement&&!session.save.view.player.placed&&session.save.view.camera.x===0&&session.save.view.camera.y===0);
   if(!fresh)applyView(session.save!.view);
+  else if(__SHOWCASE__){MC.x=SHOWCASE.views[0].x;MC.y=SHOWCASE.views[0].y;P.x=MC.x;P.y=MC.y;}
   else{const st=findStart();MC.x=st[0];MC.y=st[1]+40;P.x=MC.x;P.y=MC.y;}
   document.body.classList.remove('fpv');document.body.classList.add('map');resize();
   initZoom(fresh?0:session.save!.view.camera.close||0);
   lastView=JSON.stringify(currentView());updateTown();showHint();
   draw();const total=Math.max(1,queue.length),pct=$('pct');
   const step=()=>{pumpGen();draw();const left=queue.length+inflight;pct.textContent=Math.round(100*(1-left/total))+'%';
-    if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);}};
+    if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);if(__SHOWCASE__)showcaseUI($('hint'));}};
   step();
   // test/debug handle (used by tests/golden.py and the screenshot scripts)
   dbg.__realm={get SEED(){return SEED},SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,walkAt,wadeAt,probe,findSet,
@@ -133,6 +137,8 @@ async function boot(){
     step(dt:number){clock.time+=dt;if(app.mode==='map')updateMap(dt);else updateFPV(dt);},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
+    /** showcase views (app/showcase.ts) */
+    showcase:{views:SHOWCASE.views,go:goView},
     game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
     placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
     /** CSS pixel position of a world point in the map view, overview or close (tests) */

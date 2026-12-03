@@ -72,7 +72,14 @@ vec3 freshColor(vec2 p,float depth,int f,int dir,float dith,float res){
   if(dp<.22){c=mixPix(u_FR[0],u_BEDW[bed],.55);
     if(bed==1||bed==2){ivec2 q=ivec2(floor(p*res*.5));float r=h32(q.x,q.y,66);if(r<.2)c=mulPix(c,vec3(.84));else if(r>.9)c=mixPix(c,vec3(.86,.85,.8),.3);}}
   else if(dp<.6)c=mixPix(u_FR[1],u_BEDW[bed],.2);else c=u_FR[dp<1.2?2:dp<2.2?3:4];
-  return freshFx(c,p,f,dir,res);}
+  c=freshFx(c,p,f,dir,res);
+  // lily pads (flag 128, world/chunk.ts LILIES): round leaves with a notch, a darker rim, now and then a flower
+  if((f&128)!=0&&depth>=.4){ivec2 q=ivec2(floor(p/1.1));float hp=h32(q.x,q.y,81);
+    if(hp<.62){vec2 cc=(vec2(q)+.22+.56*vec2(h32(q.x,q.y,82),h32(q.x,q.y,83)))*1.1,dv=p-cc;float rr=.27+.2*h32(q.x,q.y,84),d=length(dv);
+      if(d<rr){float da=abs(mod(atan(dv.y,dv.x)-h32(q.x,q.y,85)*6.2832+3.1416,6.2832)-3.1416);
+        if(da>.32||d<rr*.25){c=d>rr-.07?vec3(.24,.4,.19):h32(int(floor(p.x*res)),int(floor(p.y*res)),86)>.7?vec3(.44,.6,.28):vec3(.33,.5,.23);
+          if(hp<.08&&d<.11)c=hp<.04?vec3(.95,.94,.89):vec3(.91,.63,.72);}}}}
+  return c;}
 // a waterfall face: the sheet falls in vertical lanes across the face (g: the face's slope), with white streaks
 vec3 fallColor(vec2 p,float z,vec2 g,float res){vec2 n=normalize(vec2(-g.y,g.x));float lane=floor(dot(p,n)*res),hl=h32(int(lane),9,71);
   vec3 c=fract(z*.45+u_t*(1.1+hl*.8)+hl*5.)<.55?u_FALL:u_FALL2;

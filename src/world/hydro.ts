@@ -178,7 +178,11 @@ export function computeRegion(rx:number,ry:number,keepWindow=false):WaterRegion&
     if(u>=0){const[ux,uy]=node(u),fu=fallAt(u,k);p0x=(ux+nx)/2;p0y=(uy+ny)/2;L0=fu?Wk:(RL[u]+Wk)/2;w0=(riverWidth(acc[u])+wk)/2;f0=fu?1:0;
       // the foot of a fall: a plunge pool, deeper and wider the higher the fall
       if(fu){pool=Math.min(2.5,.6+(RL[u]-Wk)*.12);w0*=1.35;}}
-    const p2x=(nx+dx)/2,p2y=(ny+dy)/2,fd=fallAt(k,d),L2=fd?Wk:(Wk+RL[d])/2,w2=(wk+riverWidth(acc[d]))/2;
+    let p2x=(nx+dx)/2,p2y=(ny+dy)/2,fd=fallAt(k,d),L2=fd?Wk:(Wk+RL[d])/2,w2=(wk+riverWidth(acc[d]))/2;
+    // a mouth: the river runs on into the sea (to below sea level, half a cell past the sea cell) or the lake (at its
+    // level), so no strip of land is left between them
+    if(!fd&&H[d]<0){p2x=dx+(dx-nx)*.5;p2y=dy+(dy-ny)*.5;L2=-.3;w2=wk*1.2;}
+    else if(!fd&&lake(d)){p2x=dx;p2y=dy;L2=F[d];}
     const rap=!fd&&RL[k]-RL[d]>HY.RAPID*dist(k,d)?Math.min(.6,.15+(RL[k]-RL[d])/dist(k,d)):0;
     const B=(t:number)=>[(1-t)*(1-t)*p0x+2*(1-t)*t*nx+t*t*p2x,(1-t)*(1-t)*p0y+2*(1-t)*t*ny+t*t*p2y];
     const lev=(t:number)=>t<.5?L0+(Wk-L0)*t*2:Wk+(L2-Wk)*(t-.5)*2,wid=(t:number)=>t<.5?w0+(wk-w0)*t*2:wk+(w2-wk)*(t-.5)*2;

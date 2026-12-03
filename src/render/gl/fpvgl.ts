@@ -254,7 +254,9 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);gl.uniform1f(P_bb.u.u_cut,cam.closeView?cam.closeView.cut:0);gl.uniform1i(P_bb.u.u_fade,1);
   for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_bb.u.u_org,ch.cx*CS-cam.x,ch.cy*CS-cam.y);gl.uniform2i(P_bb.u.u_oc,ch.cx*CS,ch.cy*CS);
     if(m.trees){gl.bindVertexArray(m.trees);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTrees);}
-    if(m.hedges){gl.bindVertexArray(m.hedges);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nHedges);}}
+    if(m.hedges){gl.bindVertexArray(m.hedges);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nHedges);}
+    // plants by the water are small: they don't dissolve near the camera like trees
+    if(m.plants){gl.uniform1i(P_bb.u.u_fade,0);gl.bindVertexArray(m.plants);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nPlants);gl.uniform1i(P_bb.u.u_fade,1);}}
   const tufts=tuftList(fx,fy,rx,ry,f,W);
   gl.uniform1f(P_bb.u.u_cut,0);gl.uniform1i(P_bb.u.u_fade,0);
   if(tufts.length){gl.uniform2f(P_bb.u.u_org,-cam.x+Math.floor(cam.x),-cam.y+Math.floor(cam.y));gl.uniform2i(P_bb.u.u_oc,Math.floor(cam.x),Math.floor(cam.y));
