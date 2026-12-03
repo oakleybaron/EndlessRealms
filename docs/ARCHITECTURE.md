@@ -158,6 +158,16 @@ published as its own page for reviewing assets and scenery. Views are picked wit
 chunks (find the spots that have what is to be shown, then a dry place to stand facing them); update the list,
 rebuild, republish. The real game is published separately, once the director has seen the showcase.
 
+## World shape (groundwork, not in the game yet)
+
+`world/shape.ts` holds the world's shape: `'plane'` (endless, the game today) or `'globe'` (wraps east–west every
+`GLOBE.C` units, polar ice past `±GLOBE.Y`), set by `initWorld(seed, shape)`. Terrain noise goes through its `F`
+and `R` wrappers, which call plain `fbm`/`ridged` on a plane (bit-identical to before) and the periodic `pfbm`/
+`pridged` (`core/noise.ts`, lattice repeating every P cells) on a globe, so the land meets itself seamlessly.
+On a globe `terrain.ts globeLand` adds continents and the polar ice rise, and `tempAt` follows latitude
+(`latOf`). Still to wrap before the game can use it: every other world hash keyed by position (settlement anchors
+and ids, hydro cells, trees, routes), keys for player edits, frozen seas, and a shape stored per save.
+
 ## Data
 
 `world/chunk.ts` documents the chunk format: per-cell arrays (heights, colours, water flags) and flat record

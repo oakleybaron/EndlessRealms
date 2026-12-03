@@ -4,8 +4,10 @@
 // thread (main thread and each generation worker) before using anything in world/ or core/noise.
 import {initNoise} from '../core/noise';
 import {height,gPM,gMM,gST,gSEA,tempAt} from './terrain';
+import {world} from './shape';
 
-export function initWorld(seed: number): void { initNoise(seed); }
+/** start a world: its seed, and its shape (world/shape.ts; 'plane' unless asked) */
+export function initWorld(seed: number, shape: 'plane' | 'globe' = 'plane'): void { initNoise(seed); world.shape = shape; }
 
 /** Terrain sample with the intermediate fields height() computed (used by tools, tests and spawn search). */
 export function probe(x: number, y: number) {
