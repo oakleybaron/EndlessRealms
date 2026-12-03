@@ -42,8 +42,8 @@ with sync_playwright() as p:
     check(J("()=>window.__realm.game.roads.length") > 0, f"an automatic road was laid ({J('()=>window.__realm.game.roads.length/2')} squares) {dbg}")
     settle(800)
     c = J(CH, hs[0] + 1, hs[1] + 1); check(c["top"] == c["gnd"], f"the site is levelled bare ground while building: {c}")
-    pg.wait_for_timeout(4000); settle(800)
-    check(J("()=>window.__realm.buildings()[0].work") >= 3, "construction finishes")
+    J("()=>window.__realm.run(60)"); settle(800)  # the founding household's two workers build it (game/economy.ts)
+    check(J("()=>window.__realm.buildings()[0].work") >= 40, "construction finishes")
     c = J(CH, hs[0] + 1, hs[1] + 1); check(2000000 + 1 in c["ids"] and c["top"] > c["gnd"] + 2, f"the finished house is part of the world: {c}")
     # manual roads
     J("()=>{const r=window.__realm;r.game.settings.roadMode='manual';}")
@@ -53,7 +53,7 @@ with sync_playwright() as p:
     # persistence
     pg.evaluate("dispatchEvent(new Event('pagehide'))"); pg.wait_for_timeout(300)
     load("#cpu")
-    check(J("()=>window.__realm.buildings().length") == 1 and J("()=>window.__realm.buildings()[0].work") >= 3, "the house survives a reload")
+    check(J("()=>window.__realm.buildings().length") == 1 and J("()=>window.__realm.buildings()[0].work") >= 40, "the house survives a reload")
     J("([x,y])=>{const r=window.__realm;r.setCruise(false);r.MC.x=x;r.MC.y=y;r.zoom(5)}", bx, by); settle(800)
     c = J(CH, hs[0] + 1, hs[1] + 1); check(2000000 + 1 in c["ids"], "and is in the world after reloading")
     # demolish
@@ -61,10 +61,10 @@ with sync_playwright() as p:
     c = J(CH, hs[0] + 1, hs[1] + 1); check(not any(i >= 2000000 for i in c["ids"]), f"demolished buildings leave the world: {c['ids']}")
     check(not J("()=>window.__realm.game.settlement.locked"), "with no buildings left the banner can move again")
     # every type has a working model: place each on a fresh claim spot via the rules, finish, and build its model
-    J("()=>{const r=window.__realm;r.game.settings.roadMode='auto'}")
+    J("()=>{const r=window.__realm;r.game.settings.roadMode='auto';Object.assign(r.game.resources,{wood:400,stone:200});r.game.households=4}")
     placed = J("""([bx,by])=>{const r=window.__realm,out={};for(const k of['house','field','lumber','storehouse','quarry']){
       for(let i=0;i<5000&&!out[k];i++){const a=i*2.39996,d=4+i*.004,x=Math.round(bx+Math.cos(a)*d),y=Math.round(by+Math.sin(a)*d);for(const ro of[0,1]){if(r.placementCheck(k,[x,y],ro).ok){r.placeBuilding(k,[x,y],ro);out[k]=[x,y,ro];break;}}}}
-      r.tickConstruction(30);return out}""", bx, by)
+      r.run(120);return out}""", bx, by)
     check(all(k in placed for k in ['house', 'field', 'lumber', 'storehouse']), f"house, field, lumber camp and storehouse fit in the claim: {list(placed)}")
     settle(1200)
     J("([x,y])=>{const r=window.__realm;r.enterFPV(x,y,false)}", bx, by + 3); settle(1500)

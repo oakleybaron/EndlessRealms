@@ -220,6 +220,28 @@ with an old lighthouse, and villages outside the walls).
 - **Gameplay hooks:** districts will carry their shops and services (smith, market, inn, temple); in the unleveled
   world, danger and reward belong to places (a wildness that rises away from roads and towns and in rough country).
 
+## Decisions: settlement economy, zones and scale (2026-12-02, night)
+
+- **First gameplay pass: the settlement economy.** People, food and housing, wood and stone, production that
+  depends on the land, and builders who use real materials from your stockpile. The adventurer loop comes next.
+- **People:** households of 5 (2 workers, 3 dependants), one per house. Your founding party is one household
+  camping at the banner. Settlers arrive while there is a free house and food is not running short; when food runs
+  out, households leave. The claim grows with the population.
+- **Jobs:** fields, lumber camps and quarries need workers; idle workers are builders. Production depends on the
+  land: fields on fertile, moist, mild ground; lumber camps on the trees around them; quarries on rock and slope.
+  Storehouses raise how much can be kept. All numbers in one table (`game/economy.ts`), per minute of play; the
+  game only runs while open.
+- **Building costs are paid when a site is laid out**; builders then put in the work (a crew of idle workers).
+- **The Steward's Hall** (the admin building) unlocks zones: once it stands, you paint zones and the steward's
+  builders put up the right buildings in them by themselves, as materials and workers allow.
+- **Zones are painted** with a round brush in the close view, inside the claim: homes (houses), farmland (fields),
+  and work (lumber camps by trees, quarries on hillsides, storehouses). The steward builds what the settlement is
+  shortest of: houses when homes are full, fields when food is short, storehouses when stores are nearly full.
+- **Scale is proportionate** (about 5 people per house; a church or a smith needs a few hundred people): a farmstead
+  is one household and its hands; a hamlet 5–10 houses with no church; a village 25–50 houses with a church and a
+  smithy; a town 150–300 houses with a market and an inn; a city 800+ buildings in a walled core. Fields and
+  distances are shortened so the world stays walkable.
+
 ## Open questions
 
 - References for later: dungeon generation, https://github.com/majidmanzarpour/threejs-procedural-dungeon (when we

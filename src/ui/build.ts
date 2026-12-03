@@ -5,6 +5,7 @@
 import {BUILDING_TYPES,BUILD_ORDER} from '../game/buildingTypes';
 import type {BuildingKey} from '../game/buildingTypes';
 import {placementCheck,placeBuilding,footprint,demolish,buildingAt,toggleRoad,typeOf} from '../game/build';
+import {landQuality,qualityWord,JOBS} from '../game/economy';
 import type {Building} from '../game/build';
 import {game,onChange,changed} from '../game/state';
 import {app} from '../app/state';
@@ -23,9 +24,13 @@ const $=(id:string)=>document.getElementById(id)!;
 let key:BuildingKey='house',rot=0,center:[number,number]|null=null,locked=false,verdict:{ok:boolean,reason?:string}={ok:false};
 const corner=():[number,number]=>{const t=BUILDING_TYPES[key],W=rot&1?t.d:t.w,D=rot&1?t.w:t.d;return[center![0]-Math.floor(W/2),center![1]-Math.floor(D/2)];};
 function check(){if(!center){ghost.rect=null;render();return;}const c=corner();verdict=placementCheck(key,c,rot);ghost.rect=footprint(BUILDING_TYPES[key],c,rot);ghost.ok=verdict.ok;render();}
+/** what the land promises a field, lumber camp or quarry here, e.g. " · good soil" */
+const LAND:Partial<Record<BuildingKey,string>>={field:'soil',lumber:'timber',quarry:'stone'};
+function landNote(){if(!center||!verdict.ok||!LAND[key])return'';const f=footprint(BUILDING_TYPES[key],corner(),rot);return` · ${qualityWord(landQuality(key,f.x0,f.y0,f.x1,f.y1))} ${LAND[key]}`;}
+const costNote=(t:typeof BUILDING_TYPES[BuildingKey])=>` (${Object.entries(t.cost).map(([r,n])=>`${n} ${r}`).join(', ')}${JOBS[t.key]?`; ${JOBS[t.key]!.workers} worker${JOBS[t.key]!.workers>1?'s':''}`:''})`;
 function render(){const t=BUILDING_TYPES[key],a=/^[aeiou]/i.test(t.name)?'an':'a';
-  const text=!center?(touch?`Tap where the ${t.name.toLowerCase()} goes.`:`Point at where the ${t.name.toLowerCase()} goes.`)
-    :!verdict.ok?verdict.reason!:locked?`Build ${a} ${t.name.toLowerCase()} here?`:'Click to choose this spot · R rotates';
+  const text=!center?(touch?`Tap where the ${t.name.toLowerCase()} goes${costNote(t)}.`:`Point at where the ${t.name.toLowerCase()} goes${costNote(t)}.`)
+    :!verdict.ok?verdict.reason!:locked?`Build ${a} ${t.name.toLowerCase()} here?${landNote()}`:`Click to choose this spot · R rotates${landNote()}`;
   bar({text,ok:'Build',okEnabled:!!(center&&verdict.ok&&locked),rotate:true},build,rotate);}
 function rotate(){rot=(rot+1)&3;check();}
 function build(){if(!center||!verdict.ok)return;const r=placeBuilding(key,corner(),rot);
@@ -70,7 +75,7 @@ for(const k of BUILD_ORDER){const b=$('b-'+k);buttons.set(k,b);b.addEventListene
 buttons.set('road',$('b-road'));$('b-road').addEventListener('click',()=>{if(activeTool()===roadTool){setTool(null);return;}begin();ghost.mode='road';setTool(roadTool);pressed('road');
   bar({text:touch?'Tap squares to lay or lift road.':'Click squares to lay or lift road.',cancel:'Done'});});
 buttons.set('demolish',$('b-demolish'));$('b-demolish').addEventListener('click',()=>{if(activeTool()===demolishTool){setTool(null);return;}begin();ghost.mode='demolish';setTool(demolishTool);pressed('demolish');showDemolish();});
-addHotkey(e=>{if(app.mode!=='map'||!game.settlement||e.repeat)return false;const i=['Digit1','Digit2','Digit3','Digit4','Digit5'].indexOf(e.code);
+addHotkey(e=>{if(app.mode!=='map'||!game.settlement||e.repeat)return false;const i=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6'].indexOf(e.code);
   if(i>=0){startBuilding(BUILD_ORDER[i]);return true;}return false;});
 function roadMode(){document.body.classList.toggle('roads-manual',game.settings.roadMode==='manual');}
 onChange(w=>{if(w==='settings'||w==='loaded')roadMode();});

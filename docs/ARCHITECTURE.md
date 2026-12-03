@@ -10,6 +10,8 @@ src/
                hydro.ts + water.ts: the river and lake simulation and its queries
   game/        game rules and state: state.ts (what a save holds), save.ts (versioned format),
                settlement.ts (founding), buildingTypes.ts + build.ts (placing, construction, roads),
+               economy.ts (households, stores, jobs, production by the land; one tuning table, ECON),
+               zones.ts (painted zones), steward.ts (fills zones with what's needed),
                player movement, ships                                    ← ports as-is (target)
   render/      mapcam.ts: the map overview's camera, framing and picking shared by all renderers
                perspcam.ts: the perspective camera (first person and the close view), projection, picking
@@ -19,12 +21,13 @@ src/
   input/       keyboard, mouse, touch; zoom.ts: one zoom from the map overview into the close view
                                                                           ← rebuilt as Godot input
   ui/          HUD, map tools (tool.ts: one active tool + prompt bar), banner placement, build bar
-               (build.ts), realm menu (menu.ts)                          ← rebuilt as Godot scenes
+               (build.ts), zone brush (zones.ts), stores strip and settlement panel (stock.ts),
+               realm menu (menu.ts)                                      ← rebuilt as Godot scenes
   app/         seed and world start (world.ts), save storage (storage.ts: browser + cloud), the
                current view (session.ts), mode switching, shared clock    ← glue
   render/models/ renderer-neutral model descriptions (banner, campfire, construction sites)
   render/overlays.ts map overlay pixels shared by both renderers and both map cameras (marker, banner, claim,
-               placement preview, build footprints)
+               placement preview, build footprints, painted zones and the brush)
   main.ts      boot and frame loop
 web/index.html page shell (CSS, buttons); the build injects the bundle at /*__BUNDLE__*/
 ```
@@ -178,3 +181,18 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 | render/* | Low-res `SubViewport` + 3D chunk meshes + shaders (pixel look, HD-2D lighting) |
 | input/, ui/ | Input map + Control scenes |
 | saves (planned JSON) | Same files, read with `JSON` |
+
+## The settlement economy
+
+- **One clock for the rules** (`main.ts` tickRules): `economy.tickEconomy` (stores, arrivals and departures, the
+  claim growing), `build.tickConstruction` (idle workers build, a crew of three to a site, oldest first),
+  `steward.tickSteward` (a look round every few seconds). Tests play it forward with `window.__realm.run(s)`.
+- **Staffing is derived, not stored:** `economy.staffing()` fills jobs every time it's asked (fields first, one
+  builder kept while anything is going up, then the hall, lumber camps, quarries, storehouses; the rest build).
+  Saves hold only households, stores, timers, buildings (with their land quality `q`) and zones.
+- **Zones** are squares per kind in the save; `zones.ts` keeps a square → kind map beside them. The steward's
+  `findPlot` walks the zone's squares nearest the banner first, with cheap checks (footprint in the zone, a square
+  of space round it and its door) before the full `placementCheck`, at most `STEWARD.tries` of those per look.
+- **Input:** a map tool with `paint` takes one-finger (left-button) drags (`input.js`); a second finger, or the
+  right button, moves the map as before.
+

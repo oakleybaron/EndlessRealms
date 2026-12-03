@@ -10,6 +10,9 @@ import {P} from '../game/player';
 import {game} from '../game/state';
 import {placing} from '../ui/placement';
 import {ghost} from '../ui/build';
+import {zoneBrush} from '../ui/zones';
+import {ZONE_KINDS,ZONES,zoneCells,zoneAt} from '../game/zones';
+import {buildingAt} from '../game/build';
 import {clock} from '../app/state';
 import {topAt,groundAt} from '../world/stream';
 
@@ -77,6 +80,16 @@ function overlay(W:number,H:number,proj:Proj,close:boolean):number[]{
   const s=game.settlement;
   if(s){claim(s.cell[0]+.5,s.cell[1]+.5,s.radius,CREAM,.9);if(!close&&!(placing.active&&placing.moving&&placing.ghost))banner(s.cell[0]+.5,s.cell[1]+.5,null,1);}
   if(placing.active&&placing.ghost){const[gx,gy]=placing.ghost,c=placing.ok?OK:BAD;claim(gx+.5,gy+.5,s?s.radius:20,c,.85);banner(gx+.5,gy+.5,c,.85);}
+  // painted zones: a dotted wash with a solid edge in the close view (stronger while the brush is out); on the
+  // overview a pixel a square, only while painting
+  if(s&&(close||zoneBrush.on)){const a=zoneBrush.on?1:.6;
+    for(const z of ZONE_KINDS){const c=zoneCells(z),col=rgb(ZONES[z].color);
+      for(let i=0;i<c.length;i+=2){const x=c[i],y=c[i+1];
+        if(!close){const p=at(x+.5,y+.5);if(p)put(p[0],p[1],col,.5*a);continue;}
+        if(!buildingAt(x,y))for(const[u,v]of[[.25,.25],[.75,.25],[.25,.75],[.75,.75]]){const p=at(x+u,y+v);if(p)put(p[0],p[1],col,.42*a,0);} // no wash over roofs
+        for(const[dx,dy,ax,ay,bx,by]of[[0,-1,0,0,1,0],[1,0,1,0,1,1],[0,1,1,1,0,1],[-1,0,0,1,0,0]]){if(zoneAt(x+dx,y+dy)===z)continue;
+          const m=density(x+.5,y+.5,.5)*2;for(let k=0;k<=m;k++){const p=at(x+ax+(bx-ax)*k/m,y+ay+(by-ay)*k/m);if(p)put(p[0],p[1],col,.9*a,2);}}}}}
+  if(zoneBrush.on&&zoneBrush.at)claim(zoneBrush.at[0],zoneBrush.at[1],zoneBrush.r,zoneBrush.kind?ZONES[zoneBrush.kind].color:CREAM,.95);
   // build tools: the footprint being placed, the square under the road tool, the building picked for demolition
   if(ghost.mode==='building'&&ghost.rect){const c=ghost.ok?OK:BAD;fill(ghost.rect,c,.22);rect(ghost.rect,c,.95,false);}
   if(ghost.mode==='road'&&ghost.cell){const r={x0:ghost.cell[0],y0:ghost.cell[1],x1:ghost.cell[0]+1,y1:ghost.cell[1]+1};fill(r,CREAM,.25);rect(r,CREAM,.95,false);}

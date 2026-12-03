@@ -8,10 +8,14 @@ import { roadsNear, roadDist } from '../world/settlements';
 import { chunkAt } from '../world/stream';
 import { BLD_STRIDE } from '../world/chunk';
 import type { BuildingEdit } from '../world/edits';
+import { canAfford, shortOf, pay, people, landQuality, staffing, ECON } from './economy';
 
-export interface Building { id: number; type: BuildingKey; cell: [number, number]; rot: number; h: number; work: number }
+export interface Building { id: number; type: BuildingKey; cell: [number, number]; rot: number; h: number; work: number;
+  /** how good the land is for it (game/economy.ts landQuality), fixed when placed */
+  q?: number;
+  /** laid out by the steward in a zone (game/steward.ts) rather than by hand */
+  by?: 'steward' }
 export interface Verdict { ok: boolean; reason?: string }
-const CREW_RATE = 1; // work per second, until NPC builders exist
 
 export const buildings = () => game.buildings as Building[];
 export const roads = () => game.roads as number[];
@@ -40,6 +44,9 @@ const roadSet = () => { const r = roads(), s = new Set<string>(); for (let i = 0
 export function placementCheck(key: BuildingKey, cell: [number, number], rot: number, ignoreId = -1): Verdict & { h?: number } {
   const s = game.settlement; if (!s) return { ok: false, reason: 'Plant your banner first.' };
   const t = BUILDING_TYPES[key], f = footprint(t, cell, rot);
+  if (t.unique && buildings().some(b => b.type === key && b.id !== ignoreId)) return { ok: false, reason: `You already have a ${t.name}.` };
+  if (t.people && people() < t.people) return { ok: false, reason: `Needs ${t.people} people (you have ${people()}).` };
+  if (!canAfford(t.cost)) return { ok: false, reason: `Needs ${shortOf(t.cost)}.` };
   for (const [x, y] of [[f.x0, f.y0], [f.x1, f.y0], [f.x0, f.y1], [f.x1, f.y1]]) if (!insideClaim(x, y)) return { ok: false, reason: 'Must be inside your claim.' };
   if (overlaps(f, bannerRect())) return { ok: false, reason: 'Too close to your banner.' };
   for (const b of buildings()) if (b.id !== ignoreId && overlaps(f, footprint(typeOf(b), b.cell, b.rot))) return { ok: false, reason: 'Something is already built here.' };
@@ -60,10 +67,12 @@ export function placementCheck(key: BuildingKey, cell: [number, number], rot: nu
   return { ok: true, h };
 }
 
-export function placeBuilding(key: BuildingKey, cell: [number, number], rot: number): Verdict {
+export function placeBuilding(key: BuildingKey, cell: [number, number], rot: number, by?: 'steward'): Verdict {
   const v = placementCheck(key, cell, rot); if (!v.ok) return v;
-  const id = game.nextId++;
-  const b: Building = { id, type: key, cell, rot: rot & 3, h: v.h!, work: 0 };
+  const id = game.nextId++, t = BUILDING_TYPES[key], f = footprint(t, cell, rot);
+  const b: Building = { id, type: key, cell, rot: rot & 3, h: v.h!, work: 0, q: Math.round(landQuality(key, f.x0, f.y0, f.x1, f.y1) * 100) / 100 };
+  if (by) b.by = by;
+  pay(t.cost);
   buildings().push(b);
   game.settlement!.locked = true;
   if (game.settings.roadMode === 'auto') autoRoad(b);
@@ -72,6 +81,10 @@ export function placeBuilding(key: BuildingKey, cell: [number, number], rot: num
 }
 export function demolish(id: number) {
   const i = buildings().findIndex(b => b.id === id); if (i < 0) return;
+  const b = buildings()[i], cost = typeOf(b).cost;
+  // a site not yet finished gives back what wasn't built in; a finished building some of its materials
+  const back = isDone(b) ? ECON.salvage : 1 - progress(b) * (1 - ECON.salvage);
+  pay(Object.fromEntries(Object.entries(cost).filter(([r]) => r !== 'gold').map(([r, n]) => [r, Math.floor(n * back)])), -1);
   buildings().splice(i, 1);
   if (!buildings().length && game.settlement) game.settlement.locked = false;
   changed('buildings');
@@ -81,9 +94,11 @@ export function buildingAt(x: number, y: number): Building | null {
   return null;
 }
 
-/** construction: the crew adds work while the game is open */
+/** construction: idle workers build, oldest site first, a crew of at most ECON.crew to a site */
 export function tickConstruction(dt: number) {
-  for (const b of buildings()) if (!isDone(b)) { b.work = Math.min(typeOf(b).work, b.work + dt * CREW_RATE); if (isDone(b)) changed('building-done'); }
+  let n = staffing().builders;
+  for (const b of buildings()) { if (n <= 0) break; if (isDone(b)) continue; const k = Math.min(n, ECON.crew); n -= k;
+    b.work = Math.min(typeOf(b).work, b.work + dt * ECON.buildRate * k); if (isDone(b)) changed('building-done'); }
 }
 
 // ── roads

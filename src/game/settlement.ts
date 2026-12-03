@@ -5,9 +5,10 @@ import { groundInfo } from '../world/water';
 import { nearSettlements, roadsNear, roadDist } from '../world/settlements';
 import { chunkAt } from '../world/stream';
 import { TREE_STRIDE, BLD_STRIDE } from '../world/chunk';
+import { startEconomy, ECON } from './economy';
 
-/** first claim: a circle about 40 squares across */
-export const CLAIM_RADIUS = 20;
+/** first claim: a circle about 40 squares across (it grows with the people, game/economy.ts) */
+export const CLAIM_RADIUS = ECON.claim;
 /** keep this far from the centre of any generated village or farm */
 export const NEIGHBOUR_DISTANCE = 100;
 const MAX_SLOPE = 2.2, MAX_HEIGHT = 46, TREE_CLEAR = 2.2;
@@ -25,8 +26,8 @@ export function foundingCheck(ix: number, iy: number): Verdict {
     lo = Math.min(lo, q); hi = Math.max(hi, q);
   }
   if (hi - lo > MAX_SLOPE) return { ok: false, reason: 'The ground is too steep here.' };
-  for (const st of nearSettlements(x - NEIGHBOUR_DISTANCE, y - NEIGHBOUR_DISTANCE, x + NEIGHBOUR_DISTANCE, y + NEIGHBOUR_DISTANCE))
-    if (Math.hypot(st.x - x, st.y - y) < NEIGHBOUR_DISTANCE) return { ok: false, reason: st.village ? 'Too close to a neighbouring village.' : 'Too close to a neighbouring farm.' };
+  for (const st of nearSettlements(x - NEIGHBOUR_DISTANCE, y - NEIGHBOUR_DISTANCE, x + NEIGHBOUR_DISTANCE, y + NEIGHBOUR_DISTANCE)) // (their fields reach the rectangle)
+    if (Math.hypot(st.x - x, st.y - y) < Math.max(NEIGHBOUR_DISTANCE, st.rf + 25)) return { ok: false, reason: `Too close to a neighbouring ${st.tier || (st.village ? 'village' : 'farm')}.` };
   // trees: only known once the chunks are loaded
   for (const [ox, oy] of [[0, 0], [-3, -3], [3, -3], [-3, 3], [3, 3]]) {
     const ch = chunkAt(Math.floor(x + ox), Math.floor(y + oy));
@@ -50,7 +51,8 @@ export function foundSettlement(ix: number, iy: number): Verdict {
   if (game.settlement && game.settlement.locked) return { ok: false, reason: 'Your settlement is already established.' };
   const v = foundingCheck(ix, iy); if (!v.ok) return v;
   const moved = !!game.settlement;
-  game.settlement = { cell: [ix, iy], radius: CLAIM_RADIUS, level: 1, locked: false, foundedAt: game.settlement?.foundedAt || new Date().toISOString() };
+  game.settlement = { cell: [ix, iy], radius: game.settlement?.radius || CLAIM_RADIUS, level: 1, locked: false, foundedAt: game.settlement?.foundedAt || new Date().toISOString() };
+  startEconomy();
   changed(moved ? 'settlement-moved' : 'settlement-founded');
   return { ok: true };
 }

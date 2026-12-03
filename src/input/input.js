@@ -13,7 +13,9 @@ import {$,cruiseBtn,flyBtn,hint,say,setCruise,setFly,showHint,showJoy} from '../
 // ════════════════════════════════ modes, UI, input
 export const keys=new Set(),PTR=new Map();export let mdrag=null,pinch=null,tap=null;
 /** Map-view hooks for tools such as banner placement: return true from tap to consume it. */
-export const mapHooks={tap:null,hover:null,key:null};
+export const mapHooks={tap:null,hover:null,key:null,paint:null};
+/** the pointer painting with a map tool (ui/zones.ts): one finger or the left button drags paint instead of the map */
+let painting=null;
 export function clearPointers(all){PTR.clear();if(all)mdrag=pinch=tap=null;}
 /** the world point under a CSS pixel in the map mode (overview or close view) */
 export function pickView(cssX,cssY){const bx=Math.floor(cssX*DPR/S),by=Math.floor(cssY*DPR/S);return app.close?pickPersp(bx,by):pickMap(bx,by,H);}
@@ -35,7 +37,10 @@ function mapGesture(){const ps=[...PTR.values()];
   else{if(pinch)settleZoom(zoom.u>=pinch.z0?1:-1);pinch=null;mdrag=ps.length===1?ps[0]:null;}view.classList.toggle('drag',!!mdrag);}
 view.addEventListener('pointerdown',e=>{
   if(app.mode==='map'){try{view.setPointerCapture(e.pointerId);}catch(_){}const p={x:e.clientX,y:e.clientY,t:performance.now()};PTR.set(e.pointerId,p);
-    tap=PTR.size===1&&e.button!==2?{id:e.pointerId,x:e.clientX,y:e.clientY,t:p.t}:null;setCruise(false);vel.x=vel.y=0;cancelGoto();mapGesture();hint.classList.add('gone');return;}
+    tap=PTR.size===1&&e.button!==2?{id:e.pointerId,x:e.clientX,y:e.clientY,t:p.t}:null;setCruise(false);vel.x=vel.y=0;cancelGoto();hint.classList.add('gone');
+    if(painting!==null){mapHooks.paint(null,'end');painting=null;} // a second finger: move the map instead
+    else if(PTR.size===1&&e.button!==2&&mapHooks.paint&&mapHooks.paint(pickView(e.clientX,e.clientY),'start')){painting=e.pointerId;tap=null;mdrag=null;return;}
+    mapGesture();return;}
   // first person
   if(e.pointerType==='mouse'){if(!locked){try{const r=view.requestPointerLock&&view.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(_){}}fpvCtl.look={id:e.pointerId,x:e.clientX,y:e.clientY};return;}
   try{view.setPointerCapture(e.pointerId);}catch(_){}
@@ -43,6 +48,7 @@ view.addEventListener('pointerdown',e=>{
   if(e.clientX<innerWidth*.45&&!fpvCtl.joy){fpvCtl.joy=p;showJoy();}else if(!fpvCtl.look)fpvCtl.look=p;hint.classList.add('gone');});
 view.addEventListener('pointermove',e=>{
   if(app.mode==='map'){const p=PTR.get(e.pointerId);if(!p){if(e.pointerType==='mouse'&&mapHooks.hover)mapHooks.hover(pickView(e.clientX,e.clientY));return;}const dx=e.clientX-p.x,dy=e.clientY-p.y,now=performance.now(),dt=Math.max(1,now-p.t);p.x=e.clientX;p.y=e.clientY;p.t=now;
+    if(painting===e.pointerId){mapHooks.paint(pickView(e.clientX,e.clientY),'move');return;}
     if(tap&&tap.id===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8)tap=null;
     if(pinch&&PTR.size>=2){const[a,b]=[...PTR.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),an=Math.atan2(b.y-a.y,b.x-a.x);setZoomNow(pinch.z0*d/pinch.d0);let da=an-pinch.a0;if(da>Math.PI)da-=TAU;if(da<-Math.PI)da+=TAU;MC.a=pinch.r0-da;
       const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;mapPan(mx-pinch.mx,my-pinch.my);pinch.mx=mx;pinch.my=my;}
@@ -52,6 +58,7 @@ view.addEventListener('pointermove',e=>{
   const p=PTR.get(e.pointerId);if(p){p.x=e.clientX;p.y=e.clientY;if(p===fpvCtl.joy)showJoy();}});
 const lift=e=>{
   if(app.mode==='map'){PTR.delete(e.pointerId);
+    if(painting===e.pointerId){mapHooks.paint(null,'end');painting=null;mapGesture();return;}
     if(tap&&tap.id===e.pointerId&&performance.now()-tap.t<450){const hit=pickView(e.clientX,e.clientY);tap=null;if(mapHooks.tap&&mapHooks.tap(hit)){mapGesture();return;}if(hit){say('Dropping in');enterFPV(hit[0],hit[1],true);return;}}
     tap=null;mapGesture();return;}
   PTR.delete(e.pointerId);if(fpvCtl.joy&&fpvCtl.joy.id===e.pointerId){fpvCtl.joy=null;showJoy();}if(fpvCtl.look&&fpvCtl.look.id===e.pointerId)fpvCtl.look=null;};

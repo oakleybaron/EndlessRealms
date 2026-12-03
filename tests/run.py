@@ -20,6 +20,8 @@ py(f"{T}/close.py", HTML)
 py(f"{T}/terrain.py", HTML)
 # the water simulation: basin sizes, seamless regions, determinism, river levels, lake caps, time
 py(f"{T}/water.py", HTML)
+# the settlement economy, zones and the steward
+py(f"{T}/economy.py", HTML)
 # settlement layouts: no overlaps, nothing in water, eaves clear of every road, houses facing their streets
 py(f"{T}/towns.py", HTML)
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)

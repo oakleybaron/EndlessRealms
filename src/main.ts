@@ -12,6 +12,11 @@ import './ui/menu';
 import {say} from './ui/hud';
 import './app/worldsync'; // keeps world edits in step with the game state (side-effect import: must stay bare)
 import {placeBuilding,placementCheck,demolish,toggleRoad,tickConstruction,buildings} from './game/build';
+import {tickSteward,wants,findPlot,stewardNote,STEWARD} from './game/steward';
+import {tickStock} from './ui/stock';
+import './ui/zones';
+import {paintZone,zoneAt,zonesUnlocked} from './game/zones';
+import * as economy from './game/economy';
 import {app,clock} from './app/state';
 import {height} from './world/terrain';
 import {computeRegion,HY} from './world/hydro';
@@ -80,12 +85,14 @@ function draw(full=false){
 /** a stretch of coast to start over: low land with sea to the north and higher ground inland */
 function findStart(){for(let i=0;i<4000;i++){const a=i*2.39996,r=40+i*9,x=Math.cos(a)*r,y=Math.sin(a)*r;const h=height(x,y);if(h>.5&&h<3&&height(x,y-90)<-4&&height(x+60,y+40)>2)return[x,y];}return[0,0];}
 
+/** the game rules' clock: the economy, building sites, the steward */
+function tickRules(dt:number){economy.tickEconomy(dt);tickConstruction(dt);tickSteward(dt);}
 let last=0,rt=0,frames=0,checked=false,dtAvg=1/60;
 function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   if(app.mode==='map')updateMap(dt);else updateFPV(dt);
-  game.playTime+=dt;tickConstruction(dt);tickTool(dt);autosave(dt);
+  game.playTime+=dt;tickRules(dt);tickTool(dt);tickStock(dt);autosave(dt);
   pumpGen();const a=performance.now();draw();rt=rt*.9+(performance.now()-a)*.1;
   // after ~2 s, drop the internal resolution on slow devices: by script time for the software renderer,
   // by frame interval for WebGL2 (where the work happens on the graphics card)
@@ -144,6 +151,9 @@ async function boot(){
     settlements:{near:nearSettlements,roads:roadsNear},
     game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
     placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
+    /** the economy, zones and steward (tests/economy.py); run(s) plays the rules forward s seconds in 1 s steps */
+    economy,zones:{paint:paintZone,at:zoneAt,unlocked:zonesUnlocked},steward:{wants,findPlot,note:stewardNote,STEWARD},
+    run(s:number){for(let i=0;i<s;i++)tickRules(1);},
     /** CSS pixel position of a world point in the map view, overview or close (tests) */
     screenOf(x:number,y:number){const k=S/(devicePixelRatio||1);
       if(app.close){const p=projectPersp(x,y,Math.max(0,groundAt(x,y)??0));return p?[p[0]*k,p[1]*k]:null;}
