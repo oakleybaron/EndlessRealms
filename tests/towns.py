@@ -2,7 +2,7 @@
 - no two buildings overlap (a church and its bell tower are one building)
 - no building stands in water, and no eave reaches the drawn edge of a road, street or spur (roadsNear: what
   chunks paint, within ROAD_HALF of a line plus half a square's diagonal)
-- sizes are proportionate (world/settlements.ts TIERS): villages keep 18+ houses with a church and a smithy,
+- sizes are proportionate (world/settlements.ts TIERS): villages keep 18+ houses, a church with its bell tower and a smithy,
   hamlets 4+ with no church; buildings of neighbouring settlements never meet
 - houses face a street or road (long side along it, door towards it)
 usage: python3 tests/towns.py <html>"""
@@ -19,7 +19,7 @@ CHECK = """()=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-2000,-
   let n=0,villages=0,small=0,overlaps=0,wet=0,onRoad=0,facing=0,door=0,houses=0,spurs=0,worst=99,cross=0;const tiers={};
   for(let i=0;i<sets.length;i++)for(let j=i+1;j<sets.length;j++)for(const a of sets[i].houses)for(const b of sets[j].houses)if(ov(a,b))cross++;
   for(const st of sets){const H=st.houses,M=st.rf+12,sg=r.settlements.roads(st.x-M,st.y-M,st.x+M,st.y+M),nh=H.filter(h=>h.kind===0).length;n+=H.length;if(st.spur)spurs++;tiers[st.tier]=(tiers[st.tier]||0)+1;
-    if(st.tier==='village'){villages++;if(nh<18||!H.some(h=>h.kind===1)||!H.some(h=>h.role==='smithy'))small++;}
+    if(st.tier==='village'){villages++;if(nh<18||!H.some(h=>h.kind===1)||!H.some(h=>h.kind===2)||!H.some(h=>h.role==='smithy'))small++;}
     if(st.tier==='hamlet'&&(nh<4||H.some(h=>h.kind===1)))small++;
     for(let i=0;i<H.length;i++){const h=H[i];for(let j=i+1;j<H.length;j++){const o=H[j];if(h.kind+o.kind===3&&h.kind*o.kind===2)continue;if(ov(h,o))overlaps++;}
       const g=W.waterAt(h.x,h.y,W.landHeight(h.x,h.y));if(g&&g.wet)wet++;

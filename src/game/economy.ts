@@ -27,8 +27,9 @@ export const ECON = {
   store: 150, storehouse: 250,
   /** the founding party's supplies */
   start: { food: 60, wood: 80, stone: 20, gold: 20 } as Record<Res, number>,
-  /** work a builder puts in per second, and how many builders one site takes */
-  buildRate: 1, crew: 3,
+  /** work a builder puts in per second, how many builders one site takes, and the share of workers kept building
+   *  (at least one) while any site is waiting, before jobs are filled */
+  buildRate: 1, crew: 3, building: .25,
   /** a demolished building gives back this share of its cost */
   salvage: .5,
   /** the claim's radius when founded, growing with the people: claim + grow × √(people beyond the founding household) */
@@ -43,7 +44,7 @@ export const JOBS: Partial<Record<BuildingKey, { workers: number; makes?: Partia
   storehouse: { workers: 1 },
   hall: { workers: 1 },
 };
-/** jobs are filled in this order (fields first: people must eat); idle workers build */
+/** jobs are filled in this order (fields first: people must eat), after the builders' share; idle workers build too */
 const JOB_ORDER: BuildingKey[] = ['field', 'hall', 'lumber', 'quarry', 'storehouse'];
 
 /** a player building as the economy sees it (game/build.ts Building, kept structural to avoid a cycle) */
@@ -107,10 +108,10 @@ export function staffing(): Staffing {
   let free = workers();
   const at = new Map<number, number>(), bs = all(), sites = bs.filter(b => !done(b)).length;
   const fill = (types: BuildingKey[]) => { for (const t of types) for (const b of bs) if (b.type === t && done(b) && !at.has(b.id)) { const n = Math.min(free, JOBS[t]!.workers); at.set(b.id, n); free -= n; } };
-  fill(['field']);
-  // keep a builder on hand while anything is going up, so building never stalls for good
-  const keep = sites && free > 0 ? 1 : 0; free -= keep;
-  fill(JOB_ORDER.filter(t => t !== 'field'));
+  // while anything is going up, a share of the workers (at least one) builds before any job is filled, so building
+  // never stalls behind full fields
+  const keep = sites ? Math.min(free, sites * ECON.crew, Math.max(1, Math.round(workers() * ECON.building))) : 0; free -= keep;
+  fill(JOB_ORDER);
   free += keep;
   const builders = Math.min(free, sites * ECON.crew);
   return { at, builders, idle: free - builders, sites };

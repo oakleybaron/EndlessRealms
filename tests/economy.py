@@ -58,6 +58,10 @@ with sync_playwright() as p:
     fd = J(FIND, bx, by, "field", 8); J("()=>window.__realm.run(30)")
     r = J(f"()=>{{const r=window.__realm,f=r.buildings().find(b=>b.type==='field');return{{q:f.q,made:{E}.rates().made.food,done:f.work>=15}}}}")
     check(fd is not None and r["done"] and r["made"] > 0 and abs(r["made"] - 3 * r["q"]) < 1e-6, f"a finished, staffed field grows food by its land {r}")
+    # building never stalls behind full fields: one household's two workers, a field wanting both, a new site
+    J("()=>{window.__realm.game.households=1}"); J(FIND, bx, by, "house", 8)
+    st2 = J(f"()=>{{const s={E}.staffing();return{{jobs:[...s.at.values()].reduce((a,b)=>a+b,0),builders:s.builders}}}}")
+    check(st2["builders"] >= 1 and st2["jobs"] >= 1, f"with a site waiting, a worker builds even though the field wants both {st2}")
     # the hall: people, then materials
     J("()=>{const r=window.__realm;r.game.households=3;Object.assign(r.game.resources,{wood:140,stone:60,gold:40,food:100})}")
     hl = J(FIND, bx, by, "hall", 10, 3.1416)  # west of the banner, out of the zones' way

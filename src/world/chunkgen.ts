@@ -219,6 +219,7 @@ export function genChunk(cx,cy):Chunk{
     if(pBld.length&&pBld.some(b=>tx>b.x0-2.6&&tx<b.x1+2.6&&ty>b.y0-2.6&&ty<b.y1+2.6))continue;
     if(pRoads.length&&nearRoad(tx,ty))continue;
     if(sets.length){const sa=settledAt(sets,tx,ty);if(sa&&(h32(gx,gy,55)>.06||(sa[0]===2&&!sa[2])))continue;} // the odd tree in fields and gardens, none on a square
+    if(sets.length&&houses.some(b=>Math.hypot(b.x-tx,b.y-ty)<Math.max(b.a,b.b)+2.5))continue; // nor growing through a roof
     if(pmT>.3&&Math.abs(height(tx+2,ty)-h)+Math.abs(height(tx,ty+2)-h)>3)continue;
     const t=tempAt(tx,ty),eff=t-h/230;if(h>46||(h>34&&hp>.2)||(eff<.3&&h>26))continue;
     const hs=h32(gx,gy,10),snowyT=eff<.3,conif=snowyT||h32(gx,gy,11)<clamp(.3+(.56-eff)*2.2+h/90,0,1);

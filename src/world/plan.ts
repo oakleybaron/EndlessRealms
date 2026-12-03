@@ -143,7 +143,8 @@ export function planSettlement(s:Site,reach:number):Plan{
     const big=s.tier==='village',sr=big?6+s.houses*.15:0;if(big)out.square={x:cx,y:cy,r:sr};
     if(big)for(const side of h32(id,2,71)<.5?[1,-1]:[-1,1]){const nx=-Math.sin(a0)*side,ny=Math.cos(a0)*side,ch:Bld={x:cx+nx*(sr+5.1),y:cy+ny*(sr+5.1),a:4.6,b:2.4,rot:a0+Math.PI/2,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:1};
       const tw:Bld={x:ch.x+nx*4.8,y:ch.y+ny*4.8,a:1.6,b:1.6,rot:a0,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:2};
-      if(fits(ch)&&fits(tw)){ch.h=tw.h=height(ch.x,ch.y);place(ch);place(tw);break;}}
+      // the tower stands against the church's far gable, so it joins the plan with it rather than through place()
+      if(fits(ch)&&fits(tw)&&place(ch)){ch.h=tw.h=height(ch.x,ch.y);out.buildings.push(tw);break;}}
     // side lanes off the main street (or the road through), alternating either way from the centre: two to four
     // in a village, one in a bigger hamlet
     const lanes=big?2+Math.min(2,Math.floor((s.houses-25)/8)):s.houses>=9?1:0,main=fronts[0],mid=nearestOn(main,cx,cy)[3];
