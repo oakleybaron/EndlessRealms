@@ -13,7 +13,9 @@ import {say} from './ui/hud';
 import './app/worldsync'; // keeps world edits in step with the game state (side-effect import: must stay bare)
 import {placeBuilding,placementCheck,demolish,toggleRoad,tickConstruction,buildings} from './game/build';
 import {app,clock} from './app/state';
-import {height} from './world/terrain';
+import {height,landHeight} from './world/terrain';
+import {computeRegion,HY} from './world/hydro';
+import {waterAt,waterDist,ensureRegions,stats as waterStats} from './world/water';
 import {probe,findSet,genChunk} from './world/generator';
 import {chunks,queue,inflight,WORKERS,pumpGen} from './world/stream';
 import {buildClouds} from './render/cpu/clouds';
@@ -129,6 +131,8 @@ async function boot(){
     get close(){return app.close?close.d:0},closeAt,zoomState:zoom,swoopClose,pickView,
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
     step(dt:number){clock.time+=dt;if(app.mode==='map')updateMap(dt);else updateFPV(dt);},gen:genChunk,height,
+    /** the water simulation (tests/water.py) */
+    water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight},
     game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
     placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
     /** CSS pixel position of a world point in the map view, overview or close (tests) */

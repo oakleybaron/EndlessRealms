@@ -146,6 +146,34 @@ surprising details, rich lighting, long view distance, an interactive world and 
   spits. Land that stood on raised seabed (some coastal strips and islets) is now shallows. `tests/terrain.py`
   checks the highest seabed.
 
+## Decisions: rivers and lakes (2026-12-02)
+
+- **Rivers run downhill (option B).** They are simulated from the land: water collects in valleys, pits fill into
+  lakes at their spill level, and the level only ever falls toward the sea. Steep drops become waterfalls, smaller
+  ones rapids. They replace the noise rivers, which ignored the hills and looked painted on. Exploration should find
+  rivers, waterfalls and rapids as points of interest.
+- **The in-between amount of water:** a river starts where about 3,500 square units drain to one spot.
+- **Lakes, option C:** deep basins keep their lake (up to ~190,000 square units, enough for the big lake with the
+  island by the banner on 4038400); broad, shallow basins, which would drown a forested valley floor, drain through a
+  gorge cut in their rim and keep only a pond. The prototype showed this keeps the big lake and dries most valleys.
+- **Villages are drawn to water, never on it:** generated villages and farms prefer sites beside rivers and lakes
+  (where real villages grow; later mills, docks and bridges), and no house, field or road square sits in water.
+  Roads cross rivers on bridges at narrow, slow spots. You can't found or build on water. Where a river now runs
+  through something you already built, your building or road wins locally (a raised footing, a bridge); the rivers
+  themselves stay a function of the seed alone.
+- **Banks and beds:** a shore band instead of grass up to the water: the bed shows through shallow water (cobbles
+  in mountain streams, gravel in middle reaches, sand and silt in slow rivers and lakes), a wet strip at the edge
+  widening into gravel bars on the inside of bends, then bare bank fading into the normal ground. Steep banks and
+  gorges stay rock.
+- **Life around water:** cattails and reeds in clumps along shallow, slow, temperate edges; lily pads (and the odd
+  flower) drawn by the water shader on still shallow water; boulders in rapids with foam trailing behind them, stones
+  on banks and gravel bars, stepping stones at shallow crossings, more in the mountains. Boulders block you like
+  trees; reeds and lilies don't.
+- **Plan:** (1) the water layer for the whole world, with tests — **done**; (2) terrain fits the rivers, banks and
+  beds; (3) water drawn in both renderers, wading, and the settlement, road, bridge and building rules; (4) the
+  water shader (depth, flow, foam, falls, bed tint, lilies); (5) rocks, reeds and cattails. Rivers first appear in
+  the game with steps 2–3, which ship together.
+
 ## Open questions
 
 

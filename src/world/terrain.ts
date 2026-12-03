@@ -5,7 +5,12 @@ import {fbm,ridged,vn} from '../core/noise';
 // ════════════════════════════════════ world shape
 /** fields of the last height() call, read by probe() and chunk generation; gSEA: the point is sea floor */
 export let gPM=0,gMM=0,gE0=0,gRV=0,gST=0,gSEA=0;
-export function height(x,y){
+/** the terrain height at a world point */
+export const height=(x:number,y:number)=>shape(x,y,true);
+/** the land before rivers cut it: what the water simulation (world/hydro.ts) runs on. Once the simulated rivers
+ *  replace the noise rivers below, this and height() become the same thing. */
+export const landHeight=(x:number,y:number)=>shape(x,y,false);
+function shape(x,y,rivers:boolean){
   gSEA=0;
   const qx=fbm(x*.0019+3.1,y*.0019-1.7,3)-.5,qy=fbm(x*.0019-5.2,y*.0019+8.3,3)-.5;
   const wx=x+qx*260,wy=y+qy*260;
@@ -46,7 +51,7 @@ export function height(x,y){
   // the channel narrows upstream (cw shrinks with rs); the banks keep a width that grows with the height they cut
   // through, so a river running into higher ground carves a valley rather than a slot canyon. Toward its source
   // (rs falling to .05) the whole river fades out (w), so neither the channel nor its valley ends in a step.
-  if(rs>.05){const rv=fbm(wx*.0017+50,wy*.0017-80,3),q=Math.abs(rv-.5),cw=.012*rs,bw=Math.max(.058*rs,h*.004),w=smooth(.05,.2,rs);
+  if(rivers&&rs>.05){const rv=fbm(wx*.0017+50,wy*.0017-80,3),q=Math.abs(rv-.5),cw=.012*rs,bw=Math.max(.058*rs,h*.004),w=smooth(.05,.2,rs);
     if(q<cw+bw){
       if(q<cw){const hc=h+(-1.5*(1-q/cw*.65)-h)*w;if(hc<0){gRV=1;gPM=0;return hc;}h=hc;} // upstream: a dry gully
       else{const k=smooth(cw,cw+bw,q);h+=(Math.max(.45+k*.8,h*k)-h)*w;}

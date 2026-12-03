@@ -6,7 +6,8 @@ parts that **port almost line for line** and parts that are **rebuilt on purpose
 ```
 src/
   core/        math, seeded noise, colour helpers                         ← ports as-is
-  world/       deterministic world generation, chunk layout, streaming    ← ports as-is (stream.ts excepted)
+  world/       deterministic world generation, chunk layout, streaming;   ← ports as-is (stream.ts excepted)
+               hydro.ts + water.ts: the river and lake simulation and its queries
   game/        game rules and state: state.ts (what a save holds), save.ts (versioned format),
                settlement.ts (founding), buildingTypes.ts + build.ts (placing, construction, roads),
                player movement, ships                                    ← ports as-is (target)
@@ -72,6 +73,27 @@ first person, `closecam.ts` in the close view (in `draw()`, so tests can move `M
 call `perspFrame()` for the projection. Picking (`pickPersp`) and the overlays (`projectPersp`) use the same
 frame, so a tap lands where the pixel shows. `groundAt` (`world/stream.ts`) is the surface used by walking,
 picking and the close view's overlays.
+
+## Water
+
+Rivers and lakes come from a simulation on the land, not from noise. `world/hydro.ts` works out **regions** of
+4,096×4,096 units, centred on multiples of 4,096, on an 8-unit grid; `world/water.ts` holds the regions a thread
+has and answers questions about a point (`waterAt`: level, reshaped ground, flow, foam; `waterDist`).
+
+- **No stitching.** A region is computed on a window reaching 3,072 units past its core. Drainage basins here stay
+  under ~2,700 units across (`tests/water.py` measures the widest on two worlds each run), so every basin touching
+  a core lies wholly inside the window and comes out exactly as an infinite computation would. Ties in the flood are
+  broken by global cell position, so nothing depends on where a window starts. The test compares neighbouring
+  regions cell for cell along their shared edge.
+- **Steps:** sample `landHeight` (the terrain without the old noise rivers) → priority flood (spill levels,
+  downstream links) → lake caps (a capped lake's outlet is cut, and only the boxes around changes are flooded
+  again: identical to a full re-flood, and twice as fast) → drained area → river pieces for core cells → distance
+  field to water.
+- **Output** is plain typed arrays (core plus a 2-cell ring), so a region worked out once can be posted to every
+  thread. One region takes about 1.5–2 s in a desktop browser.
+- **Ownership:** each river cell's curve belongs to the region whose core holds the cell; `waterAt` also looks at
+  a neighbour's pieces within `REACH` of the edge. A region missing on a thread is worked out there
+  (`stats.computed` counts it); generation workers should be handed regions instead (next step).
 
 ## Data
 

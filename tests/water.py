@@ -1,0 +1,75 @@
+"""Water simulation checks (world/hydro.ts, world/water.ts), run in the page on two worlds:
+- basins: no drainage basin is wider than the region margin (the reason regions need no stitching)
+- seams: two neighbouring regions, worked out separately, agree cell for cell along their shared edge
+- determinism: working a region out twice gives identical arrays
+- rivers: the level never rises downstream along a piece; widths stay in range
+- lakes: a broad shallow lake keeps no more than a pond; a deep one at most AMAX cells
+- the big lake by the banner on 4038400 stays (option C), and queries find water there
+- time: one region within BUDGET seconds (the page's main thread; workers do this in the game)
+usage: python3 tests/water.py <html>"""
+import sys, os
+from playwright.sync_api import sync_playwright
+HTML = sys.argv[1]; URL = "file://" + os.path.abspath(HTML); BUDGET = 8.0
+COMMON = """const W=window.__realm.water,HY=W.HY;
+const fnv=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let h=2166136261;for(let i=0;i<u.length;i++){h^=u[i];h=Math.imul(h,16777619)>>>0;}return h;};"""
+BASINS = "()=>{" + COMMON + """
+  const C=16,S=24576,N=S/C,NN=N*N,x0=-S/2,y0=-S/2,H=new Float32Array(NN);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++)H[j*N+i]=W.landHeight(x0+(i+.5)*C,y0+(j+.5)*C);
+  // plain priority flood (no tie rules needed for a measurement), then the outlet of every cell
+  const F=new Float32Array(NN),down=new Int32Array(NN).fill(-1),done=new Uint8Array(NN),seq=new Int32Array(NN),hk=new Float64Array(NN),hv=new Int32Array(NN);let hn=0,sn=0;
+  const push=(v,k)=>{let i=hn++;while(i){const p=(i-1)>>1;if(hk[p]<=v)break;hk[i]=hk[p];hv[i]=hv[p];i=p;}hk[i]=v;hv[i]=k;};
+  const pop=()=>{const k=hv[0],v=hk[--hn],x=hv[hn];let i=0;for(;;){const a=2*i+1;if(a>=hn)break;const b=a+1<hn&&hk[a+1]<hk[a]?a+1:a;if(hk[b]>=v)break;hk[i]=hk[b];hv[i]=hv[b];i=b;}hk[i]=v;hv[i]=x;return k;};
+  for(let k=0;k<NN;k++){const i=k%N,j=(k/N)|0;if(H[k]<0||!i||!j||i===N-1||j===N-1){F[k]=Math.max(0,H[k]);done[k]=1;push(F[k],k);}}
+  const DX=[1,-1,0,0,1,1,-1,-1],DY=[0,0,1,-1,1,-1,1,-1];
+  while(hn){const k=pop();seq[sn++]=k;const i=k%N,j=(k/N)|0;for(let d=0;d<8;d++){const a=i+DX[d],b=j+DY[d];if(a<0||b<0||a>=N||b>=N)continue;const n=b*N+a;if(done[n])continue;done[n]=1;F[n]=Math.max(H[n],F[k]+1e-3);down[n]=k;push(F[n],n);}}
+  const out=new Int32Array(NN);for(let s=0;s<NN;s++){const k=seq[s];out[k]=down[k]<0?k:out[down[k]];}
+  const ext=new Map();for(let k=0;k<NN;k++){if(H[k]<0)continue;const o=out[k];if(H[o]>=0)continue;const i=k%N,j=(k/N)|0;let e=ext.get(o);if(!e)ext.set(o,e=[i,i,j,j]);
+    e[0]=Math.min(e[0],i);e[1]=Math.max(e[1],i);e[2]=Math.min(e[2],j);e[3]=Math.max(e[3],j);}
+  let span=0;for(const e of ext.values())span=Math.max(span,Math.max(e[1]-e[0],e[3]-e[2])*C);return{span,margin:HY.MARGIN};}"""
+SEAMS = "()=>{" + COMMON + """
+  const A=W.computeRegion(0,0,true),B=W.computeRegion(1,0,true),Cr=W.computeRegion(0,1,true),A2=W.computeRegion(0,0);
+  const same=fnv(A.F)===fnv(A2.F)&&fnv(A.P)===fnv(A2.P)&&fnv(A.D)===fnv(A2.D);
+  const NC=HY.CORE/HY.CELL;let n=0,diff=0,rivers=0;
+  const gOf=(w,k)=>k<0?-1:((Math.floor(k/w.NW)+w.gj0)*1e6+(k%w.NW)+w.gi0);
+  for(const[X,Y,horiz]of[[A,B,true],[A,Cr,false]]){const a=X.window,b=Y.window,border=NC/2;
+    for(let t=-NC/2;t<NC/2;t++)for(let o=-32;o<32;o++){const gi=horiz?border+o:t,gj=horiz?t:border+o;
+      const ka=(gj-a.gj0)*a.NW+gi-a.gi0,kb=(gj-b.gj0)*b.NW+gi-b.gi0;n++;if(a.acc[ka]>=HY.T)rivers++;
+      if(a.F[ka]!==b.F[kb]||a.acc[ka]!==b.acc[kb]||gOf(a,a.down[ka])!==gOf(b,b.down[kb]))diff++;}}
+  // rivers: levels fall (or hold) along every piece, widths in range
+  let rise=0,badW=0;const P=A.P;for(let o=0;o<P.length;o+=13){if(P[o+5]>P[o+4]+1e-4)rise++;if(!(P[o+6]>.8&&P[o+6]<=9&&P[o+7]>.8&&P[o+7]<=9))badW++;}
+  // lakes: depressions (raised cells) inside the core grid, measured as hydro.ts does
+  const n2=A.n,F=A.F,H=A.H,comp=new Int32Array(n2*n2).fill(-1);let over=0,worst='';
+  const lake=k=>F[k]>.05&&F[k]-H[k]>.25,raised=k=>F[k]>.05&&F[k]>H[k];
+  for(let s=0;s<n2*n2;s++){if(comp[s]>=0||!lake(s))continue;const l=[s];comp[s]=1;let area=0,vol=0,edge=false;
+    for(let q=0;q<l.length;q++){const k=l[q],i=k%n2,j=(k/n2)|0;if(!i||!j||i===n2-1||j===n2-1)edge=true;if(lake(k)){area++;vol+=F[k]-H[k];}
+      for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const a=i+di,b=j+dj;if(a<0||b<0||a>=n2||b>=n2)continue;const m=b*n2+a;if(comp[m]<0&&raised(m)){comp[m]=1;l.push(m);}}}
+    if(edge)continue;const cap=vol/area>=HY.DEEP?HY.AMAX:HY.SHALLOW;if(area>cap){over++;worst=`${area} cells, mean depth ${(vol/area).toFixed(1)}`;}}
+  return{ms:[A.ms,B.ms,Cr.ms,A2.ms],same,n,diff,rivers,pieces:P.length/13,rise,badW,over,worst};}"""
+BIG_LAKE = "()=>{" + COMMON + """
+  const x=69,y=59,w=W.waterAt(x,y,W.landHeight(x,y));let wet=0,lakeArea=0;
+  for(let j=-240;j<=240;j+=4)for(let i=-240;i<=240;i+=4){const h=W.landHeight(x+i,y+j),q=W.waterAt(x+i,y+j,h);if(q&&q.wet&&q.speed===0&&Math.abs(q.wl-(w?w.wl:0))<.5)lakeArea+=16;}
+  return{wet:!!(w&&w.wet),wl:w?w.wl:null,lakeArea,dist:W.waterDist(x,y)};}"""
+fails = []
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    for seed in [4038400, 7331]:
+        pg = b.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto(f"{URL}#seed={seed}&cpu"); pg.wait_for_function("window.__realm", timeout=120000)
+        def check(ok, msg):
+            print(("ok   " if ok else "FAIL ") + f"seed {seed}: {msg}")
+            if not ok: fails.append((seed, msg))
+        r = pg.evaluate(BASINS)
+        check(r["span"] <= r["margin"] - 256, f"widest drainage basin {r['span']} units (region margin {r['margin']})")
+        r = pg.evaluate(SEAMS)
+        check(r["diff"] == 0, f"seams: {r['diff']} of {r['n']} border cells differ between neighbouring regions ({r['rivers']} river cells there)")
+        check(r["same"], "the same region twice gives identical arrays")
+        check(r["rise"] == 0 and r["badW"] == 0 and r["pieces"] > 2000, f"{r['pieces']} river pieces: {r['rise']} with rising water, {r['badW']} with odd widths")
+        check(r["over"] == 0, f"lakes over their cap: {r['over']} {r['worst']}")
+        check(max(r["ms"]) < BUDGET * 1000, f"region times {r['ms']} ms (budget {BUDGET} s)")
+        if seed == 4038400:
+            r = pg.evaluate(BIG_LAKE)
+            check(r["wet"] and r["lakeArea"] > 60000, f"the big lake stays: level {r['wl']}, about {r['lakeArea']} square units, water distance {r['dist']:.0f}")
+        check(not errs, f"page errors {errs[:2]}")
+        pg.close()
+    b.close()
+print("WATER OK" if not fails else "WATER FAILED"); sys.exit(1 if fails else 0)
