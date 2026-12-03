@@ -15,6 +15,15 @@ export const SITE_R=110,SPREAD=90;
 const CLEAR_V=40,CLEAR_F=24,REACH_W=70;
 const landOk=(x,y)=>{const h=height(x,y);if(!(h>1.6&&h<19&&gMM<.12&&gPM<.3))return null;
   const sl=Math.abs(height(x+14,y)-h)+Math.abs(height(x,y+14)-h)+Math.abs(height(x-14,y)-h)+Math.abs(height(x,y-14)-h);return sl<10?h:null;};
+/** whether two buildings' footprints (rotated rectangles of half sizes a × b; a windmill is a × a) come closer than
+ *  FREE units: separating axes */
+const FREE=.8;
+function overlaps(A,B){
+  const cs=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),a=h.a+FREE/2,b=(h.kind===4?h.a:h.b)+FREE/2;return[[a,b],[-a,b],[-a,-b],[a,-b]].map(([u,v])=>[h.x+u*c-v*s,h.y+u*s+v*c]);};
+  const ca=cs(A),cb=cs(B);
+  for(const R of[A,B])for(const t of[R.rot,R.rot+Math.PI/2]){const ax=Math.cos(t),ay=Math.sin(t),pa=ca.map(p=>p[0]*ax+p[1]*ay),pb=cb.map(p=>p[0]*ax+p[1]*ay);
+    if(Math.max(...pa)<Math.min(...pb)||Math.max(...pb)<Math.min(...pa))return false;}
+  return true;}
 /** a spot is dry if neither water nor a cut river bank is there */
 const dry=(x,y,h)=>{const w=waterAt(x,y,h);return!w||(!w.wet&&w.ground>h-.3&&w.bank>2);};
 /** the anchor of grid cell (gx, gy), or null: decided by the land alone */
@@ -45,20 +54,23 @@ function build(gx,gy,an,x,y,h,n,village){
   const st={x,y,h,ax:an.x,ay:an.y,a:h32(gx,gy,35)*Math.PI,n,village,rf:village?58+h32(gx,gy,36)*18:36+h32(gx,gy,36)*18,rc:village?24:9,id:an.id,houses:[]};
   const ca=Math.cos(st.a),sa=Math.sin(st.a),cold=tempAt(x,y)-h/230<.3;
   const roofs=village?[0xa84a32,0xb65a38,0x9c4430,0xa85a3c,0x7c5a3e,0x5b5e68]:[0xb08f52,0xb08f52,0x9a4e36,0x7c5a3e],walls=[0xdcd5c2,0xdcd5c2,0xe9e5da,0xb7a07c,0xa3a096];
+  // the church and its bell tower stand on the square first; houses line the street and skip any spot that would
+  // overlap something already placed; the barn and the windmill keep clear the same way
+  if(village){st.houses.push({x,y,a:4.6,b:2.4,rot:st.a+Math.PI/2,roof:0x5b5e68,wall:0x9d9a90,h,kind:1});
+    st.houses.push({x:x+Math.cos(st.a+Math.PI/2)*4.8,y:y+Math.sin(st.a+Math.PI/2)*4.8,a:1.6,b:1.6,rot:st.a,roof:0x5b5e68,wall:0x9d9a90,h,kind:2});}
+  const place=hs=>{if(st.houses.some(o=>overlaps(o,hs)))return false;st.houses.push(hs);return true;};
   for(let k=0;k<n;k++){
     const q=h32(k,st.id,40),side=k&1?1:-1,along=(Math.floor(k/2)-(n-1)/4)*9+(q-.5)*3,off=side*(5.5+h32(k,st.id,41)*2.5);
     const lx=along,ly=off+(village?0:(q-.5)*10);
     const hx=x+lx*ca-ly*sa,hy=y+lx*sa+ly*ca,hh=height(hx,hy);if(!dry(hx,hy,hh))return null;
-    st.houses.push({x:hx,y:hy,a:2.4+q*1.6,b:1.7+h32(k,st.id,42)*.8,rot:st.a+(h32(k,st.id,43)<.25?Math.PI/2:0),roof:roofs[(h32(k,st.id,44)*roofs.length)|0],wall:walls[(h32(k,st.id,45)*walls.length)|0],h:Math.max(1,hh),kind:0});
+    place({x:hx,y:hy,a:2.4+q*1.6,b:1.7+h32(k,st.id,42)*.8,rot:st.a+(h32(k,st.id,43)<.25?Math.PI/2:0),roof:roofs[(h32(k,st.id,44)*roofs.length)|0],wall:walls[(h32(k,st.id,45)*walls.length)|0],h:Math.max(1,hh),kind:0});
   }
-  if(village){st.houses.push({x:x-sa*0,y:y,a:4.6,b:2.4,rot:st.a+Math.PI/2,roof:0x5b5e68,wall:0x9d9a90,h:h,kind:1});
-    st.houses.push({x:x+Math.cos(st.a+Math.PI/2)*4.8,y:y+Math.sin(st.a+Math.PI/2)*4.8,a:1.6,b:1.6,rot:st.a,roof:0x5b5e68,wall:0x9d9a90,h:h,kind:2});}
   if(!village){ // a barn beside the farmhouse
     const bx=x+ca*14-sa*(h32(gx,gy,37)<.5?9:-9),by=y+sa*14+ca*(h32(gx,gy,37)<.5?9:-9),bh=height(bx,by);
-    if(bh>1&&dry(bx,by,bh))st.houses.push({x:bx,y:by,a:4.3,b:2.9,rot:st.a,roof:h32(gx,gy,38)<.5?0xb08f52:0x7c5a3e,wall:h32(gx,gy,39)<.6?0x8a4a32:0x9a7a52,h:bh,kind:3});}
+    if(bh>1&&dry(bx,by,bh))place({x:bx,y:by,a:4.3,b:2.9,rot:st.a,roof:h32(gx,gy,38)<.5?0xb08f52:0x7c5a3e,wall:h32(gx,gy,39)<.6?0x8a4a32:0x9a7a52,h:bh,kind:3});}
   if(village||h32(gx,gy,40)<.5){ // a windmill out among the fields
     for(let tries=0;tries<6;tries++){const an2=h32(gx,gy,41+tries)*TAU,rr=st.rf*(.55+.2*h32(gx,gy,48+tries)),wx=x+Math.cos(an2)*rr,wy=y+Math.sin(an2)*rr,wh=height(wx,wy);
-      if(wh>1.2&&gMM<.2&&dry(wx,wy,wh)){st.houses.push({x:wx,y:wy,a:2,b:2,rot:h32(gx,gy,47)*TAU,roof:h32(gx,gy,46)<.5?0xb08f52:0x6e5440,wall:h32(gx,gy,45)<.7?0xe6e0d0:0xa3a096,h:wh,kind:4});break;}}}
+      if(wh>1.2&&gMM<.2&&dry(wx,wy,wh)&&place({x:wx,y:wy,a:2,b:2,rot:h32(gx,gy,47)*TAU,roof:h32(gx,gy,46)<.5?0xb08f52:0x6e5440,wall:h32(gx,gy,45)<.7?0xe6e0d0:0xa3a096,h:wh,kind:4}))break;}}
   if(cold)for(const hs of st.houses)hs.snow=1;
   return st;
 }

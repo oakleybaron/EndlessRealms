@@ -6,7 +6,8 @@
 - lakes: a broad shallow lake keeps no more than a pond; a deep one at most AMAX cells
 - the big lake by the banner on 4038400 stays (option C), and queries find water there
 - chunks by the banner: fresh water squares, no wall of water above the land beside it (a few at lake outlets),
-  no trees or generated buildings in water; lily pads, reeds, cattails and stones present, none on buildings
+  no trees or generated buildings in water; lily pads, reeds, cattails and stones present, none on buildings;
+  generated buildings never overlap
 - time: one region within BUDGET seconds (the page's main thread; workers do this in the game)
 usage: python3 tests/water.py <html>"""
 import sys, os
@@ -63,7 +64,12 @@ CHUNKS = "()=>{" + COMMON + """
     for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const q=cell(x+dx,y+dy);if(!q)continue;const[d,j]=q;if(d.side[j]===11||d.top[j]<0||d.side[j]===2)continue;if(d.gnd[j]<wl-.3)walls++;}}
   const wetAt=(x,y)=>{const q=cell(Math.floor(x),Math.floor(y));return q&&q[0].side[q[1]]===11;};
   for(const c of C){const T=c.trees;for(let i=0;i<T.length;i+=7)if(wetAt(T[i],T[i+1]))trees++;const B=c.bld;for(let i=0;i<B.length;i+=11)if(wetAt(B[i],B[i+1]))houses++;}
-  return{fresh,walls,trees,houses,beds,lilies,plants,plantsOnBuildings};}"""
+  // generated buildings never overlap (a church and its bell tower are one building)
+  const BL=[];for(const c of C){const B=c.bld;for(let i=0;i<B.length;i+=11)if(B[i+10]<2e6||true)BL.push({x:B[i],y:B[i+1],a:B[i+2],b:B[i+3],rot:B[i+4],kind:B[i+8]});}
+  const cs=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),b=h.kind===4?h.a:h.b;return[[h.a,b],[-h.a,b],[-h.a,-b],[h.a,-b]].map(([u,v])=>[h.x+u*c-v*s,h.y+u*s+v*c]);};
+  const ov=(A,B)=>{const ca=cs(A),cb=cs(B);for(const R of[A,B])for(const t of[R.rot,R.rot+Math.PI/2]){const ax=Math.cos(t),ay=Math.sin(t),pa=ca.map(p=>p[0]*ax+p[1]*ay),pb=cb.map(p=>p[0]*ax+p[1]*ay);if(Math.max(...pa)<=Math.min(...pb)||Math.max(...pb)<=Math.min(...pa))return false;}return true;};
+  let overlaps=0;for(let i=0;i<BL.length;i++)for(let j=i+1;j<BL.length;j++){const A=BL[i],B=BL[j];if(Math.hypot(A.x-B.x,A.y-B.y)>15||(A.kind+B.kind===3&&A.kind*B.kind===2))continue;if(ov(A,B))overlaps++;}
+  return{fresh,walls,trees,houses,beds,lilies,plants,plantsOnBuildings,buildings:BL.length,overlaps};}"""
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
@@ -87,6 +93,7 @@ with sync_playwright() as p:
                   f"chunks by the banner: {r['fresh']} fresh water squares (beds sand/gravel/cobbles/mud {r['beds']}), {r['walls']} water walls, {r['trees']} trees and {r['houses']} buildings in water")
             check(r["lilies"] > 0 and r["plants"][0] > 0 and r["plants"][1] > 0 and r["plants"][2] > 0 and r["plantsOnBuildings"] == 0,
                   f"life by the water: {r['lilies']} lily squares, reeds/cattails/stones {r['plants']}, {r['plantsOnBuildings']} on buildings")
+            check(r["buildings"] > 4 and r["overlaps"] == 0, f"{r['buildings']} generated buildings by the banner, {r['overlaps']} overlapping")
             r = pg.evaluate(BIG_LAKE)
             check(r["wet"] and r["lakeArea"] > 60000, f"the big lake stays: level {r['wl']}, about {r['lakeArea']} square units, water distance {r['dist']:.0f}")
         check(not errs, f"page errors {errs[:2]}")

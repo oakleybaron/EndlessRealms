@@ -76,7 +76,8 @@ export function waterAt(x:number,y:number,h:number):Water|null{
       if(regionOf(nx)!==R.rx||regionOf(ny)!==R.ry){ensureRegions(nx,ny,nx,ny);look(held.get(regionKey(regionOf(nx),regionOf(ny))));}}
   if(!bP||bd>HY.PAD)return best;
   const P:Float32Array=bP,o=bo,t=bt,wl=P[o+4]+(P[o+5]-P[o+4])*t,w=P[o+6]+(P[o+7]-P[o+6])*t,foam=P[o+8]+(P[o+9]-P[o+8])*t;
-  if(wl<=.05){ // a river mouth: the sea draws the water; the bed is cut below sea level and the banks slope to it
+  if(wl<=.05||h<0){ // a river mouth (or the river's last stretch over the seabed): the sea draws the water; the bed
+    // is cut below sea level and the banks slope down to it
     if(bd<0){const cc=Math.min(1,-bd/(w/2));return{wl:0,ground:Math.min(h,-.25-(.45+w*.11)*Math.sqrt(cc)),wet:false,foam:0,fall:false,dx:0,dy:0,speed:0,bank:0,width:w};}
     return best||{wl:0,ground:Math.min(h,.3+bd*.6),wet:false,foam:0,fall:false,dx:0,dy:0,speed:0,bank:bd,width:w};}
   const len=Math.hypot(P[o+2]-P[o],P[o+3]-P[o+1])||1,speed=Math.min(1,.25+Math.abs(P[o+4]-P[o+5])/len*1.6+foam*.4);
