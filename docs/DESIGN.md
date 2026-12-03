@@ -9,6 +9,14 @@ A kingdom-building game in an endless pixel-art medieval world. You explore free
 settlement, build it up, and fund it with treasure from dungeons and quests. Immersion matters: small
 surprising details, rich lighting, long view distance, an interactive world and believable NPCs.
 
+**The arc (2026-12-02):** you start as an adventurer travelling between villages, towns and cities, gathering
+resources and gear, which is what draws you out into the endless world; in time you pick a place and settle down.
+The setting is **low fantasy**, and the world is **unleveled**: places are as dangerous and as rewarding as they are,
+whoever walks in, never scaled to you. The pieces needn't be built in that order. Villages, towns and cities come
+from a settlement generator (concept: a walled river-mouth city with a castle on the cliff, a rich quarter below it,
+the commoners' quarter with temple and square inside the walls, market and port on the harbour, an island quarter
+with an old lighthouse, and villages outside the walls).
+
 ## Decisions (2026-12-02)
 
 - **Roles.** The director owns the game design; engineering owns the codebase and raises design questions
