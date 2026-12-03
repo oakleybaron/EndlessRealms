@@ -109,7 +109,7 @@ export function buildHouse(B){
   }
   if(kind===4)return buildMill(B,ws,rs);
   const WH=kind===1?4.2:kind===3?3.1:2.6,zw=h+WH,zr=zw+b*.95+.5,o=.35,ze=zw-o*.95,winN=Math.max(1,Math.round(a*2/2.3)),seed=id&65535;
-  const church=kind===1,rd=R(),doorSide=player?((flags&2)?1:-1):rd<.5?1:-1;
+  const church=kind===1,rd=R(),doorSide=(flags&2)?1:player?-1:rd<.5?1:-1; // DOOR: on the +V side (player-built, and village houses facing their street)
   for(const sv of[1,-1]){ // long walls
     const t=wallTex(ws,2*a,WH,WH,{door:kind!==3&&(sv===doorSide||church&&sv===1),windows:kind===3?0:winN,church,seed:seed+sv*13,shutter,red:wall===0x8a4a32}),tw=t.w,th=t.h;
     const p0=Pt(-a*sv,sv*b,h),p1=Pt(a*sv,sv*b,h);

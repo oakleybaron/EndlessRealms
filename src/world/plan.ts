@@ -2,6 +2,8 @@
 // (farms and villages now; towns, walled cities and the player's own settlement later), so buildings never
 // overlap: each one stands on a plot along a street, facing it, on dry land clear of every street and road.
 // Pure and deterministic: settlements.ts gives the site (centre, size, the roads passing nearby) and caches the plan.
+// Every road inside a settlement belongs to its plan (streets, and the spur that joins it to its anchor's roads), so
+// one rule keeps every building's walls a verge clear of every road's drawn edge (clearOf).
 import {TAU} from '../core/math';
 import {h32,vn} from '../core/noise';
 import {gMM,gPM,height} from './terrain';
@@ -9,7 +11,9 @@ import {waterAt} from './water';
 
 /** a building record, as chunks and renderers read it (world/chunkgen.ts houses): centre, half length a along rot,
  *  half width b, roof and wall colours, ground height, kind (0 house, 1 church, 2 bell tower, 3 barn, 4 windmill) */
-export interface Bld { x:number; y:number; a:number; b:number; rot:number; roof:number; wall:number; h:number; kind:number; snow?:number }
+export interface Bld { x:number; y:number; a:number; b:number; rot:number; roof:number; wall:number; h:number; kind:number; snow?:number;
+  /** 1: the door is on the +V side (V = rot + 90°), facing the street or yard; else the renderer picks a side */
+  door?:number }
 export interface Plan {
   /** streets of the settlement itself, polylines [x,y,…] (roads.ts-style: drawn and treated as roads) */
   streets:number[][];
@@ -20,15 +24,40 @@ export interface Plan {
   buildings:Bld[];
   /** direction of the main street (field rows follow it) */
   a:number;
+  /** the road from the site's anchor to the settlement (null when the anchor has no roads or is on a street) */
+  spur:number[]|null;
 }
 export interface Site { x:number; y:number; h:number; id:number; village:boolean; houses:number; cold:boolean;
   /** where the spur road from the anchor comes in from (null: the settlement is on its anchor) */
   from:[number,number]|null;
   /** roads between settlements passing nearby, polylines: the plan lines its houses along one that runs through it */
-  roads:number[][] }
+  roads:number[][];
+  /** whether the anchor has roads to other settlements: then a spur joins the settlement to it */
+  linked:boolean }
 
 /** keeps clear of each other by this much (units) */
 const FREE=.8;
+/** a road or street is drawn on every ground square whose centre lies within ROAD_HALF of its line
+ *  (world/chunkgen.ts), so its paint reaches up to half a square's diagonal further */
+export const ROAD_HALF=1.6;
+const PAINT=ROAD_HALF+.71;
+/** how far a roof reaches past the walls (render/cpu/models.js), and the strip of grass left between a road's
+ *  drawn edge and the eaves */
+const EAVE=.35,VERGE=.8;
+/** points round a building's walls, at most a unit apart (a windmill is a × a) */
+function rim(b:Bld){const c=Math.cos(b.rot),s=Math.sin(b.rot),A=b.a,B=b.kind===4?b.a:b.b,pts:number[]=[b.x,b.y];
+  for(const[u0,v0,u1,v1]of[[-A,-B,A,-B],[A,-B,A,B],[A,B,-A,B],[-A,B,-A,-B]]){const n=Math.ceil(Math.hypot(u1-u0,v1-v0));
+    for(let i=0;i<n;i++){const u=u0+(u1-u0)*i/n,v=v0+(v1-v0)*i/n;pts.push(b.x+u*c-v*s,b.y+u*s+v*c);}}
+  return pts;}
+/** whether a building's eaves stay a verge (plus extra) clear of the drawn edge of every line */
+export function clearOf(b:Bld,lines:number[][],extra=0){const m=PAINT+EAVE+VERGE+extra,R=Math.hypot(b.a,b.b)+m,P=rim(b);
+  for(const l of lines){if(lineDist(l,b.x,b.y)>R)continue;for(let i=0;i<P.length;i+=2)if(lineDist(l,P[i],P[i+1])<m)return false;}
+  return true;}
+/** the spur from (ax, ay) to (bx, by): gently bent, null when shorter than a few units */
+function spurLine(ax:number,ay:number,bx:number,by:number,id:number){const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy);if(L<3)return null;
+  const pts:number[]=[],NS=Math.max(2,Math.round(L/14)),o0=(h32(id,5,91)-.5)*L*.25;
+  for(let i=0;i<=NS;i++){const t=i/NS,o=o0*Math.sin(Math.PI*t);pts.push(ax+dx*t-dy/L*o,ay+dy*t+dx/L*o);}
+  return pts;}
 /** whether two buildings' footprints (rotated rectangles; a windmill is a × a) come closer than FREE: separating axes */
 export function overlaps(A:Bld,B:Bld){
   const cs=(h:Bld)=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),a=h.a+FREE/2,b=(h.kind===4?h.a:h.b)+FREE/2;return[[a,b],[-a,b],[-a,-b],[a,-b]].map(([u,v])=>[h.x+u*c-v*s,h.y+u*s+v*c]);};
@@ -74,74 +103,86 @@ const ROOFS_V=[0xa84a32,0xb65a38,0x9c4430,0xa85a3c,0x7c5a3e,0x5b5e68],ROOFS_F=[0
 /** lays out a village or farm on a site */
 export function planSettlement(s:Site,reach:number):Plan{
   const{x,y,id,village}=s,R=reach-6;
-  const out:Plan={streets:[],square:null,yards:[],buildings:[],a:0};
+  const out:Plan={streets:[],square:null,yards:[],buildings:[],a:0,spur:null};
   const fronts:number[][]=[]; // polylines houses may face: the village's own streets and a road through it
-  const all=():number[][]=>[...s.roads,...out.streets];
+  /** every road and street a building must keep clear of */
+  const all=():number[][]=>[...s.roads,...out.streets,...(out.spur?[out.spur]:[])];
+  const far=s.from&&Math.hypot(x-s.from[0],y-s.from[1])>20;
   // the main street: a road between settlements running through the village if there is one; else a street of
   // its own, along the spur road's direction or across the slope
   let cx=x,cy=y,a0:number;
   const road=s.roads.map(p=>({p,d:lineDist(p,x,y)})).filter(r=>r.d<26).sort((a,b)=>a.d-b.d)[0];
-  if(village&&road){const[px,py,ta]=nearestOn(road.p,x,y),ph=height(px,py);
-    if(usable(ph)&&dry(px,py,ph)){cx=px;cy=py;}a0=ta;fronts.push(road.p);}
-  else{
-    if(s.from&&Math.hypot(x-s.from[0],y-s.from[1])>20)a0=Math.atan2(y-s.from[1],x-s.from[0]);
-    else{const gx=height(x+4,y)-height(x-4,y),gy=height(x,y+4)-height(x,y-4);a0=Math.hypot(gx,gy)>.4?Math.atan2(gx,-gy):h32(id,1,70)*TAU;}
-    if(village){const L=24+s.houses*2.5,A=walkStreet(x,y,a0,L,x,y,R,id),B=walkStreet(x,y,a0+Math.PI,L,x,y,R,id+17);
-      // one street from B's far end through the centre to A's far end (B was walked outward, so its points reverse)
-      let main=[...(B?reversed(B.slice(2)):[]),x,y,...(A?A.slice(2):[])];
-      if(main.length<4)main=[x-Math.cos(a0)*10,y-Math.sin(a0)*10,x+Math.cos(a0)*10,y+Math.sin(a0)*10]; // a stub
-      out.streets.push(main);fronts.push(main);}}
+  if(road&&(village||!far)){const[px,py,ta]=nearestOn(road.p,x,y),ph=height(px,py);a0=ta;
+    if(village){if(usable(ph)&&dry(px,py,ph)){cx=px;cy=py;}fronts.push(road.p);}}
+  else if(far)a0=Math.atan2(y-s.from![1],x-s.from![0]);
+  else{const gx=height(x+4,y)-height(x-4,y),gy=height(x,y+4)-height(x,y-4);a0=Math.hypot(gx,gy)>.4?Math.atan2(gx,-gy):h32(id,1,70)*TAU;}
+  if(village&&!fronts.length){const L=24+s.houses*2.5,A=walkStreet(x,y,a0,L,x,y,R,id),B=walkStreet(x,y,a0+Math.PI,L,x,y,R,id+17);
+    // one street from B's far end through the centre to A's far end (B was walked outward, so its points reverse)
+    let main=[...(B?reversed(B.slice(2)):[]),x,y,...(A?A.slice(2):[])];
+    if(main.length<4)main=[x-Math.cos(a0)*10,y-Math.sin(a0)*10,x+Math.cos(a0)*10,y+Math.sin(a0)*10]; // a stub
+    out.streets.push(main);fronts.push(main);}
   out.a=a0;
-  const h0=height(cx,cy),place=(b:Bld)=>{if(out.buildings.some(o=>overlaps(o,b)))return false;out.buildings.push(b);return true;};
-  // clear of every street and road: no corner or centre within half a street (plus a margin) of one
-  const clearOfStreets=(b:Bld,m:number)=>{const c=Math.cos(b.rot),sn=Math.sin(b.rot);
-    for(const[u,v]of[[0,0],[b.a,b.b],[-b.a,b.b],[-b.a,-b.b],[b.a,-b.b]]){const px=b.x+u*c-v*sn,py=b.y+u*sn+v*c;for(const p of all())if(lineDist(p,px,py)<m)return false;}
-    return true;};
+  // the spur from the anchor: to the nearest point of the main street, or into a farm's yard
+  if(s.linked&&s.from){const[ex,ey]=village?nearestOn(fronts[0],s.from[0],s.from[1]):[x,y];out.spur=spurLine(s.from[0],s.from[1],ex,ey,id);}
+  const place=(b:Bld)=>{if(out.buildings.some(o=>overlaps(o,b)))return false;out.buildings.push(b);return true;};
   const footOk=(b:Bld)=>{const c=Math.cos(b.rot),sn=Math.sin(b.rot);let lo=1e9,hi=-1e9;
     for(const[u,v]of[[0,0],[b.a,b.b],[-b.a,b.b],[-b.a,-b.b],[b.a,-b.b]]){const px=b.x+u*c-v*sn,py=b.y+u*sn+v*c,hh=height(px,py);
       if(!usable(hh)||!dry(px,py,hh)||Math.hypot(px-x,py-y)>R)return false;lo=Math.min(lo,hh);hi=Math.max(hi,hh);}
     return hi-lo<1.8;};
+  /** whether a building may stand where it is: dry, level enough, in reach, off every road */
+  const fits=(b:Bld)=>footOk(b)&&clearOf(b,all());
   if(village){
     // the square on the main street, the church on one side of it with its bell tower at the far end
     const sr=6+s.houses*.25;out.square={x:cx,y:cy,r:sr};
-    for(const side of h32(id,2,71)<.5?[1,-1]:[-1,1]){const nx=-Math.sin(a0)*side,ny=Math.cos(a0)*side,ch:Bld={x:cx+nx*(sr+5.1),y:cy+ny*(sr+5.1),a:4.6,b:2.4,rot:a0+Math.PI/2,roof:0x5b5e68,wall:0x9d9a90,h:h0,kind:1};
-      if(footOk(ch)&&clearOfStreets(ch,2.2)){ch.h=height(ch.x,ch.y);place(ch);place({x:ch.x+nx*4.8,y:ch.y+ny*4.8,a:1.6,b:1.6,rot:a0,roof:0x5b5e68,wall:0x9d9a90,h:ch.h,kind:2});break;}}
+    for(const side of h32(id,2,71)<.5?[1,-1]:[-1,1]){const nx=-Math.sin(a0)*side,ny=Math.cos(a0)*side,ch:Bld={x:cx+nx*(sr+5.1),y:cy+ny*(sr+5.1),a:4.6,b:2.4,rot:a0+Math.PI/2,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:1};
+      const tw:Bld={x:ch.x+nx*4.8,y:ch.y+ny*4.8,a:1.6,b:1.6,rot:a0,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:2};
+      if(fits(ch)&&fits(tw)){ch.h=tw.h=height(ch.x,ch.y);place(ch);place(tw);break;}}
     // side lanes off the main street in bigger villages
-    if(s.houses>=10&&out.streets.length){const main=out.streets[0],L=arcLen(main),mid=nearestOn(main,cx,cy)[3];
+    if(s.houses>=10&&out.streets.length){const main=out.streets[0],mid=nearestOn(main,cx,cy)[3];
       for(let k=0;k<(s.houses>=13?2:1);k++){const at=along(main,mid+(k?-1:1)*(sr+8+h32(id,k,72)*10));if(!at)continue;
         const side=h32(id,k,73)<.5?1:-1,lane=walkStreet(at[0],at[1],at[2]+side*(Math.PI/2+(h32(id,k,74)-.5)*.5),22+h32(id,k,75)*14,x,y,R,id+31*k+5);
-        if(lane){out.streets.push(lane);fronts.push(lane);}void L;}}
-    // plots along the streets, nearest the square first, both sides; each house faces its street
+        if(lane){out.streets.push(lane);fronts.push(lane);}}}
+    // plots along the streets, nearest the square first, both sides; each house faces its street, a verge and a
+    // front garden back from it
     const slots:[number,number,number][]=[];// [distance from square, street index, arc position]
     fronts.forEach((p,fi)=>{const L=arcLen(p),m=nearestOn(p,cx,cy)[3];for(let o=sr+4;o<Math.min(L,R*2);o+=8.5){for(const sg of[1,-1]){const sp=m+sg*o;if(sp>0&&sp<L)slots.push([o+fi*3,fi,sp]);}}});
     slots.sort((a,b)=>a[0]-b[0]);
     const roofs=ROOFS_V;let n=0,k=0;
     for(const[,fi,sp]of slots){if(n>=s.houses)break;const at=along(fronts[fi],sp);if(!at)continue;
       for(const side of[1,-1]){if(n>=s.houses)break;k++;const q=h32(k,id,40);if(q<.12)continue; // the odd empty plot
-        const a=2.4+q*1.6,b=1.7+h32(k,id,42)*.8,set=2.4+h32(k,id,41)*2,nx=-Math.sin(at[2])*side,ny=Math.cos(at[2])*side;
-        const hs:Bld={x:at[0]+nx*(set+b),y:at[1]+ny*(set+b),a,b,rot:at[2],roof:roofs[(h32(k,id,44)*roofs.length)|0],wall:WALLS[(h32(k,id,45)*WALLS.length)|0],h:0,kind:0};
-        if(!footOk(hs)||!clearOfStreets(hs,1.9))continue;hs.h=Math.max(1,height(hs.x,hs.y));if(place(hs)){n++;out.yards.push(hs.x+nx*1.5,hs.y+ny*1.5,a+2.5);}}}
+        const a=2.4+q*1.6,b=1.7+h32(k,id,42)*.8,set=PAINT+EAVE+VERGE+.05+h32(k,id,41)*1.4,nx=-Math.sin(at[2])*side,ny=Math.cos(at[2])*side;
+        // turned so that its +V side (the door) faces the street
+        const hs:Bld={x:at[0]+nx*(set+b),y:at[1]+ny*(set+b),a,b,rot:at[2]+(side>0?Math.PI:0),roof:roofs[(h32(k,id,44)*roofs.length)|0],wall:WALLS[(h32(k,id,45)*WALLS.length)|0],h:0,kind:0,door:1};
+        if(!fits(hs))continue;hs.h=Math.max(1,height(hs.x,hs.y));if(place(hs)){n++;out.yards.push(hs.x+nx*1.5,hs.y+ny*1.5,a+2.5);}}}
   }else{
-    // a farmstead: the farmhouse facing the spur road, a barn across the yard, a cottage or two beside the house
-    const ca=Math.cos(a0),sa=Math.sin(a0),side=h32(id,3,37)<.5?1:-1;
-    const fh:Bld={x:cx,y:cy,a:2.6+h32(id,0,40)*1.2,b:2,rot:a0,roof:ROOFS_F[(h32(id,0,44)*4)|0],wall:WALLS[(h32(id,0,45)*5)|0],h:h0,kind:0};
-    if(footOk(fh))place(fh);
-    const bx=cx+ca*4-sa*12*side,by=cy+sa*4+ca*12*side,barn:Bld={x:bx,y:by,a:4.3,b:2.9,rot:a0,roof:h32(id,3,38)<.5?0xb08f52:0x7c5a3e,wall:h32(id,3,39)<.6?0x8a4a32:0x9a7a52,h:0,kind:3};
-    if(footOk(barn)){barn.h=height(bx,by);place(barn);}
-    for(let k=1;k<s.houses;k++){const o=(k%2?1:-1)*(7+k*3),hx=cx+ca*o,hy=cy+sa*o,q=h32(k,id,40);
-      const hs:Bld={x:hx,y:hy,a:2.2+q*1,b:1.6+q*.5,rot:a0,roof:ROOFS_F[(h32(k,id,44)*4)|0],wall:WALLS[(h32(k,id,45)*5)|0],h:0,kind:0};if(footOk(hs)){hs.h=Math.max(1,height(hx,hy));place(hs);}}
-    out.yards.push(cx-sa*6*side,cy+ca*6*side,10);
+    // a farmstead round its yard, where the spur and any road arrive: the farmhouse on one side, the barn across
+    // it, a cottage or two in a row with the farmhouse. Turned and mirrored until it keeps clear of the roads
+    let best:Bld[]=[];
+    for(let t=0;t<8&&best.length<1+s.houses;t++){const ang=a0+(t>>1)*Math.PI/2,side=(t&1)^(h32(id,3,37)<.5?1:0)?1:-1;
+      const ca=Math.cos(ang),sa=Math.sin(ang),nx=-sa*side,ny=ca*side,face=side>0?0:Math.PI,got:Bld[]=[];
+      const fh:Bld={x:x-nx*6,y:y-ny*6,a:2.6+h32(id,0,40)*1.2,b:2,rot:ang+face,roof:ROOFS_F[(h32(id,0,44)*4)|0],wall:WALLS[(h32(id,0,45)*5)|0],h:0,kind:0,door:1};
+      if(!fits(fh))continue;got.push(fh);
+      const barn:Bld={x:x+ca*4+nx*7,y:y+sa*4+ny*7,a:4.3,b:2.9,rot:ang+face+Math.PI,roof:h32(id,3,38)<.5?0xb08f52:0x7c5a3e,wall:h32(id,3,39)<.6?0x8a4a32:0x9a7a52,h:0,kind:3};
+      if(fits(barn))got.push(barn);
+      for(let k=1;k<s.houses;k++){const o=(k%2?1:-1)*(7+k*3),q=h32(k,id,40);
+        const hs:Bld={x:fh.x+ca*o,y:fh.y+sa*o,a:2.2+q*1,b:1.6+q*.5,rot:ang+face,roof:ROOFS_F[(h32(k,id,44)*4)|0],wall:WALLS[(h32(k,id,45)*5)|0],h:0,kind:0,door:1};
+        if(fits(hs)&&!got.some(o=>overlaps(o,hs)))got.push(hs);}
+      if(got.length>best.length)best=got;}
+    for(const b of best){b.h=b.kind===0?Math.max(1,height(b.x,b.y)):height(b.x,b.y);place(b);}
+    out.yards.push(x,y,9);
   }
   if(!out.buildings.length)return out;
   if(s.cold)for(const b of out.buildings)b.snow=1;
   return out;
 }
 
-/** a windmill out among a settlement's fields (rf: how far they reach), if a dry clear spot is found */
-export function placeMill(p:Plan,x:number,y:number,rf:number,id:number,gx:number,gy:number){
+/** a windmill out among a settlement's fields (rf: how far they reach), if a dry spot clear of buildings and roads
+ *  (with room for its sails) is found */
+export function placeMill(p:Plan,x:number,y:number,rf:number,id:number,gx:number,gy:number,roads:number[][]){
+  const lines=[...roads,...p.streets,...(p.spur?[p.spur]:[])];
   for(let tries=0;tries<6;tries++){const an=h32(gx,gy,41+tries)*TAU,rr=rf*(.55+.2*h32(gx,gy,48+tries)),wx=x+Math.cos(an)*rr,wy=y+Math.sin(an)*rr,wh=height(wx,wy);
     const m:Bld={x:wx,y:wy,a:2,b:2,rot:h32(gx,gy,47)*TAU,roof:h32(gx,gy,46)<.5?0xb08f52:0x6e5440,wall:h32(gx,gy,45)<.7?0xe6e0d0:0xa3a096,h:wh,kind:4};
-    if(wh>1.2&&gMM<.2&&dry(wx,wy,wh)&&!p.buildings.some(o=>overlaps(o,m))&&p.streets.every(s=>lineDist(s,wx,wy)>4)){p.buildings.push(m);return;}}
+    if(wh>1.2&&gMM<.2&&dry(wx,wy,wh)&&!p.buildings.some(o=>overlaps(o,m))&&clearOf(m,lines,1.5)){p.buildings.push(m);return;}}
   void id;
 }
 export {lineDist};

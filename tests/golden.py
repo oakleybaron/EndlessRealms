@@ -56,9 +56,9 @@ with sync_playwright() as p:
         J("([x,y,d])=>{const r=window.__realm;r.MC.x=x;r.MC.y=y;r.closeAt(d);}", x, y, d); shot(name)
     close_shot("close_village_42", 299.74, -373.52, 42)
     close_shot("close_village_18", 304.0, -356.0, 18, 2.1)
-    bx, by = 4052.86, 202.05; x, y = bx + 9.415, by + 13.0  # a farm sited by its river (seed 7331)
+    bx, by = 4034.31, 186.08; x, y = 4041.0, 194.5  # a farm sited by its river (seed 7331): its barn, from the yard
     fpv_shot("fpv_barn", x, y, math.atan2(by - y, bx - x), .05)
-    hx, hy = 307.69, -352.54; a = math.atan2(-373.52 - hy, 299.74 - hx); x, y = hx + 9 * math.cos(a), hy + 9 * math.sin(a)
+    hx, hy = 308.24, -352.58; x, y = 301.17, -355.78  # a house, from the street in front of it
     fpv_shot("fpv_hedge", x, y, math.atan2(hy - y, hx - x) + .6, -.04)
     fpv_shot("fpv_village", x, y, math.atan2(hy - y, hx - x) + 3.7, -.04)
     fpv_shot("fpv_steppe", stp[0], stp[1], .4, -.12, dz=15.6, fly=True)

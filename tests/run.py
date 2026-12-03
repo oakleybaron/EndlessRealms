@@ -20,7 +20,7 @@ py(f"{T}/close.py", HTML)
 py(f"{T}/terrain.py", HTML)
 # the water simulation: basin sizes, seamless regions, determinism, river levels, lake caps, time
 py(f"{T}/water.py", HTML)
-# settlement layouts: no overlaps, nothing in water or on a street, houses facing their streets
+# settlement layouts: no overlaps, nothing in water, eaves clear of every road, houses facing their streets
 py(f"{T}/towns.py", HTML)
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
 subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#seed=7331&gl"})

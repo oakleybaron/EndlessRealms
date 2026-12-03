@@ -213,12 +213,17 @@ with an old lighthouse, and villages outside the walls).
   are shown in the showcase before they go into the game.
 - **Villages (step 1, done):** a village grows along the road through it when there is one, otherwise along a
   street of its own that follows the land (with a side lane or two in bigger villages); a square with the church
-  on one side; houses facing the street with gardens behind; fields beyond. Farms are a farmhouse with cottages in a
-  row and a barn across the yard.
+  on one side; houses facing the street (doors towards it) with gardens behind; fields beyond. Farms are a farmhouse
+  with cottages in a row and a barn across the yard, where the road arrives.
+- **Roads stay clear:** no building, roof or windmill reaches a road, street or spur; a strip of grass is left
+  between the road's edge and the eaves (fixed after "Village on a road" showed houses on the road).
 - **Gameplay hooks:** districts will carry their shops and services (smith, market, inn, temple); in the unleveled
   world, danger and reward belong to places (a wildness that rises away from roads and towns and in rough country).
 
 ## Open questions
+
+- References for later: dungeon generation, https://github.com/majidmanzarpour/threejs-procedural-dungeon (when we
+  reach dungeons).
 
 
 

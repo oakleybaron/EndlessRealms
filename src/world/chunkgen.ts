@@ -7,6 +7,7 @@ import {HY} from './hydro';
 import type {Chunk} from './chunk';
 import {AUT,BED,CONIF,DECID,FRESH,P} from './palette';
 import {CG,cabin,nearSettlements,roadDist,roadsNear,settledAt} from './settlements';
+import {ROAD_HALF} from './plan';
 import {L3,SHX,SHY} from './sun';
 import {autumnAt,gE0,gMM,gPM,gST,height,moistAt,tempAt} from './terrain';
 import {waterAt} from './water';
@@ -112,7 +113,7 @@ export function genChunk(cx,cy):Chunk{
       else if(kind===2){cc=snowy?0xd8d6cc:mix(0xa8946c,0x9a865f,r);if(r<.08)cc=0x8c7856;} // the square: packed earth
       else{const ca=Math.cos(st.a),sn=Math.sin(st.a),dx=x+.5-st.x,dy=y+.5-st.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,rh=15+h32(st.id,3,46)*8,row=Math.floor(lv/rh),fw=18+h32(row,st.id,46)*24,uo=lu+h32(row,st.id,47)*60,col=Math.floor(uo/fw);
         const q=h32(col,row*31+st.id,48),eu=uo-col*fw,ev=lv-row*rh;
-        if((eu<1&&h32(col,row+st.id,60)<.45)||(ev<1&&h32(row,col+st.id,61)<.4)){cc=snowy?0x9aa0a0:0x5f6a3a;if(!snowy&&rd[c]>1.6){occ[c]=3;}}
+        if((eu<1&&h32(col,row+st.id,60)<.45)||(ev<1&&h32(row,col+st.id,61)<.4)){cc=snowy?0x9aa0a0:0x5f6a3a;if(!snowy&&rd[c]>ROAD_HALF){occ[c]=3;}}
         else if(snowy){cc=q<.45?0xd8d4b0:0xe2e4de;}
         else{cc=q<.3?0xcbc76c:q<.55?0xb8c665:q<.7?0xa9b46a:q<.85?((Math.floor(eu)&1)?0x8f7d55:0x9a8860):0xc4bb80;cc=mix(cc,r>.5?0xffffff:0,Math.abs(r-.5)*.06);}}
       sd=7;}}
@@ -124,7 +125,7 @@ export function genChunk(cx,cy):Chunk{
       if(snowy)bc=mix(bc,0xd8dad4,.35);
       if(wet||dry)cc=bc;else if(fade<1&&BAY[((y&3)<<2)|(x&3)]>fade)cc=mix(cc,bc,.6);
       if(wet||dry)sd=2;}
-    if(rd[c]<1.6&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0x9c8256:d<1?0x7e6744:mix(cc,0x947a52,.6);sd=2;occ[c]=Math.max(occ[c],5);}
+    if(rd[c]<ROAD_HALF&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0x9c8256:d<1?0x7e6744:mix(cc,0x947a52,.6);sd=2;occ[c]=Math.max(occ[c],5);}
     cc=mix(cc,n2>.5?0xffffff:0x000000,Math.abs(n2-.5)*.08+(r-.5)*.04);
     base[c]=cc;side[c]=sd;
     let l=1+(h>30||snowy?1.15:.8)*(ndl-L3.z);
@@ -135,7 +136,7 @@ export function genChunk(cx,cy):Chunk{
   // still, deeper water (flag 128 on the square: the water shader draws the pads, the map gets their colour baked
   // in); stones on gravel and cobble shores. Reeds stand on the bed: the water hides their foot
   const PL:number[]=[];
-  for(let c=0;c<N;c++){const i=c&CM,j=c>>CSH,x=x0+i,y=y0+j,q=(j+WB)*WW+i+WB;if(SD[q]>=99||ROCK[c]>-99||rd[c]<1.6||occ[c]===4)continue;
+  for(let c=0;c<N;c++){const i=c&CM,j=c>>CSH,x=x0+i,y=y0+j,q=(j+WB)*WW+i+WB;if(SD[q]>=99||ROCK[c]>-99||rd[c]<ROAD_HALF||occ[c]===4)continue;
     const fresh=side[c]===11,lev=fresh?WL[q]:WG[q],eff=tempAt(x,y)-lev/230,mild=eff>.38&&lev<30,rn=vn(x*.07-3,y*.07+11)*.6+vn(x*.21+5,y*.21)*.4,hq=h32(x,y,420);
     const px=x+.2+.6*h32(x,y,421),py=y+.2+.6*h32(x,y,422),depth=fresh?WL[q]-WG[q]:0;
     if(fresh){
@@ -161,7 +162,7 @@ export function genChunk(cx,cy):Chunk{
   for(const hs of houses){
     if(hs.player){if(!hs.site&&hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|BLD_FLAG.DOOR|BLD_FLAG.PLAYER,hs.pid);
       if(hs.site||hs.kind>=MODEL.LUMBER){stampPlayer(hs);continue;}}
-    else if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,hs.snow?1:0,(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
+    else if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|(hs.door?BLD_FLAG.DOOR:0),(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
     const ca=Math.cos(hs.rot),sn=Math.sin(hs.rot),R2=Math.ceil(Math.hypot(hs.a,hs.b))+1;
     const tall=hs.kind===2?11:hs.kind===1?4.2:hs.kind===3?3.1:hs.kind===4?8.6:2.6;
     for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){
@@ -217,7 +218,7 @@ export function genChunk(cx,cy):Chunk{
     if(roadSegs.length&&roadDist(roadSegs,tx,ty)<2.6)continue;
     if(pBld.length&&pBld.some(b=>tx>b.x0-2.6&&tx<b.x1+2.6&&ty>b.y0-2.6&&ty<b.y1+2.6))continue;
     if(pRoads.length&&nearRoad(tx,ty))continue;
-    if(sets.length&&settledAt(sets,tx,ty)&&h32(gx,gy,55)>.06)continue;
+    if(sets.length){const sa=settledAt(sets,tx,ty);if(sa&&(h32(gx,gy,55)>.06||(sa[0]===2&&!sa[2])))continue;} // the odd tree in fields and gardens, none on a square
     if(pmT>.3&&Math.abs(height(tx+2,ty)-h)+Math.abs(height(tx,ty+2)-h)>3)continue;
     const t=tempAt(tx,ty),eff=t-h/230;if(h>46||(h>34&&hp>.2)||(eff<.3&&h>26))continue;
     const hs=h32(gx,gy,10),snowyT=eff<.3,conif=snowyT||h32(gx,gy,11)<clamp(.3+(.56-eff)*2.2+h/90,0,1);

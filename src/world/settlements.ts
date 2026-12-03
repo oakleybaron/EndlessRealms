@@ -2,7 +2,7 @@
 // Each 250-unit grid cell may hold a settlement. Its anchor (where the cell puts it, from the land alone) decides
 // whether it exists and where roads between settlements run, so roads far away never need the water simulation.
 // The settlement itself is then sited near its anchor, drawn to rivers and lakes but never on them, and a short
-// spur road joins it to its anchor.
+// spur road (part of its plan) joins it to its anchor.
 import {TAU,clamp} from '../core/math';
 import {h32,vn} from '../core/noise';
 import {gMM,gPM,height,tempAt} from './terrain';
@@ -35,14 +35,13 @@ function settlement(gx,gy){
     for(let i=0;i<cands.length;i++){const[x,y]=cands[i],h=i?landOk(x,y):an.h;if(h===null)continue;const d=waterDist(x,y);if(d<clear)continue;
       scored.push([d<clear+REACH_W?Math.abs(d-clear-12):1e3+i,x,y,h]);}
     scored.sort((a,b)=>a[0]-b[0]);
-    const roads=roadLines(an.x,an.y,SITE_R+SPREAD);
+    const roads=roadLines(an.x,an.y,SITE_R+SPREAD),linked=nearest2(gx,gy).length>0;
     for(const[,x,y,h]of scored.slice(0,4)){
-      const site={x,y,h,id:an.id,village,houses:n,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads};
+      const site={x,y,h,id:an.id,village,houses:n,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads,linked};
       const p=planSettlement(site,SPREAD);if(p.buildings.length<(village?5:1))continue;
       const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=village?58+h32(gx,gy,36)*18:36+h32(gx,gy,36)*18;
-      placeMill(p,cx,cy,rf,an.id,gx,gy);
-      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,rf,id:an.id,houses:p.buildings,streets:p.streets,square:sq,yards:p.yards,n:p.buildings.length,
-        onRoad:village&&p.streets.length===0||(sq&&roads.some(r=>lineDist(r,sq.x,sq.y)<1))};
+      placeMill(p,cx,cy,rf,an.id,gx,gy,roads);
+      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,rf,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,square:sq,yards:p.yards,n:p.buildings.length};
       break;}
   }
   SETS.set(key,st);return st;
@@ -84,9 +83,6 @@ function roadBetween(A,B){
   const dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy),nx=-dy/L,ny=dx/L,amp=L*.13,sd=(A.id^B.id)&1023,pts=[];
   const NS=Math.max(16,Math.round(L/14));for(let i=0;i<=NS;i++){const t=i/NS,o=((vn(sd+t*2.6,sd*.37)-.5)*2*amp+(vn(sd*.11,t*7.3)-.5)*8)*Math.sin(Math.PI*t);pts.push(A.x+dx*t+nx*o,A.y+dy*t+ny*o);}
   ROADS.set(key,pts);return pts;}
-/** a settlement's spur: from its anchor to its centre, gently bent */
-function spur(st){const dx=st.x-st.ax,dy=st.y-st.ay,L=Math.hypot(dx,dy);if(L<1)return null;const pts=[],NS=Math.max(2,Math.round(L/14)),b=(h32(st.id,5,91)-.5)*L*.25;
-  for(let i=0;i<=NS;i++){const t=i/NS,o=b*Math.sin(Math.PI*t);pts.push(st.ax+dx*t-dy/L*o,st.ay+dy*t+dx/L*o);}return pts;}
 /** the pieces of polyline pts within the rectangle (plus 3), as flat segments, minus water crossings longer than
  *  a bridge. Water is sampled along the road a unit at a time, only near the rectangle: a crossing that reaches the
  *  rectangle and runs past the sampled stretch is longer than a bridge anyway, so every chunk decides alike. */
@@ -125,10 +121,8 @@ export function roadsNear(x0,y0,x1,y1){
       const L=Math.hypot(B.x-A.x,B.y-A.y);
       if(Math.min(A.x,B.x)-L*.2>x1||Math.max(A.x,B.x)+L*.2<x0||Math.min(A.y,B.y)-L*.2>y1||Math.max(A.y,B.y)+L*.2<y0)continue;
       clipRoad(roadBetween(A,B),x0,y0,x1,y1,out);}}
-  // each settlement's own streets, and the spur from its anchor unless a road already runs through it
-  for(const st of nearSettlements(x0,y0,x1,y1)){for(const p of st.streets)clipRoad(p,x0,y0,x1,y1,out);if(st.onRoad||!roadOf(st))continue;const sp=spur(st);if(sp)clipRoad(sp,x0,y0,x1,y1,out);}
+  // each settlement's own streets, and the spur from its anchor
+  for(const st of nearSettlements(x0,y0,x1,y1)){for(const p of st.streets)clipRoad(p,x0,y0,x1,y1,out);if(st.spur)clipRoad(st.spur,x0,y0,x1,y1,out);}
   return out;}
-/** whether a settlement's anchor has a road to it (so it gets a spur) */
-function roadOf(st){const gx=Math.floor(st.ax/SG),gy=Math.floor(st.ay/SG);return nearest2(gx,gy).length>0;}
 export function roadDist(seg,x,y){let best=99;for(let i=0;i<seg.length;i+=4){const ax=seg[i],ay=seg[i+1],vx=seg[i+2]-ax,vy=seg[i+3]-ay,L2=vx*vx+vy*vy||1,t=clamp(((x-ax)*vx+(y-ay)*vy)/L2,0,1),d=Math.hypot(x-ax-vx*t,y-ay-vy*t);if(d<best)best=d;}return best;}
 export function findSet(wantVillage,from){for(let r=0;r<40;r++)for(let gy=-r;gy<=r;gy++)for(let gx=-r;gx<=r;gx++){if(Math.max(Math.abs(gx),Math.abs(gy))!==r)continue;const st=settlement(gx+from,gy);if(st&&st.village===wantVillage)return[st.x,st.y,st.n];}return null;}

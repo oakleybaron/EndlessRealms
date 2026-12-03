@@ -1,23 +1,28 @@
 """Settlement layouts (world/plan.ts) on two worlds, over every settlement within 2,000 units of the origin:
 - no two buildings overlap (a church and its bell tower are one building)
-- no building stands in water or on a street
-- every village keeps at least 5 buildings; houses face a street (their long side along it)
+- no building stands in water, and no eave reaches the drawn edge of a road, street or spur (roadsNear: what
+  chunks paint, within ROAD_HALF of a line plus half a square's diagonal)
+- every village keeps at least 5 buildings; houses face a street or road (long side along it, door towards it)
 usage: python3 tests/towns.py <html>"""
 import sys, os
 from playwright.sync_api import sync_playwright
 HTML = sys.argv[1]; URL = "file://" + os.path.abspath(HTML)
-CHECK = """()=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-2000,-2000,2000,2000);
+CHECK = """()=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-2000,-2000,2000,2000),PAINT=1.6+.71,EAVE=.35;
   const cs=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),b=h.kind===4?h.a:h.b;return[[h.a,b],[-h.a,b],[-h.a,-b],[h.a,-b]].map(([u,v])=>[h.x+u*c-v*s,h.y+u*s+v*c]);};
   const ov=(A,B)=>{const ca=cs(A),cb=cs(B);for(const R of[A,B])for(const t of[R.rot,R.rot+Math.PI/2]){const ax=Math.cos(t),ay=Math.sin(t),pa=ca.map(p=>p[0]*ax+p[1]*ay),pb=cb.map(p=>p[0]*ax+p[1]*ay);if(Math.max(...pa)<=Math.min(...pb)||Math.max(...pb)<=Math.min(...pa))return false;}return true;};
-  const near=(pts,x,y)=>{let d=1e9,ang=0;for(let i=0;i+3<pts.length;i+=2){const ax=pts[i],ay=pts[i+1],vx=pts[i+2]-ax,vy=pts[i+3]-ay,L2=vx*vx+vy*vy||1e-6,t=Math.max(0,Math.min(1,((x-ax)*vx+(y-ay)*vy)/L2)),q=Math.hypot(x-ax-vx*t,y-ay-vy*t);if(q<d){d=q;ang=Math.atan2(vy,vx);}}return[d,ang];};
-  let n=0,villages=0,small=0,overlaps=0,wet=0,onStreet=0,facing=0,houses=0;
-  for(const st of sets){const H=st.houses;n+=H.length;if(st.village){villages++;if(H.length<5)small++;}
+  // nearest point of road segments [ax,ay,bx,by,...]: [distance, segment angle, x, y]
+  const near=(sg,x,y)=>{let d=1e9,r=[1e9,0,0,0];for(let i=0;i<sg.length;i+=4){const ax=sg[i],ay=sg[i+1],vx=sg[i+2]-ax,vy=sg[i+3]-ay,L2=vx*vx+vy*vy||1e-6,t=Math.max(0,Math.min(1,((x-ax)*vx+(y-ay)*vy)/L2)),px=ax+vx*t,py=ay+vy*t,q=Math.hypot(x-px,y-py);if(q<d){d=q;r=[q,Math.atan2(vy,vx),px,py];}}return r;};
+  // points round the eaves, a unit apart
+  const rim=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),A=h.a+EAVE,B=(h.kind===4?h.a:h.b)+EAVE,o=[];for(const[u0,v0,u1,v1]of[[-A,-B,A,-B],[A,-B,A,B],[A,B,-A,B],[-A,B,-A,-B]]){const n=Math.ceil(Math.hypot(u1-u0,v1-v0));for(let i=0;i<n;i++){const u=u0+(u1-u0)*i/n,v=v0+(v1-v0)*i/n;o.push([h.x+u*c-v*s,h.y+u*s+v*c]);}}return o;};
+  let n=0,villages=0,small=0,overlaps=0,wet=0,onRoad=0,facing=0,door=0,houses=0,spurs=0,worst=99;
+  for(const st of sets){const H=st.houses,M=st.rf+12,sg=r.settlements.roads(st.x-M,st.y-M,st.x+M,st.y+M);n+=H.length;if(st.spur)spurs++;if(st.village){villages++;if(H.length<5)small++;}
     for(let i=0;i<H.length;i++){const h=H[i];for(let j=i+1;j<H.length;j++){const o=H[j];if(h.kind+o.kind===3&&h.kind*o.kind===2)continue;if(ov(h,o))overlaps++;}
       const g=W.waterAt(h.x,h.y,W.landHeight(h.x,h.y));if(g&&g.wet)wet++;
-      let best=[1e9,0];for(const p of st.streets){const q=near(p,h.x,h.y);if(q[0]<best[0])best=q;}
-      if(best[0]<1.5)onStreet++;
-      if(st.village&&h.kind===0&&best[0]<12){houses++;const da=Math.abs(((h.rot-best[1])%Math.PI+Math.PI*1.5)%Math.PI-Math.PI/2);if(da>.35)facing++;}}}
-  return{sets:sets.length,n,villages,small,overlaps,wet,onStreet,houses,facing};}"""
+      let e=99;for(const[px,py]of rim(h))e=Math.min(e,near(sg,px,py)[0]);worst=Math.min(worst,e);if(e<PAINT)onRoad++;
+      const q=near(sg,h.x,h.y);
+      if(st.village&&h.kind===0&&q[0]<12){houses++;const da=Math.abs(((h.rot-q[1])%Math.PI+Math.PI*1.5)%Math.PI-Math.PI/2);if(da>.35)facing++;
+        if((q[2]-h.x)*-Math.sin(h.rot)+(q[3]-h.y)*Math.cos(h.rot)<0)door++;}}}
+  return{sets:sets.length,n,villages,small,overlaps,wet,onRoad,worst:+worst.toFixed(2),houses,facing,door,spurs};}"""
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
@@ -25,9 +30,11 @@ with sync_playwright() as p:
         pg = b.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(f"{URL}#seed={seed}&cpu"); pg.wait_for_function("window.__realm", timeout=120000)
         r = pg.evaluate(CHECK)
-        ok = r["sets"] > 8 and r["villages"] > 2 and r["small"] == 0 and r["overlaps"] == 0 and r["wet"] == 0 and r["onStreet"] == 0 and r["facing"] <= r["houses"] * .1 and not errs
+        ok = (r["sets"] > 8 and r["villages"] > 2 and r["spurs"] > 2 and r["small"] == 0 and r["overlaps"] == 0 and r["wet"] == 0
+              and r["onRoad"] == 0 and r["facing"] <= r["houses"] * .1 and r["door"] == 0 and not errs)
         print(("ok   " if ok else "FAIL ") + f"seed {seed}: {r['sets']} settlements ({r['villages']} villages, {r['small']} too small), {r['n']} buildings: "
-              f"{r['overlaps']} overlapping, {r['wet']} in water, {r['onStreet']} on a street; {r['facing']} of {r['houses']} street houses not facing it {errs[:1]}")
+              f"{r['overlaps']} overlapping, {r['wet']} in water, {r['onRoad']} with eaves over a road (nearest {r['worst']}); "
+              f"{r['facing']} of {r['houses']} street houses not along it, {r['door']} with the door away from it; {r['spurs']} spurs {errs[:1]}")
         if not ok: fails.append(seed)
         pg.close()
     b.close()
