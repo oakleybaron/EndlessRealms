@@ -177,6 +177,11 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   sea, lily pads), shallow sea by depth (faint, within 26 pixels), still or running fresh water (within 40 pixels,
   stronger on still water, tinted, wavering row by row with now and then a short light ripple). Ships and mills are
   drawn after it, so they don't show in the water yet.
+- **Light on the water** (`mapcam.ts SHINE`, in the same pass): every water pixel, deep sea too (mask `DEEP`), takes
+  a sheen of sky toward the top of the screen, and sun glitter: short dashes, 1–3 pixels, in patches of value noise
+  laid on the water's world position (worked out from the frame's camera at sea level) that drift with the wind,
+  and a few strays. The map is a parallel view, so the sun can't glare in one spot as it does in perspective:
+  instead the glitter grows the more the view faces the sun (`sunFace`), and is gone facing away.
 
 ## Showcase
 
