@@ -31,7 +31,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: 'Village square', note: 'The square up close: packed earth, the church with its bell tower on one side, houses round it.', mode: 'close', x: -1975, y: 677, a: .9, d: 44},
   {name: 'Village on a road', note: 'A village by the sea that grew along the road through it.', mode: 'close', x: -1977, y: 692, a: .4, d: 110},
   {name: 'Villagers', note: 'People about the square: one to a house, walking to the square, the fields, the church or a neighbour and back, each on a loop of their own. The figures are sprites, like the reeds and trees.', mode: 'fpv', x: -1990, y: 700, a: -.55, pitch: -.08},
-  {name: 'Villagers from above', note: 'The same village from above: people on the streets and the square, and out hoeing the fields.', mode: 'close', x: -1980, y: 692, a: .9, d: 40},
+  {name: 'Villagers from above', note: 'The same village from above: people on the square and the streets. Zoom out to find others hoeing in the fields.', mode: 'close', x: -1980, y: 692, a: .9, d: 40},
   {name: 'Hamlet', note: 'A hamlet: half a dozen houses along a lane, no church (too few people to keep one).', mode: 'close', x: -408, y: 637, a: .4, d: 55},
   {name: 'Farmstead', note: 'One household and its hands: farmhouse and cottage in a row, the barn across the yard where the road comes in.', mode: 'close', x: 109, y: -523, a: .6, d: 42},
   {name: 'Your banner', note: 'Your claim from the map: a stream runs just outside it.', mode: 'map', x: -244, y: -419, a: .35, zoom: 3},
