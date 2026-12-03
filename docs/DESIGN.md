@@ -298,9 +298,8 @@ with an old lighthouse, and villages outside the walls).
 - **Lakes and rivers mirror their shores in the map view** (step 2): trees, houses and banks show in the water below
   them, darker and wavering, with short light ripples; still water mirrors more than running water, and lily pads
   float above it. Not yet: ships and mills in the water.
-- **Sun glitter and a sky sheen in the map view** (step 3): patches of short bright dashes that drift with the wind,
-  more the more you face the sun and none facing away; the far water lighter with the sky. The map is a parallel
-  view, so there's no single glare spot as in the source video's perspective.
+- **A sky sheen in the map view** (step 3): the far water lighter with the sky. Sun glitter (patches of bright dashes)
+  was tried and dropped: it didn't look right.
 
 ## Decisions: people (2026-12-03)
 

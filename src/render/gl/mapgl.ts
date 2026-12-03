@@ -6,7 +6,7 @@ import {program,rgbOfABGR,flatRGB} from './glutil';
 import type {Program} from './glutil';
 import {HEAD,COMMON,WATER,FRESHW} from './glsl';
 import {ensureResident,bindWorld,WORLD_GLSL} from './worldtex';
-import {mapFrame,MC,FY,FZ,ZMAX,BASEZ,REFL,SHINE,sunFace} from '../mapcam';
+import {mapFrame,MC,FY,FZ,ZMAX,BASEZ,REFL,SHINE} from '../mapcam';
 import {CS} from '../../world/chunk';
 import {isGlobe,GLOBE} from '../../world/shape';
 import {abgr,lightRGB} from '../../core/color';
@@ -56,12 +56,10 @@ void main(){
 // reflections (render/mapcam.ts REFL): each water pixel mirrors the land just above it on screen, about the shore
 // between them (same as the CPU view). The sea's shallows faintly, with a flicker; lakes and rivers further and
 // stronger, wavering in short runs (more on running water), with now and then a light ripple across it. Then the
-// light on all water (SHINE): a sheen of sky on the far water, and sun glitter in patches that drift with the wind.
+// sky's sheen on all water, the far water most (SHINE).
 const gf=(v:number)=>v.toFixed(4);
-const REFL_FS=HEAD+COMMON+`uniform sampler2D u_col,u_mask;uniform ivec2 u_wh;uniform int u_rq;uniform float u_t,u_face;uniform vec4 u_cam,u_ctr;out vec4 o;
+const REFL_FS=HEAD+COMMON+`uniform sampler2D u_col,u_mask;uniform ivec2 u_wh;uniform int u_rq;out vec4 o;
 bool land(ivec2 p){return texelFetch(u_mask,p,0).r<.5/255.;}
-float patchAt(vec2 w){vec2 q=w/${gf(SHINE.CELL)};ivec2 i=ivec2(floor(q));vec2 f=q-vec2(i),s=f*f*(3.-2.*f);
-  return mix(mix(h32(i.x,i.y,17),h32(i.x+1,i.y,17),s.x),mix(h32(i.x,i.y+1,17),h32(i.x+1,i.y+1,17),s.x),s.y);}
 void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=u_wh.y-1-p.y;vec4 c=texelFetch(u_col,p,0);
   int m=int(texelFetch(u_mask,p,0).r*255.+.5);if(m==0||m==255){o=c;return;}
   vec3 col=c.rgb;
@@ -76,10 +74,6 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=u_wh.y-1-p.y;vec4 c=texe
       if(land(sp))col=mixPix(col,mulPix(texelFetch(u_col,sp,0).rgb,tint),a);}}
   // sky sheen on the far water
   float hs=float(u_wh.y)*${gf(SHINE.SHEEN_TO)};if(float(yd)<hs){float s=1.-float(yd)/hs;col=mixPix(col,vec3(${[16,8,0].map(b=>gf(((SHINE.SKY>>b)&255)/255)).join(',')}),${gf(SHINE.SHEEN)}*s*s);}
-  // sun glitter: where on the water (by the frame's camera, at sea level) and how much
-  if(u_face>0.){float v=(u_ctr.w-float(yd))/${FY};vec2 w=u_ctr.xy+(float(x)-u_ctr.z+.5)*u_cam.xy+v*u_cam.zw;w.x+=u_t*${gf(SHINE.DRIFT)};
-    float dens=u_face*(${gf(SHINE.MAX)}*smoothstep(.55,.85,patchAt(w))+${gf(SHINE.STRAY)});
-    int dk=x/${SHINE.DASH};if(h32(dk,yd,(u_rq>>1)+40)<dens&&x-dk*${SHINE.DASH}<1+int(h32(dk,yd,41)*${SHINE.DASH}.))col=mixPix(col,vec3(1.,1.,.97),.8);}
   o=vec4(col,1.);}`;
 
 let march:Program,refl:Program;
@@ -111,7 +105,6 @@ export function renderMapGL(W:number,H:number,S:number){
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,T.colA);gl.uniform1i(refl.u.u_col,0);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,T.mask);gl.uniform1i(refl.u.u_mask,1);
   gl.uniform2i(refl.u.u_wh,W,H);gl.uniform1i(refl.u.u_rq,Math.floor(t*6));
-  gl.uniform1f(refl.u.u_face,sunFace(Fx,Fy));gl.uniform4f(refl.u.u_cam,Rx,Ry,Fx,Fy);gl.uniform4f(refl.u.u_ctr,MC.x,MC.y,cx,cy);
   gl.drawArrays(gl.TRIANGLES,0,3);
   // ships, sails and the explorer marker, depth-tested against the terrain
   drawMapExtras(mf,W,H,dmin,dmax);

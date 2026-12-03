@@ -4,7 +4,6 @@
 // offsets from the camera centre along its right (R) and forward (F) axes.
 import {dX} from '../world/shape';
 import {CSH} from '../world/chunk';
-import {L3,LXY} from '../world/sun';
 import type {Chunk} from '../world/chunk';
 import {chunks,ck,focus,qset,queue,topAt} from '../world/stream';
 
@@ -15,14 +14,9 @@ export const FY=.72,FZ=.68,ZMAX=135,BASEZ=-10;
  *  for running water. How far down from the shore the sea and fresh water mirror (scene pixels), how strongly still
  *  and running water do at the shore, and the tint of what they mirror. */
 export const REFL={SEA:26,FRESH:40,STILL:250,FLOW:251,K:.62,K_FLOW:.34,TINT:[.74,.8,.82]};
-/** the light on the water, after the reflections (the same in both renderers). Sea too deep to mirror anything (its
- *  mask value DEEP) takes it as well. A sheen of sky over the far water (up to SHEEN, fading out SHEEN_TO of the way
- *  down the screen); and sun glitter: short bright dashes, in patches (value noise on a CELL-unit grid, drifting
- *  DRIFT units a second with the wind) at up to MAX of the pixels, and a few strays anywhere, both the more the
- *  more the view faces the sun (sunFace). A dash is 1 to DASH pixels long. */
-export const SHINE={DEEP:242,SHEEN:.16,SHEEN_TO:.7,SKY:0xcedce4,CELL:80,DRIFT:1.5,MAX:.22,STRAY:.006,DASH:3};
-/** how much the map view faces the sun, 0–1 (the glitter's strength) */
-export function sunFace(Fx:number,Fy:number){const f=(Fx*L3.x+Fy*L3.y)/(Math.hypot(Fx,Fy)*LXY),k=Math.max(0,Math.min(1,(f+.25)/1.25));return k*k;}
+/** the sky's sheen on the water, after the reflections (the same in both renderers), on sea too deep to mirror
+ *  anything as well (its mask value DEEP): up to SHEEN at the top of the screen, fading out SHEEN_TO of the way down */
+export const SHINE={DEEP:242,SHEEN:.16,SHEEN_TO:.7,SKY:0xcedce4};
 /** map camera: centre x/y, rotation a, smoothed ground height z */
 export const MC={x:0,y:0,a:.35,z:0};
 let zTop=ZMAX;

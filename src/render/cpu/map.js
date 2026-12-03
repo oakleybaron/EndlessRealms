@@ -11,17 +11,13 @@ import {drawShips} from './ships';
 import {CM,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
 import {L3,LXY} from '../../world/sun';
-import {FY,FZ,BASEZ,MC,MV,mapFrame,REFL,SHINE,sunFace} from '../mapcam';
+import {FY,FZ,BASEZ,MC,MV,mapFrame,REFL,SHINE} from '../mapcam';
 import {mapOverlay} from '../overlays';
 import {constructionSites} from '../models/construction';
 
 // ════════════════════════════════ MAP VIEW (oblique, high camera)
 const NSP=11,SIDE1=new Uint32Array(NSP*3),SIDE2=new Uint32Array(NSP*3);
-const SKY=abgr(SHINE.SKY),GLITTER=abgr(0xfffff7);
-const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
-/** the glitter's patches: value noise on SHINE.CELL-unit squares (as the GL view's patchAt) */
-function patchAt(wx,wy){const qx=wx/SHINE.CELL,qy=wy/SHINE.CELL,i=Math.floor(qx),j=Math.floor(qy),fx=qx-i,fy=qy-j,sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);
-  const a=h32(i,j,17),b=h32(i+1,j,17),c=h32(i,j+1,17),d=h32(i+1,j+1,17);return(a+(b-a)*sx)*(1-sy)+(c+(d-c)*sx)*sy;}
+const SKY=abgr(SHINE.SKY);
 export function renderMap(){
   const{Rx,Ry,Fx,Fy,cx,cy,vS,steps,mcx,mcy,gw,gh,grid}=mapFrame(W,H);
   const fs=.6+.42*Math.max(0,(Fx*L3.x+Fy*L3.y)/LXY);
@@ -69,9 +65,9 @@ export function renderMap(){
       yb=sy;if(yb<=0)break;
     }
   }
-  // reflections (render/mapcam.ts REFL), then the light on the water (SHINE); the same as the GL view's
-  wl.fill(-9999);const rq=Math.floor(t*6),[TR,TG,TB]=REFL.TINT,face=sunFace(Fx,Fy),hs=H*SHINE.SHEEN_TO,drift=t*SHINE.DRIFT;
-  for(let y=0;y<H;y++){const row=y*W,v=(cy-y)/FY,sh=y<hs?SHINE.SHEEN*(1-y/hs)**2:0;
+  // reflections (render/mapcam.ts REFL), then the sky's sheen on the water (SHINE); the same as the GL view's
+  wl.fill(-9999);const rq=Math.floor(t*6),[TR,TG,TB]=REFL.TINT,hs=H*SHINE.SHEEN_TO;
+  for(let y=0;y<H;y++){const row=y*W,sh=y<hs?SHINE.SHEEN*(1-y/hs)**2:0;
     for(let x=0;x<W;x++){const m=wmask[row+x];
     if(m===0){wl[x]=y;continue;}if(m===255)continue;
     let col=img32[row+x];
@@ -83,8 +79,6 @@ export function renderMap(){
         if(xj<0||xj>=W)xj=x;const mi=ym*W+xj;
         if(wmask[mi]===0)col=mixPix(col,fresh?mulPix(img32[mi],TR,TG,TB):mulPix(img32[mi],.78,.83,.9),a);}}
     if(sh>0)col=mixPix(col,SKY,sh);
-    if(face>0){const u=x-cx+.5,wx=MC.x+u*Rx+v*Fx+drift,wy=MC.y+u*Ry+v*Fy,dens=face*(SHINE.MAX*smooth(.55,.85,patchAt(wx,wy))+SHINE.STRAY);
-      const dk=Math.floor(x/SHINE.DASH);if(h32(dk,y,(rq>>1)+40)<dens&&x-dk*SHINE.DASH<1+Math.floor(h32(dk,y,41)*SHINE.DASH))col=mixPix(col,GLITTER,.8);}
     img32[row+x]=col;}}
   drawMillsMap(grid,gw,gh);
   drawShips(Rx,Ry,Fx,Fy,cx,cy);
