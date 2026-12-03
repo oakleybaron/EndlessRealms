@@ -223,7 +223,8 @@ with an old lighthouse, and villages outside the walls).
 - **Towns (step 2, in the showcase for review, 2026-12-03):** a market town about every km: main streets meeting
   at a market square with stalls, the church with its tower and the inn (two storeys, a sign) on the square, cross
   and back lanes, a row of forges on the way out, some 110–140 houses packed along the streets, two storeys near
-  the middle. Not in the game until approved.
+  the middle. Not in the game until approved. After review: cobbled main streets and market square, farmsteads out
+  among a town's fields and others allowed close round it, bridges as wooden models wherever a road crosses water.
 - **Gameplay hooks:** districts will carry their shops and services (smith, market, inn, temple); in the unleveled
   world, danger and reward belong to places (a wildness that rises away from roads and towns and in rough country).
 
@@ -265,6 +266,8 @@ with an old lighthouse, and villages outside the walls).
 
 ## Open questions
 
+- References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,
+  walls, organic streets and farmland round towns.
 - References for later: dungeon generation, https://github.com/majidmanzarpour/threejs-procedural-dungeon (when we
   reach dungeons).
 
