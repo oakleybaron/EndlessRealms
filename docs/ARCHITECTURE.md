@@ -189,6 +189,23 @@ A globe has one copy, x in [-C/2, C/2), and the rules that keep it seamless are:
   side), the views from both sides in both renderers, walking over it, a building across it, the poles, and which
   shape opens.
 
+## Kingdoms and the atlas (round worlds, prototype)
+
+- **Kingdoms** (`world/kingdoms.ts`): a round world is finite, so its kingdoms are worked out once for the whole
+  world on a 64-unit grid of land heights (`realmGrid`, `worldRealms`): capitals on a grid of kingdom cells
+  (`KINGDOM.CELL` 6144: 10 round, 5 from ice to ice; some left empty), each on its cell's best city ground (low,
+  flat, land round about, the sea near, not too cold), the weaker of two close capitals giving way; then every
+  square of land goes to the capital nearest by travel (one heap over the whole grid, x wrapping; climbing, height
+  and sea crossings cost more; past `REACH` the land is wild). Colours differ from every neighbour's; names come
+  from the cell. Pure: the same on every thread (`tests/globe.py` compares a worker's with the main thread's).
+  Nothing in generation reads them yet (settlements, roads); they are drawn in the atlas only.
+- **The atlas** (`ui/atlas.ts`): past the map view's farthest zoom (`input/zoom.ts zoomHooks.farther`, wheel,
+  pinch, the zoom-out button, or the atlas button) on a round world. Its picture (`world/atlasmap.ts`, 32 units a
+  pixel, painted by climate and height, lit from the north-west; no rivers or lakes yet) and the kingdoms are made
+  by borrowed generation workers (`stream.ts spawnWorker`) the first time it opens. Flat while the world is at
+  least as wide as the screen (it wraps east–west), then a globe (orthographic, the picture with the kingdoms
+  baked in). Zooming in past about 5 km across returns to the map there. No fog of war yet.
+
 ## Data
 
 `world/chunk.ts` documents the chunk format: per-cell arrays (heights, colours, water flags) and flat record

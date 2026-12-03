@@ -4,10 +4,10 @@ import {app} from '../app/state';
 import {TAU,clamp} from '../core/math';
 import {JUMP,P,fpvCtl} from '../game/player';
 import {mapCtl,mapPan,vel} from './mapControls';
-import {DPR,S,H,resize,touchy,view} from '../render/cpu/display';
+import {DPR,S,H,resize,touchy,view,scale} from '../render/cpu/display';
 import {MC,pickMap} from '../render/mapcam';
 import {pickPersp} from '../render/perspcam';
-import {zoom,zoomBy,zoomStep,setZoomNow,settleZoom,cancelGoto} from './zoom';
+import {zoom,zoomBy,zoomStep,setZoomNow,settleZoom,cancelGoto,zoomHooks} from './zoom';
 import {$,cruiseBtn,flyBtn,hint,say,setCruise,setFly,showHint,showJoy} from '../ui/hud';
 
 // ════════════════════════════════ modes, UI, input
@@ -21,6 +21,7 @@ export function clearPointers(all){PTR.clear();if(all)mdrag=pinch=tap=null;}
 export function pickView(cssX,cssY){const bx=Math.floor(cssX*DPR/S),by=Math.floor(cssY*DPR/S);return app.close?pickPersp(bx,by):pickMap(bx,by,H);}
 let lastSpace=0;
 addEventListener('keydown',e=>{
+  if(app.atlas)return; // the atlas takes its own keys (ui/atlas.ts)
   if(mapHooks.key&&mapHooks.key(e))return;
   if((e.code==='Space'||e.code==='Enter')&&e.target.tagName==='BUTTON')return;
   if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
@@ -50,7 +51,10 @@ view.addEventListener('pointermove',e=>{
   if(app.mode==='map'){const p=PTR.get(e.pointerId);if(!p){if(e.pointerType==='mouse'&&mapHooks.hover)mapHooks.hover(pickView(e.clientX,e.clientY));return;}const dx=e.clientX-p.x,dy=e.clientY-p.y,now=performance.now(),dt=Math.max(1,now-p.t);p.x=e.clientX;p.y=e.clientY;p.t=now;
     if(painting===e.pointerId){mapHooks.paint(pickView(e.clientX,e.clientY),'move');return;}
     if(tap&&tap.id===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8)tap=null;
-    if(pinch&&PTR.size>=2){const[a,b]=[...PTR.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),an=Math.atan2(b.y-a.y,b.x-a.x);setZoomNow(pinch.z0*d/pinch.d0);let da=an-pinch.a0;if(da>Math.PI)da-=TAU;if(da<-Math.PI)da+=TAU;MC.a=pinch.r0-da;
+    if(pinch&&PTR.size>=2){const[a,b]=[...PTR.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),an=Math.atan2(b.y-a.y,b.x-a.x);
+      // pinching well past the map's farthest opens a round world's atlas
+      if(!app.close&&pinch.z0*d/pinch.d0<scale.min*.7&&zoomHooks.farther?.()){clearPointers(true);return;}
+      setZoomNow(pinch.z0*d/pinch.d0);let da=an-pinch.a0;if(da>Math.PI)da-=TAU;if(da<-Math.PI)da+=TAU;MC.a=pinch.r0-da;
       const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;mapPan(mx-pinch.mx,my-pinch.my);pinch.mx=mx;pinch.my=my;}
     else if(mdrag===p&&!tap){mapPan(dx,dy);vel.x=vel.x*.5+dx/dt*500;vel.y=vel.y*.5+dy/dt*500;}
     return;}

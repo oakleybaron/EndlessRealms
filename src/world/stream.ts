@@ -54,11 +54,15 @@ let dropT=0;
 function dropFar(){if(++dropT%300)return;const r=HY.CORE*1.5;dropRegions(focus.x,focus.y,r);for(const w of WORKERS)w.postMessage({drop:[focus.x,focus.y,r]});}
 void computeRegion;
 
+let workerUrl='';
+/** a generation worker set up for this world (seed and shape); the streamer keeps a few, the atlas borrows more */
+export function spawnWorker(seed:number):Worker{
+  if(!workerUrl)workerUrl=URL.createObjectURL(new Blob([__WORKER_SRC__],{type:'text/javascript'}));
+  const w=new Worker(workerUrl);w.postMessage({seed,shape:world.shape});return w;}
 export function startWorkers(seed:number){
   try{
-    const url=URL.createObjectURL(new Blob([__WORKER_SRC__],{type:'text/javascript'}));
     const n=clamp((navigator.hardwareConcurrency||4)-1,1,3);
-    for(let i=0;i<n;i++){const w=new Worker(url) as GenWorker;w.busy=0;w.postMessage({seed,shape:world.shape});
+    for(let i=0;i<n;i++){const w=spawnWorker(seed) as GenWorker;w.busy=0;
       w.onmessage=e=>{if(e.data.region){onRegion(w,e.data.region);return;}const c:Chunk=e.data,k=ck(c.cx,c.cy);w.busy--;inflight--;receive(k,c);};
       w.onerror=()=>{for(const x of WORKERS)x.terminate();WORKERS.length=0;inflight=0;qset.clear();queue.length=0;asked.clear();};
       WORKERS.push(w);}

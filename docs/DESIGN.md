@@ -268,6 +268,15 @@ with an old lighthouse, and villages outside the walls).
   (the land would change under them); a #seed visit is endless unless the URL says #globe. Size is one number
   (`GLOBE.C`). Still to come: sea ice you can walk on, the atlas (a whole-world map that fills in as you explore).
 
+## Decisions: kingdoms and the atlas (2026-12-03)
+
+- **Roads:** roads prefer roads (option B) chosen; parked on its branch while kingdoms are prototyped.
+- **Kingdoms, a prototype to look at first:** 10–20 per round world (about 6 km apart), borders by travel over
+  the land, wild land between. Generation gives the starting map; anything that changes in play will live in the
+  save. Size and whether kingdoms act on their own are still open.
+- **The atlas:** zooming out past the map shows the whole world, and further out the globe. Shows everything for
+  now; fog of war (explored only) comes later.
+
 ## Open: road networks (2026-12-03)
 
 Roads today are found pair by pair (each anchor to its two nearest), so they don't share or fork. Prototyped on two

@@ -98,6 +98,22 @@ with sync_playwright() as p:
     J("([y])=>{const r=window.__realm;r.enterFPV(0,y,false);r.setFly(true);}", -Y * 1.3); pg.evaluate("window.__pause=true")
     py = J("()=>{const r=window.__realm;r.step(1/30);return r.P.y;}")
     ok(abs(py + J("()=>window.__realm.POLE_LIMIT")) < 1e-6, f"stopped at the southern ice ({py:.0f})")
+    # the atlas: past the map's farthest zoom; its kingdoms (worked out in workers) match this thread's
+    pg.evaluate("window.__pause=false")
+    J("([x,y])=>{const r=window.__realm;r.enterMap();r.MC.x=x;r.MC.y=y;r.zoom(0);}", x, y); pg.wait_for_timeout(300)
+    ok(J("()=>!document.getElementById('atlasBtn').hidden"), "the atlas button shows on a round world")
+    J("()=>document.getElementById('view').dispatchEvent(new WheelEvent('wheel',{deltaY:-400,cancelable:true}))")
+    ok(J("()=>window.__realm.atlas.state.open"), "zooming out past the map opens the atlas")
+    pg.wait_for_function("window.__realm.atlas.state.ready", timeout=180000)
+    ks = J("()=>window.__realm.atlas.debug.realms.kingdoms.map(k=>k.name)")
+    ok(len(ks) >= 5, f"{len(ks)} kingdoms: {', '.join(ks[:6])}…")
+    ok(J("""()=>{const a=window.__realm.atlas.debug.realms,b=window.__realm.kingdoms();
+      return a.kingdoms.length===b.kingdoms.length&&a.kingdoms.every((k,i)=>k.name===b.kingdoms[i].name&&k.x===b.kingdoms[i].x)&&a.owner.every((v,i)=>v===b.owner[i]);}"""),
+       "the kingdoms are the same worked out in a worker or here")
+    for k in (1/60, .004, .001):  # a region, the whole world, the globe
+        J("([k])=>{const r=window.__realm;r.atlas.zoom(k*window.innerWidth/1000);}", k); pg.wait_for_timeout(250)
+    J("([x])=>{const r=window.__realm;r.atlas.state.cx=x;r.atlas.state.cy=500;r.atlas.zoom(1);}", -C / 2 + 300)
+    ok(not J("()=>window.__realm.atlas.state.open") and abs(J("()=>window.__realm.MC.x") - (-C / 2 + 300)) < 1, "zooming in past the atlas returns to the map where it looked")
     ok(not errs, f"no page errors {errs[:3]}")
     # the WebGL2 renderer: the same place across the line, from either lap
     pg.close(); pg, errs = open_page("#seed=4038400&globe&gl")
@@ -109,7 +125,8 @@ with sync_playwright() as p:
         d = differ(f"{OUT}/gl_{mode}_home.png", f"{OUT}/gl_{mode}_lap.png"); ok(d < .01, f"WebGL2 {mode} across the line: the same from either lap ({d:.2%} differ)")
     ok(not errs, f"no page errors (WebGL2) {errs[:3]}")
     # shapes: a #seed visit is endless; a brand-new world is round
-    pg2, e2 = open_page("#seed=4038400&cpu"); ok(pg2.evaluate("window.__realm.shape") == "plane", "a #seed visit opens the endless world"); pg2.close()
+    pg2, e2 = open_page("#seed=4038400&cpu"); ok(pg2.evaluate("window.__realm.shape") == "plane", "a #seed visit opens the endless world")
+    ok(pg2.evaluate("document.getElementById('atlasBtn').hidden"), "an endless world has no atlas"); pg2.close()
     pg3, e3 = open_page("#cpu"); ok(pg3.evaluate("window.__realm.shape") == "globe", "a new world is round"); pg3.close()
     b.close()
 print("ROUND WORLD OK" if not bad else f"{len(bad)} FAILED")

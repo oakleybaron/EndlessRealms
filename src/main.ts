@@ -42,6 +42,9 @@ import {pickView} from './input/input';
 import {closeOverlay} from './render/overlays';
 import {SHIPS} from './game/ships';
 import {keepInLap,POLE_LIMIT} from './app/lap';
+import {atlas,drawAtlas,openAtlas,closeAtlas,atlasAvailable,atlasDebug,zoomTo as atlasZoom} from './ui/atlas';
+import {zoomHooks} from './input/zoom';
+import {worldRealms} from './world/kingdoms';
 import {world,GLOBE} from './world/shape';
 import {keys} from './input/input';
 import {$,showHint,setCruise,setFly} from './ui/hud';
@@ -97,7 +100,7 @@ function frame(now:number){
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   keepInLap();if(app.mode==='map')updateMap(dt);else updateFPV(dt);
   game.playTime+=dt;tickRules(dt);tickTool(dt);tickStock(dt);autosave(dt);
-  pumpGen();const a=performance.now();draw();rt=rt*.9+(performance.now()-a)*.1;
+  pumpGen();const a=performance.now();if(atlas.open)drawAtlas();else draw();rt=rt*.9+(performance.now()-a)*.1;
   // after ~2 s, drop the internal resolution on slow devices: by script time for the software renderer,
   // by frame interval for WebGL2 (where the work happens on the graphics card)
   if(!checked&&!dbg.__noAuto&&++frames>120){checked=true;
@@ -126,7 +129,7 @@ async function boot(){
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
   changed('loaded'); // UI picks up the loaded state; also syncs the world edits // the player's buildings and roads, before any chunk is generated
-  buildClouds();setRenderer(wantRenderer);
+  buildClouds();setRenderer(wantRenderer);atlasAvailable();zoomHooks.farther=openAtlas;
   // 2. where to start: the saved view, else above a stretch of coast
   const fresh=!session.save||(!session.save.state.settlement&&!session.save.view.player.placed&&session.save.view.camera.x===0&&session.save.view.camera.y===0);
   if(!fresh)applyView(session.save!.view);
@@ -155,6 +158,8 @@ async function boot(){
     settlements:{near:nearSettlements,roads:roadsNear},
     /** round worlds (world/shape.ts, app/lap.ts; tests/globe.py) */
     keepInLap,POLE_LIMIT,
+    /** the atlas (ui/atlas.ts; tests/globe.py) */
+    atlas:{state:atlas,open:openAtlas,close:closeAtlas,zoom:atlasZoom,draw:drawAtlas,debug:atlasDebug},kingdoms:worldRealms,
     game,store,foundingCheck,foundSettlement,startPlacing,placing,currentView,changed,
     placeBuilding,placementCheck,demolish,toggleRoad,buildings,tickConstruction,startBuilding,ghost,
     /** the economy, zones and steward (tests/economy.py); run(s) plays the rules forward s seconds in 1 s steps */

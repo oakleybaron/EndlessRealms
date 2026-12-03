@@ -11,6 +11,9 @@ import {scale,applyZoom,resize,view} from '../render/cpu/display';
 import {MC} from '../render/mapcam';
 import {close,CLOSE,backOf,distanceForBack,snapClose} from '../render/closecam';
 
+/** zooming out past the map's farthest: a round world's atlas takes over (ui/atlas.ts sets this) */
+export const zoomHooks={farther:null as null|(()=>boolean)};
+const atFarthest=()=>!app.close&&zoom.t<=scale.min+1e-9;
 /** current and target zoom, in device pixels per world unit at the focus */
 export const zoom={u:0,t:0};
 /** where the focus is gliding to (picking a build tool far from the settlement), until the player pans */
@@ -31,10 +34,10 @@ function settle(dir:number){if(zoom.t>top()&&zoom.t<uOf(CLOSE.exit))zoom.t=dir>0
 /** the zoom range moves when the window or the internal resolution changes: stay inside it */
 function sync(){if(!zoom.u)zoom.u=zoom.t=scale.zoom||scale.min;zoom.u=limit(zoom.u);zoom.t=limit(zoom.t);}
 /** wheel: multiply the target */
-export function zoomBy(k:number){sync();zoom.t*=k;settle(k>1?1:-1);}
+export function zoomBy(k:number){sync();if(k<1&&atFarthest()&&zoomHooks.farther?.())return;zoom.t*=k;settle(k>1?1:-1);}
 /** buttons and +/- keys: on the map at least one whole pixel step, in the close view a fixed ratio */
 export function zoomStep(dir:number){
-  sync();
+  sync();if(dir<0&&atFarthest()&&zoomHooks.farther?.())return;
   if(zoom.t<=top())zoom.t=dir>0?Math.max(zoom.t*1.25,Math.round(zoom.t)+1):Math.min(zoom.t/1.25,Math.round(zoom.t)-1);
   else zoom.t*=dir>0?1.25:.8;
   settle(dir);

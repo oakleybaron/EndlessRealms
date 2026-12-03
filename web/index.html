@@ -101,6 +101,18 @@ body.map.settled #placebar{bottom:76px}
 @media (max-width:600px){body.map.settled #placebar,#placebar{top:62px;bottom:auto;max-width:calc(100vw - 24px)}
   body.map.settled #placebar{top:80px}
   #zonebar{left:12px;right:70px;bottom:128px;transform:none;justify-content:flex-start;max-width:none}}
+/* the atlas of a round world (ui/atlas.ts): over everything, parchment buttons on slate like the pad */
+#atlas{position:fixed;inset:0;z-index:30;background:#0b1418}
+#atlas[hidden]{display:none}
+#atlasView{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#atlasView:active{cursor:grabbing}
+#atlasBar{position:absolute;left:12px;right:12px;top:10px;display:flex;align-items:center;gap:8px;color:var(--ink);pointer-events:none}
+#atlasBar b{font-size:21px;text-shadow:2px 2px 0 var(--slate)}
+#atlasNote{flex:1;font-size:14px;opacity:.85}
+#atlasBar button{pointer-events:auto;min-width:48px;height:44px;padding:0 12px;border:0;background:#1f2c38e0;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink),3px 3px 0 #1f2c3870;font:700 18px 'Pixelify Sans',system-ui,sans-serif;cursor:pointer}
+#atlasBar button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#atlasChip{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#1f2c38e8;color:var(--ink);padding:8px 14px;font-size:16px;box-shadow:inset 0 0 0 2px var(--ink);white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+#atlasChip[hidden],#atlasBtn[hidden]{display:none}
 </style>
 </head>
 <body class="map">
@@ -116,6 +128,7 @@ body.map.settled #placebar{bottom:76px}
     <div class="gap"></div>
     <button id="zin" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="5" y="1" width="2" height="10"/><rect x="1" y="5" width="10" height="2"/></svg></button>
     <button id="zout" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="5" width="10" height="2"/></svg></button>
+    <button id="atlasBtn" aria-label="Atlas of the world" title="Atlas (zoom out past the map)" hidden><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="4" y="0" width="4" height="1"/><rect x="2" y="1" width="8" height="1"/><rect x="1" y="2" width="2" height="2"/><rect x="5" y="2" width="2" height="8"/><rect x="9" y="2" width="2" height="2"/><rect x="0" y="4" width="2" height="4"/><rect x="10" y="4" width="2" height="4"/><rect x="0" y="5" width="12" height="2"/><rect x="1" y="8" width="2" height="2"/><rect x="9" y="8" width="2" height="2"/><rect x="2" y="10" width="8" height="1"/><rect x="4" y="11" width="4" height="1"/></svg></button>
     <div class="gap"></div>
     <button id="rl" aria-label="Rotate view left" title="Rotate left (Q)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="4" y="1" width="5" height="2"/><rect x="9" y="2" width="2" height="2"/><rect x="10" y="4" width="2" height="4"/><rect x="9" y="8" width="2" height="2"/><rect x="4" y="9" width="5" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="0" y="2" width="5" height="2"/><rect x="2" y="0" width="2" height="6"/></svg></button>
     <button id="rr" aria-label="Rotate view right" title="Rotate right (E)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor" style="transform:scaleX(-1)"><rect x="4" y="1" width="5" height="2"/><rect x="9" y="2" width="2" height="2"/><rect x="10" y="4" width="2" height="4"/><rect x="9" y="8" width="2" height="2"/><rect x="4" y="9" width="5" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="0" y="2" width="5" height="2"/><rect x="2" y="0" width="2" height="6"/></svg></button>
@@ -127,6 +140,11 @@ body.map.settled #placebar{bottom:76px}
     <button id="up" aria-label="Jump, or climb while flying" title="Jump / climb (Space)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="5" y="2" width="2" height="2"/><rect x="3" y="4" width="6" height="2"/><rect x="1" y="6" width="10" height="2"/></svg></button>
     <button id="dn" aria-label="Descend while flying" title="Descend (Shift)"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="4" width="10" height="2"/><rect x="3" y="6" width="6" height="2"/><rect x="5" y="8" width="2" height="2"/></svg></button>
   </div>
+</div>
+<div id="atlas" hidden>
+  <canvas id="atlasView" aria-label="Atlas of the world and its kingdoms: drag to move, scroll or pinch to zoom, tap a place to see whose land it is"></canvas>
+  <div id="atlasBar" class="px"><b>Atlas</b><span id="atlasNote"></span><button id="atlasOut" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="atlasIn" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="atlasClose" title="Back to the map (Esc)">Map</button></div>
+  <div id="atlasChip" class="px" role="status" hidden></div>
 </div>
 <button id="menuBtn" class="px" aria-label="Realm menu" aria-expanded="false" title="Realm menu"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor"><rect x="1" y="2" width="10" height="2"/><rect x="1" y="5" width="10" height="2"/><rect x="1" y="8" width="10" height="2"/></svg></button>
 <div id="menu" class="px" role="dialog" aria-label="Realm menu" hidden>
