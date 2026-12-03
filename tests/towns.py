@@ -2,7 +2,9 @@
 - no two buildings overlap (a church and its bell tower are one building)
 - no building stands in water, and no eave reaches the drawn edge of a road, street or spur (roadsNear: what
   chunks paint, within ROAD_HALF of a line plus half a square's diagonal)
-- every village keeps at least 5 buildings; houses face a street or road (long side along it, door towards it)
+- sizes are proportionate (world/settlements.ts TIERS): villages keep 18+ houses with a church and a smithy,
+  hamlets 4+ with no church; buildings of neighbouring settlements never meet
+- houses face a street or road (long side along it, door towards it)
 usage: python3 tests/towns.py <html>"""
 import sys, os
 from playwright.sync_api import sync_playwright
@@ -14,15 +16,18 @@ CHECK = """()=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-2000,-
   const near=(sg,x,y)=>{let d=1e9,r=[1e9,0,0,0];for(let i=0;i<sg.length;i+=4){const ax=sg[i],ay=sg[i+1],vx=sg[i+2]-ax,vy=sg[i+3]-ay,L2=vx*vx+vy*vy||1e-6,t=Math.max(0,Math.min(1,((x-ax)*vx+(y-ay)*vy)/L2)),px=ax+vx*t,py=ay+vy*t,q=Math.hypot(x-px,y-py);if(q<d){d=q;r=[q,Math.atan2(vy,vx),px,py];}}return r;};
   // points round the eaves, a unit apart
   const rim=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),A=h.a+EAVE,B=(h.kind===4?h.a:h.b)+EAVE,o=[];for(const[u0,v0,u1,v1]of[[-A,-B,A,-B],[A,-B,A,B],[A,B,-A,B],[-A,B,-A,-B]]){const n=Math.ceil(Math.hypot(u1-u0,v1-v0));for(let i=0;i<n;i++){const u=u0+(u1-u0)*i/n,v=v0+(v1-v0)*i/n;o.push([h.x+u*c-v*s,h.y+u*s+v*c]);}}return o;};
-  let n=0,villages=0,small=0,overlaps=0,wet=0,onRoad=0,facing=0,door=0,houses=0,spurs=0,worst=99;
-  for(const st of sets){const H=st.houses,M=st.rf+12,sg=r.settlements.roads(st.x-M,st.y-M,st.x+M,st.y+M);n+=H.length;if(st.spur)spurs++;if(st.village){villages++;if(H.length<5)small++;}
+  let n=0,villages=0,small=0,overlaps=0,wet=0,onRoad=0,facing=0,door=0,houses=0,spurs=0,worst=99,cross=0;const tiers={};
+  for(let i=0;i<sets.length;i++)for(let j=i+1;j<sets.length;j++)for(const a of sets[i].houses)for(const b of sets[j].houses)if(ov(a,b))cross++;
+  for(const st of sets){const H=st.houses,M=st.rf+12,sg=r.settlements.roads(st.x-M,st.y-M,st.x+M,st.y+M),nh=H.filter(h=>h.kind===0).length;n+=H.length;if(st.spur)spurs++;tiers[st.tier]=(tiers[st.tier]||0)+1;
+    if(st.tier==='village'){villages++;if(nh<18||!H.some(h=>h.kind===1)||!H.some(h=>h.role==='smithy'))small++;}
+    if(st.tier==='hamlet'&&(nh<4||H.some(h=>h.kind===1)))small++;
     for(let i=0;i<H.length;i++){const h=H[i];for(let j=i+1;j<H.length;j++){const o=H[j];if(h.kind+o.kind===3&&h.kind*o.kind===2)continue;if(ov(h,o))overlaps++;}
       const g=W.waterAt(h.x,h.y,W.landHeight(h.x,h.y));if(g&&g.wet)wet++;
       let e=99;for(const[px,py]of rim(h))e=Math.min(e,near(sg,px,py)[0]);worst=Math.min(worst,e);if(e<PAINT)onRoad++;
       const q=near(sg,h.x,h.y);
       if(st.village&&h.kind===0&&q[0]<12){houses++;const da=Math.abs(((h.rot-q[1])%Math.PI+Math.PI*1.5)%Math.PI-Math.PI/2);if(da>.35)facing++;
         if((q[2]-h.x)*-Math.sin(h.rot)+(q[3]-h.y)*Math.cos(h.rot)<0)door++;}}}
-  return{sets:sets.length,n,villages,small,overlaps,wet,onRoad,worst:+worst.toFixed(2),houses,facing,door,spurs};}"""
+  return{sets:sets.length,n,villages,small,overlaps,wet,onRoad,worst:+worst.toFixed(2),houses,facing,door,spurs,cross,tiers};}"""
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
@@ -30,9 +35,9 @@ with sync_playwright() as p:
         pg = b.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(f"{URL}#seed={seed}&cpu"); pg.wait_for_function("window.__realm", timeout=120000)
         r = pg.evaluate(CHECK)
-        ok = (r["sets"] > 8 and r["villages"] > 2 and r["spurs"] > 2 and r["small"] == 0 and r["overlaps"] == 0 and r["wet"] == 0
+        ok = (r["sets"] > 8 and r["villages"] >= 1 and r["spurs"] > 2 and r["small"] == 0 and r["overlaps"] == 0 and r["cross"] == 0 and r["wet"] == 0
               and r["onRoad"] == 0 and r["facing"] <= r["houses"] * .1 and r["door"] == 0 and not errs)
-        print(("ok   " if ok else "FAIL ") + f"seed {seed}: {r['sets']} settlements ({r['villages']} villages, {r['small']} too small), {r['n']} buildings: "
+        print(("ok   " if ok else "FAIL ") + f"seed {seed}: {r['sets']} settlements {r['tiers']} ({r['small']} short of their tier), {r['n']} buildings, {r['cross']} meeting a neighbour's: "
               f"{r['overlaps']} overlapping, {r['wet']} in water, {r['onRoad']} with eaves over a road (nearest {r['worst']}); "
               f"{r['facing']} of {r['houses']} street houses not along it, {r['door']} with the door away from it; {r['spurs']} spurs {errs[:1]}")
         if not ok: fails.append(seed)

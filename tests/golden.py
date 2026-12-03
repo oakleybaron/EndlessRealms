@@ -46,19 +46,19 @@ with sync_playwright() as p:
     import math
     st = J("()=>[window.__realm.MC.x,window.__realm.MC.y-40]")
     map_shot("map_start", st[0], st[1] + 40, 3)
-    map_shot("map_village_z6", 299.74, -373.52, 6)  # the village (seed 7331), laid out by world/plan.ts
-    map_shot("map_village_z2_rot", 299.74, -373.52, 2, 1.2)
+    map_shot("map_village_z6", 882.65, -1189.15, 6)  # a village of 23 houses (seed 7331), laid out by world/plan.ts
+    map_shot("map_village_z2_rot", 882.65, -1189.15, 2, 1.2)
     stp = J("""()=>{const r=window.__realm;for(let i=0;i<20000;i++){const a=i*2.39996,rr=60+i*4,x=Math.cos(a)*rr,y=Math.sin(a)*rr,q=r.probe(x,y);if(q.st>.7&&q.h>8&&q.h<30&&q.t>.45)return[x,y];}return null}""")
     map_shot("map_steppe", stp[0], stp[1], 2)
     map_shot("map_snow_coast", 22354, 430, 3)  # cold steppe: rolling, no terrace stripes
     def close_shot(name, x, y, d, a=.35):
         J("([x,y,d,a])=>{const r=window.__realm;if(r.mode!=='map')r.enterMap();r.MC.x=x;r.MC.y=y;r.MC.a=a;r.closeAt(d);}", x, y, d, a); settle(900)
         J("([x,y,d])=>{const r=window.__realm;r.MC.x=x;r.MC.y=y;r.closeAt(d);}", x, y, d); shot(name)
-    close_shot("close_village_42", 299.74, -373.52, 42)
-    close_shot("close_village_18", 304.0, -356.0, 18, 2.1)
-    bx, by = 4034.31, 186.08; x, y = 4041.0, 194.5  # a farm sited by its river (seed 7331): its barn, from the yard
+    close_shot("close_village_42", 882.65, -1189.15, 42)
+    close_shot("close_village_18", 867.0, -1195.0, 18, 2.1)  # the smithy by the square
+    bx, by = 40.73, 495.10; x, y = 26.2, 495.9  # a snowy farmstead (seed 7331): its barn, from behind
     fpv_shot("fpv_barn", x, y, math.atan2(by - y, bx - x), .05)
-    hx, hy = 308.24, -352.58; x, y = 301.17, -355.78  # a house, from the street in front of it
+    hx, hy = 865.72, -1191.78; x, y = 869.48, -1197.12  # the smithy, from the street in front of it
     fpv_shot("fpv_hedge", x, y, math.atan2(hy - y, hx - x) + .6, -.04)
     fpv_shot("fpv_village", x, y, math.atan2(hy - y, hx - x) + 3.7, -.04)
     fpv_shot("fpv_steppe", stp[0], stp[1], .4, -.12, dz=15.6, fly=True)

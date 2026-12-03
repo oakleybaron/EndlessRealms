@@ -6,7 +6,8 @@ import type {Chunk} from './chunk';
 import {clamp} from '../core/math';
 import {setEdits,edits,changedChunks} from './edits';
 import type {Edits} from './edits';
-import {installRegion,missingRegions,ensureRegions,dropRegions,regionKey} from './water';
+import {installRegion,missingRegions,ensureRegions,dropRegions,regionKey,REACH} from './water';
+import {SITE_R,SPREAD} from './settlements';
 import {computeRegion,HY} from './hydro';
 import type {WaterRegion} from './hydro';
 
@@ -29,7 +30,7 @@ export let inflight=0;
 // One worker works a region out and it is posted to the others, so each is computed once.
 /** how far beyond its own area a chunk reads water: river banks (water.ts REACH) and the settlements near it, which
  *  are sited by the water around their anchors (settlements.ts nearSettlements) */
-export const GEN_REACH=440;
+export const GEN_REACH=2*(SITE_R+SPREAD)+REACH+10;
 /** a region in the making counts as this many chunks of work for its worker */
 const REGION_COST=3;
 const asked=new Set<number>();

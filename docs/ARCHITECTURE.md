@@ -106,8 +106,11 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   squares have side 11 and carry depth, flow, foam and bed material (`chunk.ts`); a shore band in the bed's material
   replaces grass along the water; trees keep off water and banks; roads cross water on wooden decks.
 - **Settlements (`world/settlements.ts`):** each grid cell's *anchor* comes from the land alone and decides whether
-  a settlement exists and where roads between settlements run; the settlement is then sited within 110 units of its
-  anchor, beside water but clear of it. Its layout comes from `world/plan.ts`: one plan for every size (streets, a
+  a settlement exists, its tier (`TIERS`: farmstead, hamlet, village; proportionate sizes) and where roads between
+  settlements run. An anchor gives way to a stronger one (higher tier, then the higher draw) closer than the
+  stronger tier's spacing, so big villages have room. The settlement is then sited within 110 units of its anchor,
+  beside water but clear of it and of the buildings of every stronger settlement nearby (computed first: the order
+  is strict, so there is no cycle); a village with no room for its houses settles for a hamlet. Its layout comes from `world/plan.ts`: one plan for every size (streets, a
   square, gardens, buildings, and the spur road that joins it to its anchor's roads, if any), with every building on
   a plot facing its street, on dry, usable land, clear of other buildings. Every road inside a settlement belongs to
   its plan or passes it in `Site.roads`, so one rule (`clearOf`) keeps all eaves a verge clear of the drawn edge of

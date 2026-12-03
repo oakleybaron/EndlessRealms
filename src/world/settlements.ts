@@ -10,39 +10,70 @@ import {waterAt,waterDist} from './water';
 import {planSettlement,placeMill,dry,lineDist} from './plan';
 
 const SG=250,SETS=new Map(),ANCH=new Map();
-/** how far from its anchor a settlement may be sited, and how far from that centre its buildings and fields reach */
-export const SITE_R=110,SPREAD=90;
+/** how far from its anchor a settlement may be sited, and how far from that centre its buildings and fields reach
+ *  (the biggest tier's) */
+export const SITE_R=110,SPREAD=140;
+/** settlement sizes, proportionate to the people they hold (docs/DESIGN.md, scale; about five to a house): the share of
+ *  anchors, houses, how far buildings may reach from the centre, fields (radius = base + per house), and how far
+ *  apart anchors keep from anchors of the same tier or weaker (a stronger anchor suppresses a weaker one) */
+export type Tier='farm'|'hamlet'|'village';
+export const TIERS:Record<Tier,{rank:number,above:number,houses:[number,number],min:number,reach:number,field:[number,number],apart:number}>={
+  farm:{rank:0,above:0,houses:[2,4],min:1,reach:60,field:[36,4],apart:170},
+  hamlet:{rank:1,above:.5,houses:[5,10],min:4,reach:84,field:[38,1.8],apart:260},
+  village:{rank:2,above:.86,houses:[25,45],min:18,reach:SPREAD,field:[50,1.45],apart:560},
+};
 /** settlements stay this far from the nearest river or lake cell, and prefer to sit within REACH_W of it */
 const CLEAR_V=40,CLEAR_F=24,REACH_W=70;
 const landOk=(x,y)=>{const h=height(x,y);if(!(h>1.6&&h<19&&gMM<.12&&gPM<.3))return null;
   const sl=Math.abs(height(x+14,y)-h)+Math.abs(height(x,y+14)-h)+Math.abs(height(x-14,y)-h)+Math.abs(height(x,y-14)-h);return sl<10?h:null;};
-/** the anchor of grid cell (gx, gy), or null: decided by the land alone */
-function anchor(gx,gy){
-  const key=gx*100003+gy;if(ANCH.has(key))return ANCH.get(key);let a=null;
+const RAW=new Map();
+/** where grid cell (gx, gy) would put a settlement and of which tier, from the land alone */
+function rawAnchor(gx,gy){
+  const key=gx*100003+gy;if(RAW.has(key))return RAW.get(key);let a=null;
   if(h32(gx,gy,31)<.66){const x=(gx+.2+.6*h32(gx,gy,32))*SG,y=(gy+.2+.6*h32(gx,gy,33))*SG,h=landOk(x,y);
-    if(h!==null){const big=h32(gx,gy,34);a={x,y,h,id:(gx*7919+gy*104729)|0,village:big>.62,big};}}
+    if(h!==null){const big=h32(gx,gy,34),tier:Tier=big>TIERS.village.above?'village':big>TIERS.hamlet.above?'hamlet':'farm';
+      a={x,y,h,id:(gx*7919+gy*104729)|0,tier,village:tier!=='farm',big,gx,gy};}}
+  RAW.set(key,a);return a;}
+/** whether anchor A outranks anchor B: higher tier, then the higher draw, then the cell (a strict order, so the
+ *  stronger of two never depends on the weaker) */
+const outranks=(A,B)=>TIERS[A.tier].rank!==TIERS[B.tier].rank?TIERS[A.tier].rank>TIERS[B.tier].rank:A.big!==B.big?A.big>B.big:A.id>B.id;
+/** the anchor of grid cell (gx, gy), or null: decided by the land alone. An anchor too near a stronger one (closer
+ *  than the stronger tier's spacing) gives way, so big villages have room round them */
+function anchor(gx,gy){
+  const key=gx*100003+gy;if(ANCH.has(key))return ANCH.get(key);let a=rawAnchor(gx,gy);
+  if(a){const M=Math.ceil(TIERS.village.apart/SG)+1;
+    search:for(let j=-M;j<=M;j++)for(let i=-M;i<=M;i++){if(!i&&!j)continue;const B=rawAnchor(gx+i,gy+j);
+      if(B&&outranks(B,a)&&Math.hypot(B.x-a.x,B.y-a.y)<TIERS[B.tier].apart){a=null;break search;}}}
   ANCH.set(key,a);return a;}
+/** the settlements that outrank an anchor and could reach its site (already settled: they never depend on it) */
+function stronger(an){const out=[],M=Math.ceil((SITE_R*2+SPREAD*2)/SG)+1,gx=an.gx,gy=an.gy;
+  for(let j=-M;j<=M;j++)for(let i=-M;i<=M;i++){if(!i&&!j)continue;const B=anchor(gx+i,gy+j);if(B&&outranks(B,an)&&Math.hypot(B.x-an.x,B.y-an.y)<SITE_R*2+TIERS[B.tier].reach+TIERS[an.tier].reach+20){const st=settlement(gx+i,gy+j);if(st)out.push(st);}}
+  return out;}
 /** the settlement of grid cell (gx, gy), or null. Sited near its anchor (closest to water while keeping clear of
  *  it), then laid out by world/plan.ts; a site whose plan comes out too small is passed over for the next */
 function settlement(gx,gy){
   const key=gx*100003+gy;if(SETS.has(key))return SETS.get(key);
   const an=anchor(gx,gy);let st=null;
   if(an){
-    const{big,village}=an,n=village?8+((big*97)|0)%8:2+((big*53)|0)%3,clear=village?CLEAR_V:CLEAR_F;
+    const{big,village}=an,T=TIERS[an.tier as Tier],n=T.houses[0]+((big*9973)|0)%(T.houses[1]-T.houses[0]+1),clear=village?CLEAR_V:CLEAR_F;
+    // keep clear of the buildings of every stronger settlement nearby
+    const near=stronger(an),free=(x,y)=>near.every(o=>Math.hypot(o.x-x,o.y-y)>TIERS[o.tier as Tier].reach+T.reach+20);
     const cands=[[an.x,an.y]];
     for(let r=1;r<=3;r++)for(let q=0;q<6;q++){const t=(q+h32(gx,gy,90+r))*TAU/6,rr=SITE_R*r/3;cands.push([an.x+Math.cos(t)*rr,an.y+Math.sin(t)*rr]);}
     const scored=[];
-    for(let i=0;i<cands.length;i++){const[x,y]=cands[i],h=i?landOk(x,y):an.h;if(h===null)continue;const d=waterDist(x,y);if(d<clear)continue;
+    for(let i=0;i<cands.length;i++){const[x,y]=cands[i],h=i?landOk(x,y):an.h;if(h===null||!free(x,y))continue;const d=waterDist(x,y);if(d<clear)continue;
       scored.push([d<clear+REACH_W?Math.abs(d-clear-12):1e3+i,x,y,h]);}
     scored.sort((a,b)=>a[0]-b[0]);
     const roads=roadLines(an.x,an.y,SITE_R+SPREAD),linked=nearest2(gx,gy).length>0;
-    for(const[,x,y,h]of scored.slice(0,4)){
-      const site={x,y,h,id:an.id,village,houses:n,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads,linked};
-      const p=planSettlement(site,SPREAD);if(p.buildings.length<(village?5:1))continue;
-      const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=village?58+h32(gx,gy,36)*18:36+h32(gx,gy,36)*18;
-      placeMill(p,cx,cy,rf,an.id,gx,gy,roads);
-      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,rf,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,square:sq,yards:p.yards,n:p.buildings.length};
-      break;}
+    // a village that can't find room for its houses settles for a hamlet
+    tiers:for(const tier of(an.tier==='village'?['village','hamlet']:[an.tier]) as Tier[])for(const[,x,y,h]of scored.slice(0,4)){
+      const T=TIERS[tier],houses=tier===an.tier?n:T.houses[1];
+      const site={x,y,h,id:an.id,village,tier,houses,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads,linked};
+      const p=planSettlement(site,T.reach);if(p.buildings.length<T.min)continue;
+      const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=T.field[0]+T.field[1]*p.buildings.length+h32(gx,gy,36)*12;
+      if(tier!=='farm'||h32(gx,gy,37)<.3)placeMill(p,cx,cy,rf,an.id,gx,gy,roads);
+      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,tier,rf,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,square:sq,yards:p.yards,n:p.buildings.length};
+      break tiers;}
   }
   SETS.set(key,st);return st;
 }

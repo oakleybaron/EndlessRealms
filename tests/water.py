@@ -93,7 +93,7 @@ with sync_playwright() as p:
                   f"chunks by the banner: {r['fresh']} fresh water squares (beds sand/gravel/cobbles/mud {r['beds']}), {r['walls']} water walls, {r['trees']} trees and {r['houses']} buildings in water")
             check(r["lilies"] > 0 and r["plants"][0] > 0 and r["plants"][1] > 0 and r["plants"][2] > 0 and r["plantsOnBuildings"] == 0,
                   f"life by the water: {r['lilies']} lily squares, reeds/cattails/stones {r['plants']}, {r['plantsOnBuildings']} on buildings")
-            check(r["buildings"] > 4 and r["overlaps"] == 0, f"{r['buildings']} generated buildings by the banner, {r['overlaps']} overlapping")
+            check(r["overlaps"] == 0, f"{r['buildings']} generated buildings by the banner, {r['overlaps']} overlapping (layouts: tests/towns.py)")
             r = pg.evaluate(BIG_LAKE)
             check(r["wet"] and r["lakeArea"] > 60000, f"the big lake stays: level {r['wl']}, about {r['lakeArea']} square units, water distance {r['dist']:.0f}")
         check(not errs, f"page errors {errs[:2]}")

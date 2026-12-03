@@ -217,6 +217,9 @@ with an old lighthouse, and villages outside the walls).
   with cottages in a row and a barn across the yard, where the road arrives.
 - **Roads stay clear:** no building, roof or windmill reaches a road, street or spur; a strip of grass is left
   between the road's edge and the eaves (fixed after "Village on a road" showed houses on the road).
+- **Proportionate tiers (done, 2026-12-02 night):** farmsteads (a household and its hands), hamlets (5–10
+  houses, no church), villages (25–45 houses with a square, a church and a smithy, side lanes, a windmill, fields
+  reaching about 100 units). Villages are rarer and keep the land round them; towns and cities come next.
 - **Gameplay hooks:** districts will carry their shops and services (smith, market, inn, temple); in the unleveled
   world, danger and reward belong to places (a wildness that rises away from roads and towns and in rough country).
 

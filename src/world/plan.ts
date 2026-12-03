@@ -12,6 +12,8 @@ import {waterAt} from './water';
 /** a building record, as chunks and renderers read it (world/chunkgen.ts houses): centre, half length a along rot,
  *  half width b, roof and wall colours, ground height, kind (0 house, 1 church, 2 bell tower, 3 barn, 4 windmill) */
 export interface Bld { x:number; y:number; a:number; b:number; rot:number; roof:number; wall:number; h:number; kind:number; snow?:number;
+  /** what it is for, beyond a home (e.g. 'smithy'): shops and services hang off this later */
+  role?:string;
   /** 1: the door is on the +V side (V = rot + 90°), facing the street or yard; else the renderer picks a side */
   door?:number }
 export interface Plan {
@@ -27,7 +29,12 @@ export interface Plan {
   /** the road from the site's anchor to the settlement (null when the anchor has no roads or is on a street) */
   spur:number[]|null;
 }
-export interface Site { x:number; y:number; h:number; id:number; village:boolean; houses:number; cold:boolean;
+export interface Site { x:number; y:number; h:number; id:number;
+  /** laid out along streets (hamlets and villages) rather than round a farmyard */
+  village:boolean;
+  /** settlements.ts TIERS: only a village has a square, a church and a smithy */
+  tier:'farm'|'hamlet'|'village';
+  houses:number; cold:boolean;
   /** where the spur road from the anchor comes in from (null: the settlement is on its anchor) */
   from:[number,number]|null;
   /** roads between settlements passing nearby, polylines: the plan lines its houses along one that runs through it */
@@ -132,28 +139,32 @@ export function planSettlement(s:Site,reach:number):Plan{
   /** whether a building may stand where it is: dry, level enough, in reach, off every road */
   const fits=(b:Bld)=>footOk(b)&&clearOf(b,all());
   if(village){
-    // the square on the main street, the church on one side of it with its bell tower at the far end
-    const sr=6+s.houses*.25;out.square={x:cx,y:cy,r:sr};
-    for(const side of h32(id,2,71)<.5?[1,-1]:[-1,1]){const nx=-Math.sin(a0)*side,ny=Math.cos(a0)*side,ch:Bld={x:cx+nx*(sr+5.1),y:cy+ny*(sr+5.1),a:4.6,b:2.4,rot:a0+Math.PI/2,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:1};
+    // a village's square on the main street, the church on one side of it with its bell tower at the far end
+    const big=s.tier==='village',sr=big?6+s.houses*.15:0;if(big)out.square={x:cx,y:cy,r:sr};
+    if(big)for(const side of h32(id,2,71)<.5?[1,-1]:[-1,1]){const nx=-Math.sin(a0)*side,ny=Math.cos(a0)*side,ch:Bld={x:cx+nx*(sr+5.1),y:cy+ny*(sr+5.1),a:4.6,b:2.4,rot:a0+Math.PI/2,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:1};
       const tw:Bld={x:ch.x+nx*4.8,y:ch.y+ny*4.8,a:1.6,b:1.6,rot:a0,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:2};
       if(fits(ch)&&fits(tw)){ch.h=tw.h=height(ch.x,ch.y);place(ch);place(tw);break;}}
-    // side lanes off the main street in bigger villages
-    if(s.houses>=10&&out.streets.length){const main=out.streets[0],mid=nearestOn(main,cx,cy)[3];
-      for(let k=0;k<(s.houses>=13?2:1);k++){const at=along(main,mid+(k?-1:1)*(sr+8+h32(id,k,72)*10));if(!at)continue;
-        const side=h32(id,k,73)<.5?1:-1,lane=walkStreet(at[0],at[1],at[2]+side*(Math.PI/2+(h32(id,k,74)-.5)*.5),22+h32(id,k,75)*14,x,y,R,id+31*k+5);
-        if(lane){out.streets.push(lane);fronts.push(lane);}}}
+    // side lanes off the main street (or the road through), alternating either way from the centre: two to four
+    // in a village, one in a bigger hamlet
+    const lanes=big?2+Math.min(2,Math.floor((s.houses-25)/8)):s.houses>=9?1:0,main=fronts[0],mid=nearestOn(main,cx,cy)[3];
+    for(let k=0;k<lanes;k++){const at=along(main,mid+(k&1?-1:1)*(sr+8+(k>>1)*30+h32(id,k,72)*10));if(!at)continue;
+      const side=h32(id,k,73)<.5?1:-1,lane=walkStreet(at[0],at[1],at[2]+side*(Math.PI/2+(h32(id,k,74)-.5)*.5),(big?30:22)+h32(id,k,75)*(big?24:14),x,y,R,id+31*k+5);
+      if(lane){out.streets.push(lane);fronts.push(lane);}}
     // plots along the streets, nearest the square first, both sides; each house faces its street, a verge and a
     // front garden back from it
     const slots:[number,number,number][]=[];// [distance from square, street index, arc position]
     fronts.forEach((p,fi)=>{const L=arcLen(p),m=nearestOn(p,cx,cy)[3];for(let o=sr+4;o<Math.min(L,R*2);o+=8.5){for(const sg of[1,-1]){const sp=m+sg*o;if(sp>0&&sp<L)slots.push([o+fi*3,fi,sp]);}}});
     slots.sort((a,b)=>a[0]-b[0]);
-    const roofs=ROOFS_V;let n=0,k=0;
+    const roofs=ROOFS_V;let n=0,k=0,smithy=false;
     for(const[,fi,sp]of slots){if(n>=s.houses)break;const at=along(fronts[fi],sp);if(!at)continue;
       for(const side of[1,-1]){if(n>=s.houses)break;k++;const q=h32(k,id,40);if(q<.12)continue; // the odd empty plot
         const a=2.4+q*1.6,b=1.7+h32(k,id,42)*.8,set=PAINT+EAVE+VERGE+.05+h32(k,id,41)*1.4,nx=-Math.sin(at[2])*side,ny=Math.cos(at[2])*side;
         // turned so that its +V side (the door) faces the street
         const hs:Bld={x:at[0]+nx*(set+b),y:at[1]+ny*(set+b),a,b,rot:at[2]+(side>0?Math.PI:0),roof:roofs[(h32(k,id,44)*roofs.length)|0],wall:WALLS[(h32(k,id,45)*WALLS.length)|0],h:0,kind:0,door:1};
-        if(!fits(hs))continue;hs.h=Math.max(1,height(hs.x,hs.y));if(place(hs)){n++;out.yards.push(hs.x+nx*1.5,hs.y+ny*1.5,a+2.5);}}}
+        // a village's first plot by the square is its smithy: stone walls under a shingle roof (render/cpu/models.js
+        // styleOf picks wall and roof styles by colour); a forge model of its own comes with the town buildings
+        if(big&&!smithy){hs.role='smithy';hs.wall=0xa3a096;hs.roof=0x7c5a3e;}
+        if(!fits(hs))continue;hs.h=Math.max(1,height(hs.x,hs.y));if(place(hs)){n++;if(hs.role)smithy=true;out.yards.push(hs.x+nx*1.5,hs.y+ny*1.5,a+2.5);}}}
   }else{
     // a farmstead round its yard, where the spur and any road arrive: the farmhouse on one side, the barn across
     // it, a cottage or two in a row with the farmhouse. Turned and mirrored until it keeps clear of the roads

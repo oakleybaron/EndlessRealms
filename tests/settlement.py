@@ -22,7 +22,7 @@ with sync_playwright() as p:
     load("#seed=7331&cpu")
     check(J("()=>window.__realm.store.where") == "none", "a #seed visit is not saved")
     J("()=>{const r=window.__realm;r.setCruise(false);r.MC.x=302;r.MC.y=-339;r.zoom(3)}"); settle()
-    v = J("()=>window.__realm.foundingCheck(330,-330)"); check(not v["ok"] and "village" in v["reason"], f"too close to a village: {v}")
+    v = J("()=>window.__realm.foundingCheck(330,-330)"); check(not v["ok"] and "neighbouring hamlet" in v["reason"], f"too close to a hamlet: {v}")
     sea = J("()=>{const r=window.__realm;for(let i=0;i<4000;i++){const a=i*2.4,d=20+i*3,x=Math.round(302+Math.cos(a)*d),y=Math.round(-339+Math.sin(a)*d);if(r.probe(x+.5,y+.5).h<-3)return[x,y];}return null}")
     v = J("([x,y])=>window.__realm.foundingCheck(x,y)", *sea); check(not v["ok"] and "water" in v["reason"], f"water: {v}")
     # a valid spot that the map camera can see (trees can hide a square): try candidates until one is on screen
