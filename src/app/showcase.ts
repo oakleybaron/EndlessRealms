@@ -35,6 +35,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: 'Market square', note: 'Stalls in two rows with an aisle between, the streets crossing the square, people at the counters.', mode: 'close', x: -1977, y: 692, a: .9, d: 40},
   {name: 'The inn', note: 'The inn on the square: two storeys, its sign by the door. A stall in front.', mode: 'fpv', x: -1970, y: 688, a: -.61, pitch: -.05},
   {name: 'A forge', note: 'Open to the street under its roof: the hearth glowing at the back, the anvil in front, a chimney up through the roof.', mode: 'fpv', x: -2024.6, y: 755.6, a: .29, pitch: -.05},
+  {name: 'Harbour pier', note: "The town's pier: a plank deck on piles out from the shore, a path down to it from the nearest street. Coastal hamlets and villages get one too; ships come later.", mode: 'close', x: -2014, y: 650, a: .4, d: 36},
   {name: 'Hamlet', note: 'A hamlet: half a dozen houses along a lane, no church (too few people to keep one).', mode: 'close', x: -408, y: 637, a: .4, d: 55},
   {name: 'Farmstead', note: 'One household and its hands: farmhouse and cottage in a row, the barn across the yard where the road comes in.', mode: 'close', x: 109, y: -523, a: .6, d: 42},
   {name: 'Your banner', note: 'Your claim from the map: a stream runs just outside it.', mode: 'map', x: -244, y: -419, a: .35, zoom: 3},
