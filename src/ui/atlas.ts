@@ -158,7 +158,8 @@ cv.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;
   dirty=true;});
 const up=(e:PointerEvent)=>{const was=ptr.size;ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;if(was===1&&moved<6)tapAt(e.clientX,e.clientY);};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;});
-cv.addEventListener('wheel',e=>{e.preventDefault();const f=Math.exp(-e.deltaY*.0016);
+// the same way round as the map's wheel (input/input.js): rolling on toward you keeps zooming out
+cv.addEventListener('wheel',e=>{e.preventDefault();const f=Math.exp(e.deltaY*.0016);
   if(!isGlobeView()&&atlas.k*f>=kFlat()){const r=cv.getBoundingClientRect(),mx=e.clientX-r.left-vw()/2,my=e.clientY-r.top-vh()/2;
     atlas.cx=wrapX(atlas.cx+mx/atlas.k-mx/(atlas.k*f));atlas.cy+=my/atlas.k-my/(atlas.k*f);}
   zoomTo(atlas.k*f);},{passive:false});
