@@ -97,17 +97,26 @@ with sync_playwright() as p:
     check(h1 == h0 - 2 and h1 >= 1, f"out of food, a household leaves every minute ({h0} → {h1})")
     J("()=>window.__realm.run(600)")
     check(J("()=>window.__realm.game.households") == 1, "the founding household always stays")
+    # moving workers: both at the field, then one sent to the lumber camp
+    J("()=>{const r=window.__realm;Object.assign(r.game.resources,{wood:150,food:150})}")
+    J(FIND, bx, by, "field", 8); J(FIND, bx, by, "lumber", 9); J("()=>window.__realm.run(90)")
+    T = f"""()=>{{const r=window.__realm,s={E}.staffing(),by=t=>[...s.at].filter(([id])=>r.buildings().find(b=>b.id===id).type===t).reduce((n,[,k])=>n+k,0);return[by('field'),by('lumber')]}}"""
+    J("()=>{window.__realm.game.households=1}")  # two workers (newcomers may have come in the meantime)
+    a = J(T); J(f"()=>{E}.nudge('lumber',1)"); b2 = J(T)
+    check(a == [2, 0] and b2 == [1, 1] and J(f"()=>{E}.wanted('lumber')") == 1, f"one more at the lumber camp takes a worker from the field ({a} → {b2})")
     # persistence
-    before = J("()=>{const g=window.__realm.game;return{h:g.households,z:(g.zones.homes||[]).length,w:Math.floor(g.resources.wood)}}")
+    before = J("()=>{const g=window.__realm.game;return{h:g.households,z:(g.zones.homes||[]).length,w:Math.floor(g.resources.wood),l:g.labour.lumber}}")
     pg.evaluate("dispatchEvent(new Event('pagehide'))"); pg.wait_for_timeout(300)
     load("#cpu")
-    after = J("()=>{const g=window.__realm.game;return{h:g.households,z:(g.zones.homes||[]).length,w:Math.floor(g.resources.wood)}}")
-    check(after["h"] == before["h"] and after["z"] == before["z"] and abs(after["w"] - before["w"]) <= 1, f"households, zones and stores survive a reload {before} {after}")
+    after = J("()=>{const g=window.__realm.game;return{h:g.households,z:(g.zones.homes||[]).length,w:Math.floor(g.resources.wood),l:g.labour.lumber}}")
+    check(after["h"] == before["h"] and after["z"] == before["z"] and abs(after["w"] - before["w"]) <= 1 and after["l"] == before["l"] == 1, f"households, zones, stores and who works where survive a reload {before} {after}")
     # the HUD shows the stores, the panel opens
     J("()=>{window.__pause=false}"); pg.wait_for_timeout(800)
     txt = J("()=>document.getElementById('stock').textContent"); pg.click("#stock"); pg.wait_for_timeout(700)
     panel = J("()=>document.getElementById('stockInfo').hidden?'':document.getElementById('stockInfo').textContent")
     check(len(txt) > 5 and "household" in panel, f"the stores show at the top and open the settlement panel ({txt!r})")
+    pg.click("#stockInfo button[aria-label='Fewer workers: Lumber camp']"); pg.wait_for_timeout(300)
+    check(J("()=>window.__realm.game.labour.lumber") == 0, "the panel's − takes the worker back off the lumber camp")
     # the brush: the zones button glides into the close view, and dragging paints
     J("([x,y])=>{const r=window.__realm;r.setCruise(false);r.MC.x=x+.5;r.MC.y=y+.5;r.zoom(5)}", bx, by); settle(300)
     pg.click("#b-zones"); pg.wait_for_timeout(2500); settle(400)

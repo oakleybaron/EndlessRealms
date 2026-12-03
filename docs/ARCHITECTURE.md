@@ -190,8 +190,10 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 - **One clock for the rules** (`main.ts` tickRules): `economy.tickEconomy` (stores, arrivals and departures, the
   claim growing), `build.tickConstruction` (idle workers build, a crew of three to a site, oldest first),
   `steward.tickSteward` (a look round every few seconds). Tests play it forward with `window.__realm.run(s)`.
-- **Staffing is derived, not stored:** `economy.staffing()` fills jobs every time it's asked (fields first, one
-  builder kept while anything is going up, then the hall, lumber camps, quarries, storehouses; the rest build).
+- **Staffing is derived, not stored:** `economy.staffing()` fills jobs every time it's asked: builders first (the
+  number you set, else a quarter of the workers while anything is going up), then the trades you've set
+  (`game.labour`, nudged from the panel), then the rest in order (fields, hall, lumber camps, quarries,
+  storehouses); whoever is left builds.
   Saves hold only households, stores, timers, buildings (with their land quality `q`) and zones.
 - **Zones** are squares per kind in the save; `zones.ts` keeps a square → kind map beside them. The steward's
   `findPlot` walks the zone's squares nearest the banner first, with cheap checks (footprint in the zone, a square

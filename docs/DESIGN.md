@@ -245,6 +245,12 @@ with an old lighthouse, and villages outside the walls).
   smithy; a town 150–300 houses with a market and an inn; a city 800+ buildings in a walled core. Fields and
   distances are shortened so the world stays walkable.
 
+## Decisions: who works where (2026-12-03)
+
+- **You set how many workers each trade gets** (fields, lumber camps, quarries, storehouses, the hall, builders)
+  with − and + in the settlement panel. Trades you've set are staffed first; the rest share what's left in the
+  usual order (fields first). Unset builders are a quarter of the workers while sites wait.
+
 ## Decisions: people (2026-12-03)
 
 - **Little people move about,** drawn as pixel sprites (like the reeds and trees): one per house in generated

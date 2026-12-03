@@ -104,14 +104,33 @@ export const qualityWord = (q: number) => q >= 1 ? 'excellent' : q >= .8 ? 'good
 
 // ── staffing and rates
 export interface Staffing { /** workers at each building */ at: Map<number, number>; builders: number; idle: number; sites: number }
+// ── the player's say over who works where: how many workers each trade gets (a building type with jobs, or
+// 'builders'). Trades you've set are staffed first, the rest share what's left in the usual order; unset builders
+// are a share of the workers while sites wait. Saved in the game.
+export type Trade = BuildingKey | 'builders';
+export const TRADES: Trade[] = [...JOB_ORDER, 'builders'];
+/** places a trade has (finished buildings × workers each; builders: what the sites can take) */
+export function places(t: Trade) {
+  return t === 'builders' ? all().filter(b => !done(b)).length * ECON.crew : all().filter(b => b.type === t && done(b)).length * (JOBS[t]?.workers || 0);
+}
+export const wanted = (t: Trade): number | undefined => game.labour[t];
+/** one more or fewer for a trade, counting from what it has now if you hadn't set it */
+export function nudge(t: Trade, d: number) {
+  const s = staffing(), now = wanted(t) ?? (t === 'builders' ? s.builders : [...s.at].filter(([id]) => all().find(b => b.id === id)?.type === t).reduce((n, [, k]) => n + k, 0));
+  game.labour[t] = Math.max(0, Math.min(t === 'builders' ? workers() : places(t), now + d));
+  changed('labour');
+}
+
 export function staffing(): Staffing {
   let free = workers();
-  const at = new Map<number, number>(), bs = all(), sites = bs.filter(b => !done(b)).length;
-  const fill = (types: BuildingKey[]) => { for (const t of types) for (const b of bs) if (b.type === t && done(b) && !at.has(b.id)) { const n = Math.min(free, JOBS[t]!.workers); at.set(b.id, n); free -= n; } };
-  // while anything is going up, a share of the workers (at least one) builds before any job is filled, so building
-  // never stalls behind full fields
-  const keep = sites ? Math.min(free, sites * ECON.crew, Math.max(1, Math.round(workers() * ECON.building))) : 0; free -= keep;
-  fill(JOB_ORDER);
+  const L = game.labour, at = new Map<number, number>(), bs = all(), sites = bs.filter(b => !done(b)).length;
+  // builders first: as many as you asked for, else (while anything is going up) a share of the workers, at least
+  // one, so building never stalls behind full fields
+  const keep = sites ? Math.min(free, sites * ECON.crew, L.builders ?? Math.max(1, Math.round(workers() * ECON.building))) : 0; free -= keep;
+  // then the trades you've set, up to what you asked for; then the rest, each taking all it can, in order
+  const fill = (t: BuildingKey, cap: number) => { for (const b of bs) if (b.type === t && done(b)) { const n = Math.min(free, JOBS[t]!.workers, cap); at.set(b.id, n); free -= n; cap -= n; } };
+  for (const t of JOB_ORDER) if (L[t] !== undefined) fill(t, L[t]);
+  for (const t of JOB_ORDER) if (L[t] === undefined) fill(t, Infinity);
   free += keep;
   const builders = Math.min(free, sites * ECON.crew);
   return { at, builders, idle: free - builders, sites };

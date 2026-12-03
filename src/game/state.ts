@@ -23,6 +23,8 @@ export interface GameState {
   households: number;
   /** economy clocks, seconds: a household arriving, one leaving, the steward's next look round */
   timers: { arrive: number; leave: number; steward: number };
+  /** workers you want in each trade (game/economy.ts nudge); a trade not listed takes all it can */
+  labour: Record<string, number>;
   /** painted zones (game/zones.ts): road-free squares as flat x,y pairs per kind */
   zones: Record<string, number[]>;
   settings: { roadMode: 'auto' | 'manual' };
@@ -33,7 +35,7 @@ export interface GameState {
 }
 
 export function newGameState(seed: number): GameState {
-  return { seed, settlement: null, buildings: [], roads: [], resources: {}, households: 0, timers: { arrive: 0, leave: 0, steward: 0 }, zones: {}, settings: { roadMode: 'auto' }, nextId: 1, playTime: 0 };
+  return { seed, settlement: null, buildings: [], roads: [], resources: {}, households: 0, timers: { arrive: 0, leave: 0, steward: 0 }, labour: {}, zones: {}, settings: { roadMode: 'auto' }, nextId: 1, playTime: 0 };
 }
 
 /** The live game state. Replace its contents with load(), never the object itself (other modules hold it). */

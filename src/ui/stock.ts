@@ -1,8 +1,8 @@
 // ui/stock.ts — the settlement's people and stores at the top of the map view, and the panel it opens: homes,
 // jobs, what comes in and goes out a minute, and what the steward is doing. Reads game/economy.ts; changes nothing.
 import {game,onChange} from '../game/state';
-import {RES,stock,capacity,rates,staffing,people,homes,workers,JOBS,ECON} from '../game/economy';
-import type {Res} from '../game/economy';
+import {RES,stock,capacity,rates,staffing,people,homes,workers,JOBS,ECON,nudge,wanted,places} from '../game/economy';
+import type {Res,Trade} from '../game/economy';
 import {buildings,isDone,typeOf} from '../game/build';
 import {BUILDING_TYPES} from '../game/buildingTypes';
 import {stewardNote} from '../game/steward';
@@ -31,9 +31,12 @@ function stripHTML(){
 }
 function infoHTML(){
   const s=staffing(),R=rates(s),cap=capacity(),bs=buildings();
+  // a trade's row: workers there of its places, and − / + to move workers in or out (game/economy.ts nudge)
+  const pm=(t:Trade,name:string)=>`<button data-trade="${t}" data-d="-1" aria-label="Fewer workers: ${name}">−</button><button data-trade="${t}" data-d="1" aria-label="More workers: ${name}">+</button>`;
   const jobRow=(k:keyof typeof JOBS)=>{const list=bs.filter(b=>b.type===k&&isDone(b));if(!list.length)return'';
-    const need=list.length*JOBS[k]!.workers,have=list.reduce((n,b)=>n+(s.at.get(b.id)||0),0);
-    return`<div class="row"><span>${BUILDING_TYPES[k].name}${list.length>1?` ×${list.length}`:''}</span><span class="${have<need?'neg':''}">${have}/${need} workers</span></div>`;};
+    const need=places(k),have=list.reduce((n,b)=>n+(s.at.get(b.id)||0),0),w=wanted(k),name=BUILDING_TYPES[k].name;
+    return`<div class="row job"><span>${name}${list.length>1?` ×${list.length}`:''}</span><span><span class="${have<(w??need)?'neg':''}">${have}/${need}</span>${w!==undefined?` <small>(${w} set)</small>`:''} ${pm(k,name)}</span></div>`;};
+  const bw=wanted('builders'),buildRow=sites=>`<div class="row job"><span>Builders</span><span><span class="${sites&&!s.builders?'neg':''}">${s.builders}</span>${bw!==undefined?` <small>(${bw} kept)</small>`:''} ${pm('builders','builders')}</span></div>`;
   const sites=bs.filter(b=>!isDone(b));
   const arrive=game.households<homes()?(R.net.food<0&&stock('food')<=people()*ECON.eat*3?'Settlers won’t come while food is short.':`A household arrives in ${Math.max(1,Math.ceil(ECON.arriveEvery-game.timers.arrive))} s.`)
     :'Every home is full: build a house to bring more settlers.';
@@ -43,8 +46,9 @@ function infoHTML(){
     :`<div class="note">Build a Steward’s Hall (needs ${BUILDING_TYPES.hall.people} people) to paint zones and let his builders fill them.</div>`;
   return`<div class="row"><span><b>${people()}</b> people in ${game.households} household${game.households>1?'s':''}</span><span>homes for ${homes()}</span></div>
     <div class="note">${arrive}</div>${leave}
-    <div class="row" style="margin-top:6px"><span><b>${workers()}</b> workers</span><span>${s.builders} building · ${s.idle} idle</span></div>
-    ${(['field','lumber','quarry','storehouse','hall'] as const).map(jobRow).join('')}
+    <div class="row" style="margin-top:6px"><span><b>${workers()}</b> workers</span><span>${s.idle} idle</span></div>
+    ${(['field','lumber','quarry','storehouse','hall'] as const).map(jobRow).join('')}${buildRow(sites.length)}
+    ${sites.length&&!s.builders?'<div class="note neg">Nobody is building: give the builders a worker.</div>':''}
     ${sites.length?`<div class="row"><span>Going up</span><span>${sites.map(b=>typeOf(b).name.toLowerCase()).join(', ')}</span></div>`:''}
     <div class="row" style="margin-top:6px"><span><b>A minute</b></span><span>stores hold ${cap}</span></div>
     ${RES.map(k=>`<div class="row"><span>${k}</span><span class="${R.net[k]<0?'neg':''}">${rate(R.net[k])}${k==='food'?` (grown ${R.made.food.toFixed(1)}, eaten ${R.eaten.toFixed(1)})`:''}</span></div>`).join('')}
@@ -52,9 +56,12 @@ function infoHTML(){
 }
 
 let t=0,open=false;
-function update(){if(!game.settlement)return;strip.innerHTML=stripHTML();if(open)info.innerHTML=infoHTML();}
+// rewritten only when something changed, so a button isn't swapped out from under a finger
+const put=(el:HTMLElement,h:string)=>{if((el as any)._h!==h){(el as any)._h=h;el.innerHTML=h;}};
+function update(){if(!game.settlement)return;put(strip,stripHTML());if(open)put(info,infoHTML());}
 export function tickStock(dt:number){if(open&&activeTool())toggle(false); // a map tool needs the room
   if((t+=dt)<.5)return;t=0;update();document.body.classList.toggle('zones-open',!!game.settlement&&zonesUnlocked());}
 function toggle(o=!open){open=o&&!!game.settlement;info.hidden=!open;strip.setAttribute('aria-expanded',String(open));update();}
 strip.addEventListener('click',()=>{if(!open&&activeTool())return;toggle();});
+info.addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLElement>('button[data-trade]');if(!b)return;nudge(b.dataset.trade as Trade,+b.dataset.d!);update();});
 onChange(w=>{if(w==='loaded'||w==='settlement-founded'){update();if(!game.settlement)toggle(false);}});

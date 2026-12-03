@@ -37,6 +37,7 @@ export function readSave(text: string): { save: SaveFile | null; error?: string 
       resources: st.resources && typeof st.resources === 'object' ? st.resources : {},
       // saves from before the economy: a founded settlement starts with its founding household and supplies
       households: Number(st.households) || 0, timers: { arrive: Number(st.timers?.arrive) || 0, leave: Number(st.timers?.leave) || 0, steward: Number(st.timers?.steward) || 0 },
+      labour: st.labour && typeof st.labour === 'object' ? Object.fromEntries(Object.entries(st.labour).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [k, Math.max(0, Math.round(v as number))])) : {},
       zones: st.zones && typeof st.zones === 'object' ? Object.fromEntries(Object.entries(st.zones).filter(([, v]) => Array.isArray(v))) as Record<string, number[]> : {},
       settings: { roadMode: st.settings?.roadMode === 'manual' ? 'manual' : 'auto' }, playTime: Number(st.playTime) || 0,
       nextId: Math.max(Number(st.nextId) || 1, 1 + (Array.isArray(st.buildings) ? st.buildings.reduce((m: number, b: any) => Math.max(m, Number(b?.id) || 0), 0) : 0)) },
