@@ -63,13 +63,18 @@ function stretch(poly:number[],a:number,b:number,out:number[]){
   if(b<a)vs.reverse();for(const[,x,y]of vs)out.push(x,y);
   out.push(pb[0],pb[1]);
 }
-/** a route along a settlement's fronts from (street fa, position sa) to (fb, sb): lanes join the main street [0] at
- *  their first point */
-function walkFronts(F:number[][],J:number[],fa:number,sa:number,fb:number,sb:number,out:number[]){
-  if(fa===fb){stretch(F[fa],sa,sb,out);return;}
-  let m=sa;if(fa){stretch(F[fa],sa,0,out);m=J[fa];}
-  stretch(F[0],m,fb?J[fb]:sb,out);
-  if(fb)stretch(F[fb],0,sb,out);
+/** a route along a settlement's fronts from (street fa, position sa) to (fb, sb): each street starts on the one it
+ *  joins (plan.ts joins), so the way runs back along the streets to one they share, then out again */
+function walkFronts(F:number[][],J:[number,number][],fa:number,sa:number,fb:number,sb:number,out:number[]){
+  // the chain of streets from a street down to the main street [0]: [street, position on it] pairs
+  const chain=(f:number,s:number)=>{const c:[number,number][]=[[f,s]];while(f!==0&&J[f]&&J[f][0]>=0){s=J[f][1];f=J[f][0];c.push([f,s]);}return c;};
+  const A=chain(fa,sa),B=chain(fb,sb);
+  // the first street both chains reach
+  let ia=0,ib=-1;for(;ia<A.length;ia++){ib=B.findIndex(b=>b[0]===A[ia][0]);if(ib>=0)break;}
+  if(ib<0){stretch(F[fa],sa,sb,out);return;}
+  for(let i=0;i<ia;i++)stretch(F[A[i][0]],A[i][1],0,out);
+  stretch(F[A[ia][0]],A[ia][1],B[ib][1],out);
+  for(let i=ib-1;i>=0;i--)stretch(F[B[i][0]],0,B[i][1],out);
 }
 /** a spot just outside a building: on its door side (+V) for a house, else the side facing (tx, ty) */
 function door(h:any,tx?:number,ty?:number,o=.8):[number,number]{
@@ -93,20 +98,24 @@ const CACHE=new Map<number,Puppet[]>();
 export function puppetsOf(st:any):Puppet[]{
   let out=CACHE.get(st.id);if(out)return out;out=[];
   const H=st.houses as any[],F=st.fronts as number[][]|undefined,cold=!!H[0]?.snow;
-  const J=F?F.map((l,i)=>i?nearestOn(F[0],l[0],l[1])[3]:0):[];
-  const sq=st.square,church=H.find(h=>h.kind===1),smithy=H.find(h=>h.role==='smithy');
+  const J:[number,number][]=st.joins||(F?F.map((l,i)=>i?[0,nearestOn(F[0],l[0],l[1])[3]]:[-1,0]):[]);
+  const sq=st.square,stalls=H.filter(h=>h.kind===8),visits=[H.find(h=>h.kind===1),...H.filter(h=>h.role==='smithy'||h.role==='inn')].filter(Boolean);
   H.forEach((h,i)=>{if(h.kind!==0)return;const id=st.id*1024+i,q=(k:number)=>h32(id,k,90);
     const[dx0,dy0]=door(h),r:number[]=[dx0,dy0];let act:number=ACT.STAND,stay=20+q(1)*50;
     if(F&&h.on!==undefined){ // a street settlement: out to the street, then somewhere along it
-      const pick=q(2),Lm=arcLen(F[0]);
+      const pick=q(2);
       if(pick<.3&&sq){const m=nearestOn(F[0],sq.x,sq.y)[3];walkFronts(F,J,h.on,h.at,0,m,r);
-        const a=q(3)*6.283,rr=sq.r*(.2+q(4)*.5);r.push(sq.x+Math.cos(a)*rr,sq.y+Math.sin(a)*rr);}
-      else if(pick<.62){ // to the fields: along the main street past its last house on their side, then out
-        const m=h.on?J[h.on]:h.at,c=nearestOn(F[0],st.x,st.y)[3],on0=H.filter(o=>o.on===0).map(o=>o.at as number);
-        const end=m<c?Math.max(0,Math.min(c,...on0)-8):Math.min(Lm,Math.max(c,...on0)+8);
-        walkFronts(F,J,h.on,h.at,0,end,r);const e=along(F[0],Math.min(end,Lm-.01))!,a=Math.atan2(e[1]-st.y,e[0]-st.x),f=fieldSpot(e[0],e[1],a,8+q(5)*Math.max(8,st.rf*.35),id);
+        if(stalls.length){const t=stalls[(q(3)*stalls.length)|0],d=door(t,undefined,undefined,1.1);r.push(sq.x,sq.y,d[0],d[1]);stay=15+q(4)*35;} // to the market: a stall's counter
+        else{const a=q(3)*6.283,rr=sq.r*(.2+q(4)*.5);r.push(sq.x+Math.cos(a)*rr,sq.y+Math.sin(a)*rr);}}
+      else if(pick<.62){ // to the fields: out along their main street past its last house on their side, then on
+        let mi=h.on,m=h.at;while(mi!==0&&J[mi]&&J[mi][0]>0){m=J[mi][1];mi=J[mi][0];} // up from a lane to the street it leaves
+        if(mi!==0&&J[mi]&&J[mi][0]===0&&!st.square)m=J[mi][1],mi=0;
+        const Fm=F[mi],Lmi=arcLen(Fm),c=nearestOn(Fm,st.x,st.y)[3],onM=H.filter(o=>o.on===mi).map(o=>o.at as number);
+        const end=m<c?Math.max(0,Math.min(c,...onM)-8):Math.min(Lmi,Math.max(c,...onM)+8);
+        walkFronts(F,J,h.on,h.at,mi,end,r);const e=along(Fm,Math.min(end,Lmi-.01))!,a=Math.atan2(e[1]-st.y,e[0]-st.x),f=fieldSpot(e[0],e[1],a,8+q(5)*Math.max(8,st.rf*.35),id);
         if(f){r.push(f[0],f[1]);act=ACT.HOE;stay=60+q(6)*90;}}
-      else if(pick<.8&&(church||smithy)){const b=q(7)<.5&&smithy?smithy:church||smithy,[bx,by,,bs]=nearestOn(F[0],b.x,b.y);walkFronts(F,J,h.on,h.at,0,bs,r);const d=door(b,bx,by,.9);r.push(d[0],d[1]);act=ACT.INSIDE;stay=30+q(8)*60;}
+      else if(pick<.8&&visits.length){const b=visits[(q(7)*visits.length)|0],fb=b.on??0,[bx,by,,bs]=b.on!==undefined?[...along(F[fb],b.at)!.slice(0,2),0,b.at]:nearestOn(F[0],b.x,b.y);
+        walkFronts(F,J,h.on,h.at,fb,bs,r);const d=door(b,bx,by,.9);r.push(d[0],d[1]);act=ACT.INSIDE;stay=30+q(8)*60;}
       else{ // a neighbour along the same street
         const ns=H.filter(o=>o!==h&&o.kind===0&&o.on===h.on);const n=ns[(q(9)*ns.length)|0];
         if(n){walkFronts(F,J,h.on,h.at,n.on,n.at,r);const d=door(n);r.push(d[0],d[1]);act=ACT.INSIDE;stay=25+q(10)*40;}

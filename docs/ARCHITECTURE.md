@@ -110,7 +110,16 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   settlements run. An anchor gives way to a stronger one (higher tier, then the higher draw) closer than the
   stronger tier's spacing, so big villages have room. The settlement is then sited within 110 units of its anchor,
   beside water but clear of it and of the buildings of every stronger settlement nearby (computed first: the order
-  is strict, so there is no cycle); a village with no room for its houses settles for a hamlet. Its layout comes from `world/plan.ts`: one plan for every size (streets, a
+  is strict, so there is no cycle); a village with no room for its houses settles for a hamlet.
+- **Towns** (`TIERS.town`, `plan.ts planTown`) are built only where the build defines `__TOWNS__` (the showcase,
+  until they're approved; `build.mjs`), so the game's world is unchanged meanwhile. A town is a market square
+  where four main streets start, cross lanes off them every block and back lanes off those, all cut short of the
+  buildings on the square; the church, the inn and market stalls go on the square first, forges along the longest
+  main street, then houses packed along every street (half a verge, two storeys near the middle). Every plan
+  records where each street joins another (`Plan.joins`), which `world/people.ts` follows to route people.
+- **Building kinds and flags** (`world/edits.ts`): kinds 0 house, 1 church, 2 bell tower, 3 barn, 4 windmill, 5–7
+  the player's lumber camp, quarry, field, 8 market stall, 9 forge; flags TALL (two storeys) and SIGN (an inn's
+  sign) on houses. `render/cpu/models.js` builds them for both renderers; `chunkgen.ts` stamps their heights. Its layout comes from `world/plan.ts`: one plan for every size (streets, a
   square, gardens, buildings, and the spur road that joins it to its anchor's roads, if any), with every building on
   a plot facing its street, on dry, usable land, clear of other buildings. Every road inside a settlement belongs to
   its plan or passes it in `Site.roads`, so one rule (`clearOf`) keeps all eaves a verge clear of the drawn edge of

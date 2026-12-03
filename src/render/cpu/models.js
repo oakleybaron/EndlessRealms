@@ -13,7 +13,7 @@ function styleOf(wall,roof){
   const rs=roof===0x5b5e68?'slate':(roof===0xb08f52||roof===0x7d7f86||roof===0x6e6a62)?'thatch':(roof===0x7c5a3e||roof===0x8a6a48||roof===0x6e5440)?'shingle':'tile';
   return[ws,rs];
 }
-function wallTex(ws,lenU,hTop,hWall,o){ // o: {door,windows,gable,church,tower,seed,shutter}
+function wallTex(ws,lenU,hTop,hWall,o){ // o: {door,windows,gable,church,tower,seed,shutter,storeys}
   const w=Math.max(4,Math.round(lenU*TX)),h=Math.max(4,Math.round(hTop*TX)),px=new Int32Array(w*h),R=mulberry32(o.seed);
   const gTop=Math.round((hTop-hWall)*TX); // rows above the eaves (gable)
   const plinth=Math.round(.35*TX);
@@ -49,6 +49,9 @@ function wallTex(ws,lenU,hTop,hWall,o){ // o: {door,windows,gable,church,tower,s
   const wallTopRow=gTop,winY=wallTopRow+Math.round(hWall*TX*.28);
   if(o.tower){const bellY=Math.round(TX*1.2);lancet(w*.3,bellY,4,12);lancet(w*.7,bellY,4,12);lancet(w/2,Math.round(h*.55),3,9);}
   else if(o.church){const n=Math.max(2,Math.round(lenU/2.2));for(let i=0;i<n;i++)lancet((i+.5)*w/n,winY-2,5,Math.round(hWall*TX*.5));}
+  else if(o.storeys===2){const n=o.windows,lo=wallTopRow+Math.round(hWall*TX*.6),up=wallTopRow+Math.round(hWall*TX*.14); // two rows: the upper storey's windows over the lower's
+    for(let i=0;i<n;i++){const cx=(i+.5)*w/n;win(cx,up,Math.round(TX*.7),Math.round(TX*.85));if(o.door&&Math.abs(cx-w/2)<TX*1.1)continue;win(cx,lo,Math.round(TX*.7),Math.round(TX*.85));}
+    if(o.gable&&gTop>TX*.9)win(w/2,Math.round(gTop*.45),Math.round(TX*.5),Math.round(TX*.55));}
   else{const n=o.windows;for(let i=0;i<n;i++){const cx=(i+.5)*w/n;if(o.door&&Math.abs(cx-w/2)<TX*1.1)continue;win(cx,winY,Math.round(TX*.7),Math.round(TX*.85));}
     if(o.gable&&gTop>TX*.9)win(w/2,Math.round(gTop*.45),Math.round(TX*.5),Math.round(TX*.55));}
   // door
@@ -93,7 +96,8 @@ function roofSlab(face,q,uv,rt,n,col){
 }
 export function buildHouse(B){
   const[x,y,a,b,rot,roof,wall,h,kind,flags,id]=B;const[ws,rs]=styleOf(wall,roof),snow=flags&1,player=flags&4;
-  if(kind>=5)return buildPlayerKind(B,rs);
+  if(kind>=5&&kind<=7)return buildPlayerKind(B,rs);
+  if(kind===8||kind===9)return buildTownKind(B,rs);
   const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
   const faces=[],R=mulberry32(id),shutter=player?0x3a5a9a:[0x4c6b4a,0x5a6f8c,0x8c4a3a,0x6e5a3a][(R()*4)|0];
   const face=(pts,uv,tex,n)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n});
@@ -108,19 +112,24 @@ export function buildHouse(B){
     return faces;
   }
   if(kind===4)return buildMill(B,ws,rs);
-  const WH=kind===1?4.2:kind===3?3.1:2.6,zw=h+WH,zr=zw+b*.95+.5,o=.35,ze=zw-o*.95,winN=Math.max(1,Math.round(a*2/2.3)),seed=id&65535;
+  const tall=kind===0&&(flags&8),WH=kind===1?4.2:kind===3?3.1:tall?4.9:2.6,zw=h+WH,zr=zw+b*.95+.5,o=.35,ze=zw-o*.95,winN=Math.max(1,Math.round(a*2/2.3)),seed=id&65535;
   const church=kind===1,rd=R(),doorSide=(flags&2)?1:player?-1:rd<.5?1:-1; // DOOR: on the +V side (player-built, and village houses facing their street)
   for(const sv of[1,-1]){ // long walls
-    const t=wallTex(ws,2*a,WH,WH,{door:kind!==3&&(sv===doorSide||church&&sv===1),windows:kind===3?0:winN,church,seed:seed+sv*13,shutter,red:wall===0x8a4a32}),tw=t.w,th=t.h;
+    const t=wallTex(ws,2*a,WH,WH,{door:kind!==3&&(sv===doorSide||church&&sv===1),windows:kind===3?0:winN,church,seed:seed+sv*13,shutter,red:wall===0x8a4a32,storeys:tall?2:1}),tw=t.w,th=t.h;
     const p0=Pt(-a*sv,sv*b,h),p1=Pt(a*sv,sv*b,h);
     face([p0,p1,[p1[0],p1[1],zw],[p0[0],p0[1],zw]],[[0,th],[tw,th],[tw,0],[0,0]],t,[V[0]*sv,V[1]*sv,0]);}
   for(const su of[1,-1]){ // gable ends
-    const t=wallTex(ws,2*b,zr-h,WH,{gable:1,windows:church||kind===3?0:1,door:church&&su===1,bigdoor:kind===3,church,seed:seed+su*29,shutter,red:wall===0x8a4a32}),tw=t.w,th=t.h;
+    const t=wallTex(ws,2*b,zr-h,WH,{gable:1,windows:church||kind===3?0:1,door:church&&su===1,bigdoor:kind===3,church,seed:seed+su*29,shutter,red:wall===0x8a4a32,storeys:tall?2:1}),tw=t.w,th=t.h;
     const p0=Pt(su*a,su*b,h),p1=Pt(su*a,-su*b,h),pr=Pt(su*a,0,zr);
     face([p0,p1,[p1[0],p1[1],zw],[pr[0],pr[1],zr],[p0[0],p0[1],zw]],[[0,th],[tw,th],[tw,th-WH*TX],[tw/2,0],[0,th-WH*TX]],t,[U[0]*su,U[1]*su,0]);}
   const sl=Math.hypot(b+o,zr-ze),rt0=roofTex(rs,roof,2*a+2*o,sl,snow,seed),rw=rt0.w,rh=rt0.h,pitch=(zr-ze)/(b+o),nn=Math.hypot(pitch,1);
   for(const sv of[1,-1]){const p0=Pt(-(a+o)*sv,sv*(b+o),ze),p1=Pt((a+o)*sv,sv*(b+o),ze),p2=Pt((a+o)*sv,0,zr),p3=Pt(-(a+o)*sv,0,zr);
     roofSlab(face,[p0,p1,p2,p3],[[0,rh],[rw,rh],[rw,0],[0,0]],rt0,[V[0]*sv*pitch/nn,V[1]*sv*pitch/nn,1/nn],roof);}
+  if(flags&16){ // an inn's sign: a board hung from a bracket by the door
+    const sv=doorSide,bu=Math.min(a-.6,1.9),z=h+3.3,p0=Pt(bu,sv*b,z+.55),p1=Pt(bu,sv*(b+1.05),z+.55);beam(face,p0,p1,.05,POST);
+    const c=SIGN_TEX,L=Pt(bu-.42,sv*(b+.85),z),R2=Pt(bu+.42,sv*(b+.85),z);
+    for(const dir of[1,-1])face([[L[0],L[1],z+.4],[R2[0],R2[1],z+.4],[R2[0],R2[1],z-.2],[L[0],L[1],z-.2]].map(p=>[p[0]+V[0]*sv*.04*dir,p[1]+V[1]*sv*.04*dir,p[2]]),[[0,0],[c.w,0],[c.w,c.h],[0,c.h]],c,[V[0]*sv*dir,V[1]*sv*dir,0]);
+    for(const du of[-.3,.3])beam(face,Pt(bu+du,sv*(b+.85),z+.4),Pt(bu+du,sv*(b+.85),z+.55),.015,ROPE);}
   if(!church&&ws!=='log'&&kind!==3){ // chimney
     const cu=a*.45,cv=-b*.35,cs=.32,zt=zr+.7,t=wallTex('stone',2*cs,zt-zw,zt-zw,{seed:seed+77});
     for(const[su,sv]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=[U[0]*su+V[0]*sv,U[1]*su+V[1]*sv,0];
@@ -212,5 +221,47 @@ function buildPlayerKind(B,rs){
     for(let i=0;i<posts.length;i++){const p0=posts[i],p1=posts[(i+1)%posts.length];if(p0[0]>A-.5&&p1[0]>A-.5&&Math.abs((p0[1]+p1[1])/2)<1.3)continue; // gate
       for(const hz of[.42,.8])beam(face,Pt(p0[0],p0[1],p0[2]+hz),Pt(p1[0],p1[1],p1[2]+hz),.04,POST);}
   }
+  return faces;
+}
+
+// an inn's sign: a wooden board with a tankard painted on it
+const SIGN_TEX=rgbTex(14,8,(x,y)=>{if(x===0||y===0||x===13||y===7)return 0x4e3520;
+  const t=x>=5&&x<=8&&y>=2&&y<=6,handle=(x===9&&y>=3&&y<=5)||(y===3&&x===9),foam=x>=5&&x<=8&&y===1;
+  return foam?0xf2ead8:t?(x===5?0xc08a2a:0xe0a83a):handle?0xc08a2a:((x+y*3)%5===0?0x9a7a52:0xb39468);});
+const CANVAS=(c,seed)=>rgbTex(16,8,(x,y)=>((x>>2)&1)?mix(c,0,.08*(y&1)):mix(0xeee4cc,0x000000,.05*(h32(x,y,seed)>.7?1:0)));
+const GOODS=[0xc0392b,0xd8a03a,0x7a9a3a,0x8a5a3a,0xb0b0a8,0x5a6a9a];
+/** a market stall (kind 8) or a forge (kind 9), for towns */
+function buildTownKind(B,rs){
+  const[x,y,a,b,rot,roof,wall,h,kind,flags,id]=B,snow=flags&1,faces=[],R=mulberry32(id),seed=id&65535;
+  const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
+  const face=(pts,uv,tex,n,dbl)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n,dbl});
+  const box=(lu0,lv0,lu1,lv1,z0,z1,side,top)=>{const c=[[lu0,lv0],[lu1,lv0],[lu1,lv1],[lu0,lv1]];
+    for(let i=0;i<4;i++){const A=c[i],B2=c[(i+1)%4],du=B2[0]-A[0],dv=B2[1]-A[1],L=Math.hypot(du,dv),nu=dv/L,nv=-du/L;
+      face([Pt(A[0],A[1],z1),Pt(B2[0],B2[1],z1),Pt(B2[0],B2[1],z0),Pt(A[0],A[1],z0)],[[0,0],[side.w,0],[side.w,side.h],[0,side.h]],side,[U[0]*nu+V[0]*nv,U[1]*nu+V[1]*nv,0]);}
+    if(top)face([Pt(lu0,lv0,z1),Pt(lu1,lv0,z1),Pt(lu1,lv1,z1),Pt(lu0,lv1,z1)],[[0,0],[top.w,0],[top.w,top.h],[0,top.h]],top,[0,0,1]);};
+  if(kind===8){ // stall: four posts, a striped awning sloping to the front (+V), a counter with goods
+    const zf=h+1.85,zb=h+2.35;for(const[lu,lv]of[[-a+.1,-b+.1],[a-.1,-b+.1],[-a+.1,b-.1],[a-.1,b-.1]])box(lu-.06,lv-.06,lu+.06,lv+.06,h,lv>0?zf:zb,POST,POST);
+    const cv=CANVAS(roof,seed),q=[Pt(-a-.15,b+.35,zf-.1),Pt(a+.15,b+.35,zf-.1),Pt(a+.15,-b-.1,zb),Pt(-a-.15,-b-.1,zb)],sl=(zb-zf+.1)/(2*b+.45),nn=Math.hypot(sl,1);
+    face(q,[[0,cv.h],[cv.w,cv.h],[cv.w,0],[0,0]],cv,[V[0]*sl/nn,V[1]*sl/nn,1/nn],1);
+    const ct=wallTex('plank',2*a,.9,.9,{seed});box(-a+.15,b-.55,a-.15,b-.15,h,h+.9,ct,ct);
+    // goods in little heaps along the counter: fruit, cheeses, cloth, pots
+    for(let i=0,n=5+((R()*3)|0);i<n;i++){const lu=-a+.3+(2*a-.6)*(i+.5)/n,c=GOODS[(R()*GOODS.length)|0],g=rgbTex(4,4,(px,py)=>mix(c,py===0?0xffffff:0,py===0?.25:py===3?.25:0)),hw=.07+R()*.05;
+      box(lu-hw,b-.42,lu+hw,b-.26,h+.9,h+.9+.08+R()*.1,g,g);}
+    return faces;
+  }
+  // forge: stone walls round the back half, the front open under the roof on two posts; a hearth glowing in the
+  // back, an anvil at the front, a tall chimney
+  const st=wallTex('stone',2*a,3,3,{seed}),sd=wallTex('stone',b,3,3,{seed:seed+5}),zw=h+3,ze=zw-.3,zr=zw+b*.7+.4,o=.35;
+  box(-a,-b,a,-b+.3,h,zw,st);box(-a,-b,-a+.3,0,h,zw,sd);box(a-.3,-b,a,0,h,zw,sd);
+  for(const lu of[-a+.15,a-.15])box(lu-.1,b-.25,lu+.1,b-.05,h,zw,POST,POST);
+  beam(face,Pt(-a,b-.15,zw-.05),Pt(a,b-.15,zw-.05),.09,POST);
+  const sl=Math.hypot(b+o,zr-ze),rt=roofTex(rs,roof,2*a+2*o,sl,snow,seed),pitch=(zr-ze)/(b+o),nn=Math.hypot(pitch,1);
+  for(const sv of[1,-1]){const q=[Pt(-(a+o)*sv,sv*(b+o),ze),Pt((a+o)*sv,sv*(b+o),ze),Pt((a+o)*sv,0,zr),Pt(-(a+o)*sv,0,zr)];
+    roofSlab(face,q,[[0,rt.h],[rt.w,rt.h],[rt.w,0],[0,0]],rt,[V[0]*sv*pitch/nn,V[1]*sv*pitch/nn,1/nn],roof);}
+  for(const su of[1,-1]){const gt=wallTex('stone',2*b,zr-zw,zr-zw,{seed:seed+9});face([Pt(su*a,su*b,zw),Pt(su*a,-su*b,zw),Pt(su*a,0,zr)],[[0,gt.h],[gt.w,gt.h],[gt.w/2,0]],gt,[U[0]*su,U[1]*su,0],1);}
+  const hearth=rgbTex(6,6,(px,py)=>py<2?(px%2?0xffa040:0xffd070):((px+py)%3?0x6f6c66:0x8e8b83)),ch=wallTex('stone',.9,zr+1.6-h,zr+1.6-h,{seed:seed+13});
+  box(-a+.4,-b+.35,-a+1.5,-b+1.3,h,h+1,hearth,hearth); // the hearth, embers on top
+  box(-a+.5,-b+.35,-a+1.4,-b+1.2,h+1,zr+1.6,ch,STONEB); // its chimney, up through the roof
+  const anvil=rgbTex(4,4,(px,py)=>py===0?0x9aa0a6:0x4a4e54);box(.1,b*.15,.75,b*.15+.35,h+.45,h+.75,anvil,anvil);box(.3,b*.15+.08,.55,b*.15+.27,h,h+.45,POST,POST);
   return faces;
 }

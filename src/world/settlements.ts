@@ -10,17 +10,21 @@ import {waterAt,waterDist} from './water';
 import {planSettlement,placeMill,dry,lineDist} from './plan';
 
 const SG=250,SETS=new Map(),ANCH=new Map();
+/** towns are generated only where the build allows them (the showcase, until they're approved for the game) */
+declare const __TOWNS__:boolean;
 /** how far from its anchor a settlement may be sited, and how far from that centre its buildings and fields reach
  *  (the biggest tier's) */
-export const SITE_R=110,SPREAD=140;
+export const SITE_R=110,SPREAD=__TOWNS__?200:140;
 /** settlement sizes, proportionate to the people they hold (docs/DESIGN.md, scale; about five to a house): the share of
  *  anchors, houses, how far buildings may reach from the centre, fields (radius = base + per house), and how far
  *  apart anchors keep from anchors of the same tier or weaker (a stronger anchor suppresses a weaker one) */
-export type Tier='farm'|'hamlet'|'village';
+export type Tier='farm'|'hamlet'|'village'|'town';
+
 export const TIERS:Record<Tier,{rank:number,above:number,houses:[number,number],min:number,reach:number,field:[number,number],apart:number}>={
   farm:{rank:0,above:0,houses:[2,4],min:1,reach:60,field:[36,4],apart:170},
   hamlet:{rank:1,above:.5,houses:[5,10],min:4,reach:84,field:[38,1.8],apart:260},
-  village:{rank:2,above:.86,houses:[25,45],min:18,reach:SPREAD,field:[50,1.45],apart:560},
+  village:{rank:2,above:.86,houses:[25,45],min:18,reach:140,field:[50,1.45],apart:560},
+  town:{rank:3,above:.955,houses:[140,220],min:80,reach:SPREAD,field:[95,.28],apart:950},
 };
 /** settlements stay this far from the nearest river or lake cell, and prefer to sit within REACH_W of it */
 const CLEAR_V=40,CLEAR_F=24,REACH_W=70;
@@ -31,7 +35,7 @@ const RAW=new Map();
 function rawAnchor(gx,gy){
   const key=gx*100003+gy;if(RAW.has(key))return RAW.get(key);let a=null;
   if(h32(gx,gy,31)<.66){const x=(gx+.2+.6*h32(gx,gy,32))*SG,y=(gy+.2+.6*h32(gx,gy,33))*SG,h=landOk(x,y);
-    if(h!==null){const big=h32(gx,gy,34),tier:Tier=big>TIERS.village.above?'village':big>TIERS.hamlet.above?'hamlet':'farm';
+    if(h!==null){const big=h32(gx,gy,34),tier:Tier=__TOWNS__&&big>TIERS.town.above?'town':big>TIERS.village.above?'village':big>TIERS.hamlet.above?'hamlet':'farm';
       a={x,y,h,id:(gx*7919+gy*104729)|0,tier,village:tier!=='farm',big,gx,gy};}}
   RAW.set(key,a);return a;}
 /** whether anchor A outranks anchor B: higher tier, then the higher draw, then the cell (a strict order, so the
@@ -66,13 +70,13 @@ function settlement(gx,gy){
     scored.sort((a,b)=>a[0]-b[0]);
     const roads=roadLines(an.x,an.y,SITE_R+SPREAD),linked=nearest2(gx,gy).length>0;
     // a village that can't find room for its houses settles for a hamlet
-    tiers:for(const tier of(an.tier==='village'?['village','hamlet']:[an.tier]) as Tier[])for(const[,x,y,h]of scored.slice(0,4)){
+    tiers:for(const tier of(an.tier==='town'?['town','village','hamlet']:an.tier==='village'?['village','hamlet']:[an.tier]) as Tier[])for(const[,x,y,h]of scored.slice(0,4)){
       const T=TIERS[tier],houses=tier===an.tier?n:T.houses[1];
       const site={x,y,h,id:an.id,village,tier,houses,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads,linked};
-      const p=planSettlement(site,T.reach);if(p.buildings.length<T.min)continue;
+      const p=planSettlement(site,T.reach);if((tier==='town'?p.buildings.filter(b=>b.kind===0).length:p.buildings.length)<T.min)continue; // a town counts its houses, not its stalls
       const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=T.field[0]+T.field[1]*p.buildings.length+h32(gx,gy,36)*12;
       if(tier!=='farm'||h32(gx,gy,37)<.3)placeMill(p,cx,cy,rf,an.id,gx,gy,roads);
-      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,tier,rf,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,fronts:p.fronts,square:sq,yards:p.yards,n:p.buildings.length};
+      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,tier,rf,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,fronts:p.fronts,joins:p.joins,square:sq,yards:p.yards,n:p.buildings.length};
       break tiers;}
   }
   SETS.set(key,st);return st;

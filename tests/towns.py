@@ -6,11 +6,12 @@
   hamlets 4+ with no church; buildings of neighbouring settlements never meet
 - houses face a street or road (long side along it, door towards it)
 - their people (world/people.ts) never stand in a building or in water, and nearly every house has someone
-usage: python3 tests/towns.py <html>"""
+- towns (showcase build only, for now): 80+ houses, a church with its tower, an inn, market stalls, forges
+usage: python3 tests/towns.py <html> [showcase]"""
 import sys, os
 from playwright.sync_api import sync_playwright
 HTML = sys.argv[1]; URL = "file://" + os.path.abspath(HTML)
-CHECK = """()=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-2000,-2000,2000,2000),PAINT=1.6+.71,EAVE=.35;
+CHECK = """([R])=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-R,-R,R,R),PAINT=1.6+.71,EAVE=.35;
   const cs=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),b=h.kind===4?h.a:h.b;return[[h.a,b],[-h.a,b],[-h.a,-b],[h.a,-b]].map(([u,v])=>[h.x+u*c-v*s,h.y+u*s+v*c]);};
   const ov=(A,B)=>{const ca=cs(A),cb=cs(B);for(const R of[A,B])for(const t of[R.rot,R.rot+Math.PI/2]){const ax=Math.cos(t),ay=Math.sin(t),pa=ca.map(p=>p[0]*ax+p[1]*ay),pb=cb.map(p=>p[0]*ax+p[1]*ay);if(Math.max(...pa)<=Math.min(...pb)||Math.max(...pb)<=Math.min(...pa))return false;}return true;};
   // nearest point of road segments [ax,ay,bx,by,...]: [distance, segment angle, x, y]
@@ -22,12 +23,15 @@ CHECK = """()=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-2000,-
   for(const st of sets){const H=st.houses,M=st.rf+12,sg=r.settlements.roads(st.x-M,st.y-M,st.x+M,st.y+M),nh=H.filter(h=>h.kind===0).length;n+=H.length;if(st.spur)spurs++;tiers[st.tier]=(tiers[st.tier]||0)+1;
     if(st.tier==='village'){villages++;if(nh<18||!H.some(h=>h.kind===1)||!H.some(h=>h.kind===2)||!H.some(h=>h.role==='smithy'))small++;}
     if(st.tier==='hamlet'&&(nh<4||H.some(h=>h.kind===1)))small++;
+    if(st.tier==='town'&&(nh<80||!H.some(h=>h.kind===1)||!H.some(h=>h.kind===2)||!H.some(h=>h.role==='inn')||!H.some(h=>h.kind===8)||!H.some(h=>h.kind===9)))small++;
     for(let i=0;i<H.length;i++){const h=H[i];for(let j=i+1;j<H.length;j++){const o=H[j];if(h.kind+o.kind===3&&h.kind*o.kind===2)continue;if(ov(h,o))overlaps++;}
       const g=W.waterAt(h.x,h.y,W.landHeight(h.x,h.y));if(g&&g.wet)wet++;
       let e=99;for(const[px,py]of rim(h))e=Math.min(e,near(sg,px,py)[0]);worst=Math.min(worst,e);if(e<PAINT)onRoad++;
       const q=near(sg,h.x,h.y);
-      if(st.village&&h.kind===0&&q[0]<12){houses++;const da=Math.abs(((h.rot-q[1])%Math.PI+Math.PI*1.5)%Math.PI-Math.PI/2);if(da>.35)facing++;
-        if((q[2]-h.x)*-Math.sin(h.rot)+(q[3]-h.y)*Math.cos(h.rot)<0)door++;}}}
+      if(st.village&&h.kind===0&&!h.role&&q[0]<12){houses++;const da=Math.abs(((h.rot-q[1])%Math.PI+Math.PI*1.5)%Math.PI-Math.PI/2);if(da>.35)facing++;
+        // the door faces the street the house was planned on (by a crossing another may be nearer)
+        const own=st.fronts&&h.on!==undefined?near((f=>{const o=[];for(let i=0;i+3<f.length;i+=2)o.push(f[i],f[i+1],f[i+2],f[i+3]);return o;})(st.fronts[h.on]),h.x,h.y):q;
+        if((own[2]-h.x)*-Math.sin(h.rot)+(own[3]-h.y)*Math.cos(h.rot)<0)door++;}}}
   // people: sampled through twenty minutes of their loops
   const all=sets.flatMap(st=>st.houses),inB=(b,x,y)=>{const c=Math.cos(b.rot),s=Math.sin(b.rot),u=(x-b.x)*c+(y-b.y)*s,v=-(x-b.x)*s+(y-b.y)*c;return Math.abs(u)<b.a&&Math.abs(v)<(b.kind===4?b.a:b.b);};
   let people=0,homes=0,pin=0,pwet=0,seen=0;
@@ -37,11 +41,13 @@ CHECK = """()=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-2000,-
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
-    for seed in [4038400, 7331]:
+    # the showcase has one fixed world, with towns: look further out, and insist on a town
+    SHOW = len(sys.argv) > 2 and sys.argv[2] == "showcase"
+    for seed in ([4038400] if SHOW else [4038400, 7331]):
         pg = b.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(f"{URL}#seed={seed}&cpu"); pg.wait_for_function("window.__realm", timeout=120000)
-        r = pg.evaluate(CHECK)
-        ok = (r["sets"] > 8 and r["villages"] >= 1 and r["spurs"] > 2 and r["small"] == 0 and r["overlaps"] == 0 and r["cross"] == 0 and r["wet"] == 0
+        r = pg.evaluate(CHECK, [2600 if SHOW else 2000])
+        ok = ((not SHOW or r["tiers"].get("town", 0) >= 2) and r["sets"] > 8 and r["villages"] >= 1 and r["spurs"] > 2 and r["small"] == 0 and r["overlaps"] == 0 and r["cross"] == 0 and r["wet"] == 0
               and r["onRoad"] == 0 and r["facing"] <= r["houses"] * .1 and r["door"] == 0
               and r["people"] >= r["homes"] * .9 and r["pin"] == 0 and r["pwet"] == 0 and not errs)
         print(("ok   " if ok else "FAIL ") + f"seed {seed}: {r['sets']} settlements {r['tiers']} ({r['small']} short of their tier), {r['n']} buildings, {r['cross']} meeting a neighbour's: "

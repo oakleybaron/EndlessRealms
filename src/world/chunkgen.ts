@@ -162,9 +162,9 @@ export function genChunk(cx,cy):Chunk{
   for(const hs of houses){
     if(hs.player){if(!hs.site&&hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|BLD_FLAG.DOOR|BLD_FLAG.PLAYER,hs.pid);
       if(hs.site||hs.kind>=MODEL.LUMBER){stampPlayer(hs);continue;}}
-    else if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|(hs.door?BLD_FLAG.DOOR:0),(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
+    else if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|(hs.door?BLD_FLAG.DOOR:0)|(hs.storeys===2?BLD_FLAG.TALL:0)|(hs.role==='inn'?BLD_FLAG.SIGN:0),(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
     const ca=Math.cos(hs.rot),sn=Math.sin(hs.rot),R2=Math.ceil(Math.hypot(hs.a,hs.b))+1;
-    const tall=hs.kind===2?11:hs.kind===1?4.2:hs.kind===3?3.1:hs.kind===4?8.6:2.6;
+    const tall=hs.kind===2?11:hs.kind===1?4.2:hs.kind===3?3.1:hs.kind===4?8.6:hs.kind===8?1.9:hs.kind===9?3:hs.storeys===2?4.9:2.6;
     for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){
       const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
       const dx=ix+.5-hs.x,dy=iy+.5-hs.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca;if(Math.abs(lu)>hs.a||Math.abs(lv)>hs.b)continue;

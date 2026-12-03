@@ -24,6 +24,8 @@ py(f"{T}/water.py", HTML)
 py(f"{T}/economy.py", HTML)
 # settlement layouts: no overlaps, nothing in water, eaves clear of every road, houses facing their streets
 py(f"{T}/towns.py", HTML)
+# towns, in the showcase until they're approved for the game
+py(f"{T}/towns.py", os.path.join(ROOT, "dist/showcase.html"), "showcase")
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)
 subprocess.run([sys.executable, f"{T}/golden.py", HTML, f"{OUT}/golden-gl"], check=True, cwd=ROOT, env={**os.environ, "HASH": "#seed=7331&gl"})
 if "--update" in sys.argv:

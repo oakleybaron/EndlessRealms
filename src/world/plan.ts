@@ -12,8 +12,10 @@ import {waterAt} from './water';
 /** a building record, as chunks and renderers read it (world/chunkgen.ts houses): centre, half length a along rot,
  *  half width b, roof and wall colours, ground height, kind (0 house, 1 church, 2 bell tower, 3 barn, 4 windmill) */
 export interface Bld { x:number; y:number; a:number; b:number; rot:number; roof:number; wall:number; h:number; kind:number; snow?:number;
-  /** what it is for, beyond a home (e.g. 'smithy'): shops and services hang off this later */
+  /** what it is for, beyond a home ('smithy', 'inn', 'stall'): shops and services hang off this later */
   role?:string;
+  /** 2: a town house of two storeys */
+  storeys?:number;
   /** 1: the door is on the +V side (V = rot + 90°), facing the street or yard; else the renderer picks a side */
   door?:number;
   /** a house on a street: which of the plan's fronts it faces, and how far along it its plot is (world/people.ts
@@ -31,14 +33,16 @@ export interface Plan {
   a:number;
   /** the road from the site's anchor to the settlement (null when the anchor has no roads or is on a street) */
   spur:number[]|null;
-  /** the lines houses face: [0] the main street (or the road through), then the lanes, each starting on [0] */
+  /** the lines houses face: [0] the main street (or the road through), then the other streets */
   fronts:number[][];
+  /** where each front starts on another: [front it joins, arc position there] ([0] joins nothing: [-1, 0]) */
+  joins:[number,number][];
 }
 export interface Site { x:number; y:number; h:number; id:number;
   /** laid out along streets (hamlets and villages) rather than round a farmyard */
   village:boolean;
   /** settlements.ts TIERS: only a village has a square, a church and a smithy */
-  tier:'farm'|'hamlet'|'village';
+  tier:'farm'|'hamlet'|'village'|'town';
   houses:number; cold:boolean;
   /** where the spur road from the anchor comes in from (null: the settlement is on its anchor) */
   from:[number,number]|null;
@@ -65,6 +69,11 @@ function rim(b:Bld){const c=Math.cos(b.rot),s=Math.sin(b.rot),A=b.a,B=b.kind===4
 export function clearOf(b:Bld,lines:number[][],extra=0){const m=PAINT+EAVE+VERGE+extra,R=Math.hypot(b.a,b.b)+m,P=rim(b);
   for(const l of lines){if(lineDist(l,b.x,b.y)>R)continue;for(let i=0;i<P.length;i+=2)if(lineDist(l,P[i],P[i+1])<m)return false;}
   return true;}
+/** a street cut short before it comes within a road's width (and a verge) of a building; null if too short */
+function cutAt(pts:number[],bs:Bld[]){
+  for(let i=2;i<pts.length;i+=2){const x=pts[i],y=pts[i+1];
+    if(bs.some(b=>Math.hypot(b.x-x,b.y-y)<Math.hypot(b.a,b.kind===4?b.a:b.b)+PAINT+EAVE+VERGE))return i>=6?pts.slice(0,i):null;}
+  return pts;}
 /** the spur from (ax, ay) to (bx, by): gently bent, null when shorter than a few units */
 function spurLine(ax:number,ay:number,bx:number,by:number,id:number){const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy);if(L<3)return null;
   const pts:number[]=[],NS=Math.max(2,Math.round(L/14)),o0=(h32(id,5,91)-.5)*L*.25;
@@ -115,7 +124,8 @@ const ROOFS_V=[0xa84a32,0xb65a38,0x9c4430,0xa85a3c,0x7c5a3e,0x5b5e68],ROOFS_F=[0
 /** lays out a village or farm on a site */
 export function planSettlement(s:Site,reach:number):Plan{
   const{x,y,id,village}=s,R=reach-6;
-  const out:Plan={streets:[],square:null,yards:[],buildings:[],a:0,spur:null,fronts:[]};
+  if(s.tier==='town')return planTown(s,reach);
+  const out:Plan={streets:[],square:null,yards:[],buildings:[],a:0,spur:null,fronts:[],joins:[]};
   const fronts=out.fronts; // polylines houses may face: the village's own streets and a road through it
   /** every road and street a building must keep clear of */
   const all=():number[][]=>[...s.roads,...out.streets,...(out.spur?[out.spur]:[])];
@@ -188,7 +198,76 @@ export function planSettlement(s:Site,reach:number):Plan{
     for(const b of best){b.h=b.kind===0?Math.max(1,height(b.x,b.y)):height(b.x,b.y);place(b);}
     out.yards.push(x,y,9);
   }
-  if(!out.buildings.length)return out;
+  return finish(out,s);
+}
+/** where each front starts: on the main street [0] at its nearest point (lanes are walked out from it) */
+function finish(out:Plan,s:Site){
+  out.joins=out.fronts.map((l,i)=>i?[0,nearestOn(out.fronts[0],l[0],l[1])[3]] as [number,number]:[-1,0] as [number,number]);
+  if(s.cold)for(const b of out.buildings)b.snow=1;
+  return out;
+}
+
+/** a town (settlements.ts TIERS.town): a market square where main streets meet, lanes off them, a church, an inn on
+ *  the square, a row of forges, stalls on the square, and houses packed along every street, two storeys near the
+ *  middle. Same rules as a village: plots face their street, every eave a verge clear of every road */
+function planTown(s:Site,reach:number):Plan{
+  const{x,y,id}=s,R=reach-6,out:Plan={streets:[],square:null,yards:[],buildings:[],a:0,spur:null,fronts:[],joins:[]};
+  const all=():number[][]=>[...s.roads,...out.streets,...(out.spur?[out.spur]:[])];
+  const place=(b:Bld)=>{if(out.buildings.some(o=>overlaps(o,b)))return false;out.buildings.push(b);return true;};
+  const footOk=(b:Bld)=>{const c=Math.cos(b.rot),sn=Math.sin(b.rot);let lo=1e9,hi=-1e9;
+    for(const[u,v]of[[0,0],[b.a,b.b],[-b.a,b.b],[-b.a,-b.b],[b.a,-b.b]]){const px=b.x+u*c-v*sn,py=b.y+u*sn+v*c,hh=height(px,py);
+      if(!usable(hh)||!dry(px,py,hh)||Math.hypot(px-x,py-y)>R)return false;lo=Math.min(lo,hh);hi=Math.max(hi,hh);}
+    return hi-lo<2.2;};
+  // town houses stand closer to the street than village houses: half a verge
+  const TV=-VERGE*.5,fits=(b:Bld)=>footOk(b)&&clearOf(b,all(),TV);
+  // the main streets: walked out from the market square in four directions (the first toward the anchor's roads)
+  const far=s.from&&Math.hypot(x-s.from[0],y-s.from[1])>20;
+  const gx=height(x+4,y)-height(x-4,y),gy=height(x,y+4)-height(x,y-4);
+  const a0=far?Math.atan2(s.from![1]-y,s.from![0]-x):Math.hypot(gx,gy)>.4?Math.atan2(gx,-gy):h32(id,1,70)*TAU;out.a=a0;
+  const sr=14+Math.min(6,s.houses*.02);out.square={x,y,r:sr};
+  for(let k=0;k<4;k++){const a=a0+k*Math.PI/2+(h32(id,k,76)-.5)*.35,m=walkStreet(x,y,a,R,x,y,R,id+11*k);
+    if(m){out.streets.push(m);out.fronts.push(m);out.joins.push(out.fronts.length===1?[-1,0]:[0,0]);}}
+  if(!out.fronts.length)return out;
+  // a road through town is a street too
+  const road=s.roads.map(p=>({p,d:lineDist(p,x,y)})).filter(r=>r.d<30).sort((a,b)=>a.d-b.d)[0];
+  if(road){out.fronts.push(road.p);out.joins.push([0,0]);}
+  // on the square: the church across from the first main street, the inn beside it, stalls in two rows
+  const onSquare=(ang:number,a:number,b:number,extra=0):Bld=>{const d=sr+b+PAINT+EAVE+VERGE+extra;return{x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a,b,rot:ang+Math.PI/2,roof:0,wall:0,h:0,kind:0,door:1};}; // +V (the door) faces the square
+  for(const da of[Math.PI*.75,Math.PI*1.25,Math.PI*.25]){const ang=a0+da,d=sr+6.2+PAINT,ch:Bld={x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a:6.2,b:3.3,rot:ang+Math.PI,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:1}; // its door gable to the square
+    const tw:Bld={x:ch.x+Math.cos(ang)*6.4,y:ch.y+Math.sin(ang)*6.4,a:2,b:2,rot:ang,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:2};
+    if(fits(ch)&&fits(tw)&&place(ch)){ch.h=tw.h=height(ch.x,ch.y);out.buildings.push(tw);break;}}
+  for(const da of[-.25,.25,-.75,-.125,.125,-.375,.375,-.625,.625].map(f=>f*Math.PI)){const inn=onSquare(a0+da,4.4,3.1);inn.roof=0x7c5a3e;inn.wall=0xdcd5c2;inn.storeys=2;inn.role='inn';
+    if(fits(inn)&&place(inn)){inn.h=height(inn.x,inn.y);break;}}
+  const ca=Math.cos(a0+Math.PI/2),sa=Math.sin(a0+Math.PI/2),ua=Math.cos(a0),va=Math.sin(a0);
+  for(const side of[1,-1])for(let k=-4;k<=4;k++){const off=k*3.4,lat=side*sr*.5,st:Bld={x:x+ua*off+ca*lat,y:y+va*off+sa*lat,a:1.3,b:.9,rot:a0+(side>0?Math.PI:0),
+      roof:[0xb03a2e,0x3a6a9a,0x8a9a3a,0xc08a2a][(h32(id,k+9,side+80)*4)|0],wall:0x8a6a48,h:0,kind:8,role:'stall'};
+    if(Math.hypot(st.x-x,st.y-y)<sr-1.5&&fits(st)&&place(st))st.h=height(st.x,st.y);} // (none on the streets crossing the square)
+  // cross lanes off the main streets every block, out to both sides, stopping short of the buildings on the square
+  const mains=out.fronts.length;
+  for(let fi=0;fi<mains;fi++){const m=out.fronts[fi],L=arcLen(m);
+    for(let k=0,o=sr+16;o<Math.min(L,R)-10;o+=34+h32(id,fi*16+k,77)*8,k++){const at=along(m,o);if(!at)continue;
+      for(const side of[1,-1]){const j=fi*32+k*2+(side>0?1:0),lane=walkStreet(at[0],at[1],at[2]+side*(Math.PI/2+(h32(id,j,78)-.5)*.3),40+h32(id,j,79)*35,x,y,R,id+97*j);
+        const cut=lane&&cutAt(lane,out.buildings);if(cut){out.streets.push(cut);out.fronts.push(cut);out.joins.push([fi,o]);}}}}
+  // and a back lane off each of those, partway along, to one side
+  for(let li=mains,n0=out.fronts.length;li<n0;li++){const l=out.fronts[li],at=along(l,26+h32(id,li,85)*6);if(!at||arcLen(l)<40)continue;
+    const side=li&1?1:-1,lane=walkStreet(at[0],at[1],at[2]+side*Math.PI/2,30+h32(id,li,86)*25,x,y,R,id+311*li),cut=lane&&cutAt(lane,out.buildings);
+    if(cut&&lineDist(cut,x,y)>sr+6){out.streets.push(cut);out.fronts.push(cut);out.joins.push([li,arcLen(l)>0?nearestOn(l,cut[0],cut[1])[3]:0]);}}
+  if(s.linked&&s.from)out.spur=spurLine(s.from[0],s.from[1],...(nearestOn(out.fronts[0],s.from[0],s.from[1]).slice(0,2) as [number,number]),id);
+  // plots along every street, nearest the square first; forges on the way out along the third main street
+  const slots:[number,number,number][]=[];
+  out.fronts.forEach((p,fi)=>{const L=arcLen(p),m=fi<mains?0:nearestOn(p,x,y)[3];for(let o=fi<mains?sr+5:4;o<Math.min(L,R*1.6);o+=6.4){for(const sg of[1,-1]){const sp=m+sg*o;if(sp<=0||sp>=L)continue;
+    const pt=along(p,sp)!;slots.push([Math.hypot(pt[0]-x,pt[1]-y),fi,sp]);}}});
+  slots.sort((a,b)=>a[0]-b[0]);
+  // the forges go along the longest main street after the first (the way out to the crafts)
+  let n=0,k=0,forges=0;const crafts=mains<2?0:[...Array(mains-1).keys()].map(i=>i+1).sort((a,b)=>arcLen(out.fronts[b])-arcLen(out.fronts[a]))[0];
+  for(const[dist,fi,sp]of slots){if(n>=s.houses)break;const at=along(out.fronts[fi],sp);if(!at)continue;
+    for(const side of[1,-1]){if(n>=s.houses)break;k++;const q=h32(k,id,40);if(q<.06)continue;
+      const forge=fi===crafts&&forges<3&&dist>sr+8&&dist<sr+110,a=forge?2.8:2.1+q*.7,b=forge?2.2:2.5+h32(k,id,42)*.7;
+      const set=PAINT+EAVE+VERGE*.5+.05+h32(k,id,41)*.6,nx=-Math.sin(at[2])*side,ny=Math.cos(at[2])*side;
+      const hs:Bld={x:at[0]+nx*(set+b),y:at[1]+ny*(set+b),a,b,rot:at[2]+(side>0?Math.PI:0),roof:ROOFS_V[(h32(k,id,44)*ROOFS_V.length)|0],wall:WALLS[(h32(k,id,45)*WALLS.length)|0],h:0,kind:forge?9:0,door:1};
+      if(forge){hs.role='smithy';hs.roof=0x7c5a3e;}else if(dist<R*.55)hs.storeys=2;
+      if(!fits(hs))continue;hs.h=Math.max(1,height(hs.x,hs.y));hs.on=fi;hs.at=sp;
+      if(place(hs)){if(forge)forges++;else n++;out.yards.push(hs.x+nx*1.2,hs.y+ny*1.2,a+1.6);}}}
   if(s.cold)for(const b of out.buildings)b.snow=1;
   return out;
 }
