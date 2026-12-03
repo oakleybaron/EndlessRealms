@@ -98,7 +98,7 @@ export function buildHouse(B){
   const[x,y,a,b,rot,roof,wall,h,kind,flags,id]=B;const[ws,rs]=styleOf(wall,roof),snow=flags&1,player=flags&4;
   if(kind>=5&&kind<=7)return buildPlayerKind(B,rs);
   if(kind===8||kind===9)return buildTownKind(B,rs);
-  if(kind===10)return buildBridge(B);
+  if(kind===10||kind===11)return buildBridge(B,kind===11);
   const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
   const faces=[],R=mulberry32(id),shutter=player?0x3a5a9a:[0x4c6b4a,0x5a6f8c,0x8c4a3a,0x6e5a3a][(R()*4)|0];
   const face=(pts,uv,tex,n)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n});
@@ -270,7 +270,7 @@ function buildTownKind(B,rs){
 /** a wooden bridge (kind 10) from bank to bank along U: a plank deck at h (just over the deck the chunk paints),
  *  posts and a rail along both sides, piles into the water */
 const DECK=rgbTex(8,8,(x,y)=>y%4===3?0x4e3520:mix(0x8a6644,0x7a5636,h32(x>>2,y>>2,61)));
-function buildBridge(B){
+function buildBridge(B,pier){
   const[x,y,a,b,rot,,,h,,,id]=B,faces=[];
   const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
   const face=(pts,uv,tex,n)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n});
@@ -280,8 +280,11 @@ function buildBridge(B){
     if(top)face([Pt(lu0,lv0,z1),Pt(lu1,lv0,z1),Pt(lu1,lv1,z1),Pt(lu0,lv1,z1)],[[0,0],[top.w*Math.max(1,Math.round((lu1-lu0)/2)),0],[top.w*Math.max(1,Math.round((lu1-lu0)/2)),top.h],[0,top.h]],top,[0,0,1]);};
   const z=h+.06;box(-a,-b,a,b,z-.3,z,POST,DECK); // the deck
   const n=Math.max(2,Math.round(a/1.6));
-  for(let i=0;i<=n;i++){const lu=-a+.2+(2*a-.4)*i/n;for(const sv of[1,-1])box(lu-.07,sv*(b-.12)-.07,lu+.07,sv*(b-.12)+.07,z,z+.95,POST,POST);
-    if(i>0&&i<n&&i%2===0)for(const sv of[1,-1])box(lu-.12,sv*(b-.5)-.12,lu+.12,sv*(b-.5)+.12,z-3,z-.3,POST,POST);} // piles
-  for(const sv of[1,-1])beam(face,Pt(-a+.2,sv*(b-.12),z+.9),Pt(a-.2,sv*(b-.12),z+.9),.06,POST);
+  // a bridge has posts and a rail along both sides and piles under the middle; a pier (along +U, out to sea) piles
+  // all along and a few mooring posts
+  for(let i=0;i<=n;i++){const lu=-a+.2+(2*a-.4)*i/n;
+    if(!pier)for(const sv of[1,-1])box(lu-.07,sv*(b-.12)-.07,lu+.07,sv*(b-.12)+.07,z,z+.95,POST,POST);
+    if(pier?i>0:i>0&&i<n&&i%2===0)for(const sv of[1,-1])box(lu-.12,sv*(b-.25)-.12,lu+.12,sv*(b-.25)+.12,z-3,pier&&i%3===0?z+.5:z-.3,POST,POST);}
+  if(!pier)for(const sv of[1,-1])beam(face,Pt(-a+.2,sv*(b-.12),z+.9),Pt(a-.2,sv*(b-.12),z+.9),.06,POST);
   void id;return faces;
 }

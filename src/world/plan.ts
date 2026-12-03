@@ -205,7 +205,25 @@ export function planSettlement(s:Site,reach:number):Plan{
     for(const b of best){b.h=b.kind===0?Math.max(1,height(b.x,b.y)):height(b.x,b.y);place(b);}
     out.yards.push(x,y,9);
   }
+  if(village)addPier(out,cx,cy,id);
   return finish(out,s);
+}
+/** a pier out into the sea from the nearest shore within reach of a hamlet, village or town, with a path down to it
+ *  from the nearest street: a kind 10 deck (world/edits.ts MODEL.PIER) on piles, standing in the water */
+function addPier(out:Plan,x:number,y:number,id:number){
+  let best:{d:number,a:number,sx:number,sy:number}|null=null;
+  for(let k=0;k<32;k++){const a=k/32*TAU+h32(id,k,98)*.1,ux=Math.cos(a),uy=Math.sin(a);let last:number[]|null=null;
+    for(let d=6;d<=96;d+=2){const px=x+ux*d,py=y+uy*d;if(height(px,py)<0){if(last&&(!best||d<best.d))best={d,a,sx:last[0],sy:last[1]};break;}last=[px,py];}}
+  if(!best)return;
+  const ux=Math.cos(best.a),uy=Math.sin(best.a);let len=10;while(len<22&&height(best.sx+ux*len,best.sy+uy*len)>-1.4)len+=2;
+  const pier:Bld={x:best.sx+ux*(len/2-1.5),y:best.sy+uy*(len/2-1.5),a:len/2+1.5,b:1.3,rot:best.a,roof:0,wall:0,h:.9,kind:11};
+  if(out.buildings.some(o=>overlaps(o,pier)))return;
+  // the path: from the nearest point of any street (or the middle) to the pier's landward end, clear of buildings
+  const root=[best.sx-ux*2.5,best.sy-uy*2.5];let start=[x,y],sd=Math.hypot(root[0]-x,root[1]-y);
+  for(const f of out.fronts){const q=nearestOn(f,root[0],root[1]),d=Math.hypot(q[0]-root[0],q[1]-root[1]);if(d<sd){sd=d;start=[q[0],q[1]];}}
+  const path=[start[0],start[1],root[0],root[1]];
+  if(out.buildings.some(b=>{const P=rim(b);for(let i=0;i<P.length;i+=2)if(lineDist(path,P[i],P[i+1])<PAINT+EAVE)return true;return false;}))return;
+  out.streets.push(path);out.buildings.push(pier);
 }
 /** where each front starts: on the main street [0] at its nearest point (lanes are walked out from it) */
 function finish(out:Plan,s:Site){
@@ -242,11 +260,11 @@ function planTown(s:Site,reach:number):Plan{
   out.paved=[...out.streets,...(road?[clipNear(road.p,x,y,R*.8)]:[])];
   // on the square: the church across from the first main street, the inn beside it, stalls in two rows
   const onSquare=(ang:number,a:number,b:number,extra=0):Bld=>{const d=sr+b+PAINT+EAVE+VERGE+extra;return{x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a,b,rot:ang+Math.PI/2,roof:0,wall:0,h:0,kind:0,door:1};}; // +V (the door) faces the square
-  for(const da of[Math.PI*.75,Math.PI*1.25,Math.PI*.25]){const ang=a0+da,d=sr+6.2+PAINT,ch:Bld={x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a:6.2,b:3.3,rot:ang+Math.PI,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:1}; // its door gable to the square
+  church:for(const extra of[0,8])for(const da of[.75,1.25,.25,-.25,.625,.875,1.125,1.375,.375,.125,-.125,-.375].map(f=>f*Math.PI)){const ang=a0+da,d=sr+6.2+PAINT+extra,ch:Bld={x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a:6.2,b:3.3,rot:ang+Math.PI,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:1}; // its door gable to the square
     const tw:Bld={x:ch.x+Math.cos(ang)*6.4,y:ch.y+Math.sin(ang)*6.4,a:2,b:2,rot:ang,roof:0x5b5e68,wall:0x9d9a90,h:0,kind:2};
-    if(fits(ch)&&fits(tw)&&place(ch)){ch.h=tw.h=height(ch.x,ch.y);out.buildings.push(tw);break;}}
-  for(const da of[-.25,.25,-.75,-.125,.125,-.375,.375,-.625,.625].map(f=>f*Math.PI)){const inn=onSquare(a0+da,4.4,3.1);inn.roof=0x7c5a3e;inn.wall=0xdcd5c2;inn.storeys=2;inn.role='inn';
-    if(fits(inn)&&place(inn)){inn.h=height(inn.x,inn.y);break;}}
+    if(fits(ch)&&fits(tw)&&place(ch)){ch.h=tw.h=height(ch.x,ch.y);out.buildings.push(tw);break church;}}
+  inn:for(const extra of[0,8])for(const da of[-.25,.25,-.75,-.125,.125,-.375,.375,-.625,.625].map(f=>f*Math.PI)){const inn=onSquare(a0+da,4.4,3.1,extra);inn.roof=0x7c5a3e;inn.wall=0xdcd5c2;inn.storeys=2;inn.role='inn';
+    if(fits(inn)&&place(inn)){inn.h=height(inn.x,inn.y);break inn;}}
   const ca=Math.cos(a0+Math.PI/2),sa=Math.sin(a0+Math.PI/2),ua=Math.cos(a0),va=Math.sin(a0);
   for(const side of[1,-1])for(let k=-4;k<=4;k++){const off=k*3.4,lat=side*sr*.5,st:Bld={x:x+ua*off+ca*lat,y:y+va*off+sa*lat,a:1.3,b:.9,rot:a0+(side>0?Math.PI:0),
       roof:[0xb03a2e,0x3a6a9a,0x8a9a3a,0xc08a2a][(h32(id,k+9,side+80)*4)|0],wall:0x8a6a48,h:0,kind:8,role:'stall'};
@@ -286,6 +304,7 @@ function planTown(s:Site,reach:number):Plan{
       for(const[u,v]of[[0,0],[b.a,b.b],[-b.a,b.b],[-b.a,-b.b],[b.a,-b.b]]){const px=b.x+u*c-v*sn,py=b.y+u*sn+v*c,hh=height(px,py);if(!usable(hh)||!dry(px,py,hh))return false;lo=Math.min(lo,hh);hi=Math.max(hi,hh);}
       return hi-lo<1.8&&clearOf(b,all())&&!out.buildings.some(o=>overlaps(o,b));};
     if(ok(fh)&&ok(barn)){fh.h=Math.max(1,height(fh.x,fh.y));barn.h=height(barn.x,barn.y);out.buildings.push(fh,barn);out.yards.push(fx,fy,6);}}
+  addPier(out,x,y,id);addPier(out,x,y,id+7); // a town's harbour: two piers where there's room
   if(s.cold)for(const b of out.buildings)b.snow=1;
   return out;
 }

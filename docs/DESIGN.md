@@ -256,6 +256,16 @@ with an old lighthouse, and villages outside the walls).
   with − and + in the settlement panel. Trades you've set are staffed first; the rest share what's left in the
   usual order (fields first). Unset builders are a quarter of the workers while sites wait.
 
+## Decisions: roads, ports and the map (2026-12-03)
+
+- **Roads follow the land:** round hills and along valleys, over a pass only when there's no lower way, across
+  rivers where they're narrow (wooden bridges), never across the sea.
+- **Ports:** coastal hamlets, villages and towns get piers (towns a harbour); ships between them come later.
+- **The map, zoomed out:** an atlas that fills in as you explore (fog of war), its shape depending on the world
+  question below.
+- **Open: the world's shape.** Infinite plane (now), or a world that wraps east–west with frozen poles and climate
+  by latitude (a globe's feel without a sphere's rewrite). Changing it changes the land of existing worlds.
+
 ## Decisions: people (2026-12-03)
 
 - **Little people move about,** drawn as pixel sprites (like the reeds and trees): one per house in generated

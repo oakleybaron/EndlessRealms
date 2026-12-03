@@ -25,6 +25,7 @@ CHECK = """([R])=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-R,-
     if(st.tier==='hamlet'&&(nh<4||H.some(h=>h.kind===1)))small++;
     if(st.tier==='town'&&(nh<80||!H.some(h=>h.kind===1)||!H.some(h=>h.kind===2)||!H.some(h=>h.role==='inn')||!H.some(h=>h.kind===8)||!H.some(h=>h.kind===9)))small++;
     for(let i=0;i<H.length;i++){const h=H[i];for(let j=i+1;j<H.length;j++){const o=H[j];if(h.kind+o.kind===3&&h.kind*o.kind===2)continue;if(ov(h,o))overlaps++;}
+      if(h.kind===11)continue; // a pier stands in the water at the end of its path
       const g=W.waterAt(h.x,h.y,W.landHeight(h.x,h.y));if(g&&g.wet)wet++;
       let e=99;for(const[px,py]of rim(h))e=Math.min(e,near(sg,px,py)[0]);worst=Math.min(worst,e);if(e<PAINT)onRoad++;
       const q=near(sg,h.x,h.y);

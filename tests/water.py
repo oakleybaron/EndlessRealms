@@ -63,7 +63,7 @@ CHUNKS = "()=>{" + COMMON + """
   for(const c of C)for(let k=0;k<4096;k++){if(c.side[k]!==11)continue;fresh++;beds[(c.wf[k]>>4)&3]++;if(c.wf[k]&128)lilies++;const x=c.cx*64+(k&63),y=c.cy*64+(k>>6),wl=c.gnd[k];
     for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const q=cell(x+dx,y+dy);if(!q)continue;const[d,j]=q;if(d.side[j]===11||d.top[j]<0||d.side[j]===2)continue;if(d.gnd[j]<wl-.3)walls++;}}
   const wetAt=(x,y)=>{const q=cell(Math.floor(x),Math.floor(y));return q&&q[0].side[q[1]]===11;};
-  for(const c of C){const T=c.trees;for(let i=0;i<T.length;i+=7)if(wetAt(T[i],T[i+1]))trees++;const B=c.bld;for(let i=0;i<B.length;i+=11)if(wetAt(B[i],B[i+1]))houses++;}
+  for(const c of C){const T=c.trees;for(let i=0;i<T.length;i+=7)if(wetAt(T[i],T[i+1]))trees++;const B=c.bld;for(let i=0;i<B.length;i+=11)if(B[i+8]<10&&wetAt(B[i],B[i+1]))houses++;} // (bridges and piers, kinds 10 and 11, stand over water)
   // generated buildings never overlap (a church and its bell tower are one building)
   const BL=[];for(const c of C){const B=c.bld;for(let i=0;i<B.length;i+=11)if(B[i+10]<2e6||true)BL.push({x:B[i],y:B[i+1],a:B[i+2],b:B[i+3],rot:B[i+4],kind:B[i+8]});}
   const cs=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),b=h.kind===4?h.a:h.b;return[[h.a,b],[-h.a,b],[-h.a,-b],[h.a,-b]].map(([u,v])=>[h.x+u*c-v*s,h.y+u*s+v*c]);};

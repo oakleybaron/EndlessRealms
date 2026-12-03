@@ -70,7 +70,7 @@ function settlement(gx,gy){
     for(let i=0;i<cands.length;i++){const[x,y]=cands[i],h=i?landOk(x,y):an.h;if(h===null||!free(x,y))continue;const d=waterDist(x,y);if(d<clear)continue;
       scored.push([d<clear+REACH_W?Math.abs(d-clear-12):1e3+i,x,y,h]);}
     scored.sort((a,b)=>a[0]-b[0]);
-    const roads=roadLines(an.x,an.y,SITE_R+SPREAD),linked=nearest2(gx,gy).length>0;
+    const roads=roadLines(an.x,an.y,SITE_R+SPREAD),linked=nearest2(gx,gy).some(([,bx,by])=>!!roadBetween(an,anchor(bx,by)));
     // a village that can't find room for its houses settles for a hamlet
     tiers:for(const tier of(an.tier==='town'?['town','village','hamlet']:an.tier==='village'?['village','hamlet']:[an.tier]) as Tier[])for(const[,x,y,h]of scored.slice(0,4)){
       const T=TIERS[tier],houses=tier===an.tier?n:T.houses[1];
@@ -91,7 +91,7 @@ function roadLines(x,y,r){
   for(let gy=Math.floor((y-M)/SG);gy<=Math.floor((y+M)/SG);gy++)for(let gx=Math.floor((x-M)/SG);gx<=Math.floor((x+M)/SG);gx++){
     const A=anchor(gx,gy);if(!A)continue;
     for(const[,bx,by]of nearest2(gx,gy)){const B=anchor(bx,by),key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(seen.has(key))continue;seen.add(key);
-      const p=roadBetween(A,B);if(lineDist(p,x,y)<r)out.push(p);}}
+      const p=roadBetween(A,B);if(p&&lineDist(p,x,y)<r)out.push(p);}}
   return out;}
 export const CG=340,CABS=new Map();
 export function cabin(gx,gy){const key=gx*100003+gy;if(CABS.has(key))return CABS.get(key);let c=null;
@@ -116,12 +116,43 @@ export function settledAt(list,x,y){
 const ROADS=new Map();
 /** longest stretch of water a road may bridge; a road that would need more stops at both shores */
 export const MAX_BRIDGE=24;
-/** the road between two anchors as a polyline [x,y,…]: a wavy line */
+/** the road between two anchors as a polyline [x,y,…], or null when there's no way over land: found over the
+ *  land itself (ROUTE), so it follows valleys and gentle ground, goes round hills and takes a pass only when there's
+ *  no lower way, crosses rivers where they're narrow (bridges, MAX_BRIDGE) and never the sea. The same for every
+ *  chunk and thread: it depends on the two anchors and the height of the land alone. */
 function roadBetween(A,B){
   const key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(ROADS.has(key))return ROADS.get(key);
-  const dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy),nx=-dy/L,ny=dx/L,amp=L*.13,sd=(A.id^B.id)&1023,pts=[];
-  const NS=Math.max(16,Math.round(L/14));for(let i=0;i<=NS;i++){const t=i/NS,o=((vn(sd+t*2.6,sd*.37)-.5)*2*amp+(vn(sd*.11,t*7.3)-.5)*8)*Math.sin(Math.PI*t);pts.push(A.x+dx*t+nx*o,A.y+dy*t+ny*o);}
+  const pts=A.id<B.id?route(A,B):route(B,A); // the same either way round
   ROADS.set(key,pts);return pts;}
+/** road finding: grid size, how far the search may stray from the straight line (at least, and as a share of the
+ *  distance), what climbing costs (per unit of slope, and extra past a grade of STEEP), what height itself costs
+ *  past HIGH, and how much the land's grain wobbles the way on the flat */
+export const ROUTE={G:8,STRAY:110,STRAY_K:.35,CLIMB:7,STEEP:.14,STEEP_K:70,HIGH:28,HIGH_K:.025,GRAIN:.18};
+function route(A,B){
+  const{G,STRAY,STRAY_K,CLIMB,STEEP,STEEP_K,HIGH,HIGH_K,GRAIN}=ROUTE,L=Math.hypot(B.x-A.x,B.y-A.y),m=Math.max(STRAY,L*STRAY_K);
+  const x0=Math.min(A.x,B.x)-m,y0=Math.min(A.y,B.y)-m,W=Math.ceil((Math.abs(B.x-A.x)+2*m)/G)+1,H=Math.ceil((Math.abs(B.y-A.y)+2*m)/G)+1,N=W*H;
+  const hc=new Float32Array(N).fill(NaN),hAt=(i:number)=>{let v=hc[i];if(v!==v){v=hc[i]=height(x0+(i%W)*G,y0+((i/W)|0)*G);}return v;};
+  const cell=(x:number,y:number)=>Math.max(0,Math.min(H-1,Math.round((y-y0)/G)))*W+Math.max(0,Math.min(W-1,Math.round((x-x0)/G)));
+  const s0=cell(A.x,A.y),goal=cell(B.x,B.y),gx=(B.x-x0)/G,gy=(B.y-y0)/G;
+  const g=new Float32Array(N).fill(Infinity),from=new Int32Array(N).fill(-1),heap:number[]=[],fs:number[]=[];
+  const push=(i:number,f:number)=>{heap.push(i);fs.push(f);let c=heap.length-1;while(c){const p=(c-1)>>1;if(fs[p]<fs[c]||fs[p]===fs[c]&&heap[p]<=heap[c])break;[heap[p],heap[c]]=[heap[c],heap[p]];[fs[p],fs[c]]=[fs[c],fs[p]];c=p;}};
+  const pop=()=>{const top=heap[0],last=heap.pop()!,lf=fs.pop()!;if(heap.length){heap[0]=last;fs[0]=lf;let c=0;for(;;){const l=2*c+1,r=l+1;let q=c;
+    if(l<heap.length&&(fs[l]<fs[q]||fs[l]===fs[q]&&heap[l]<heap[q]))q=l;if(r<heap.length&&(fs[r]<fs[q]||fs[r]===fs[q]&&heap[r]<heap[q]))q=r;if(q===c)break;[heap[q],heap[c]]=[heap[c],heap[q]];[fs[q],fs[c]]=[fs[c],fs[q]];c=q;}}return top;};
+  g[s0]=0;push(s0,Math.hypot((s0%W)-gx,((s0/W)|0)-gy)*G);
+  let found=false;
+  while(heap.length){const i=pop();if(i===goal){found=true;break;}const ix=i%W,iy=(i/W)|0,hi=hAt(i),gi=g[i];
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const jx=ix+dx,jy=iy+dy;if(jx<0||jy<0||jx>=W||jy>=H)continue;
+      const j=jy*W+jx,hj=hAt(j);if(hj<.2&&j!==goal)continue; // never into the sea
+      const d=(dx&&dy?1.4142:1)*G,sl=Math.abs(hj-hi)/d,grain=1+GRAIN*(h32(x0/G+jx|0,y0/G+jy|0,95)-.5);
+      const c=gi+d*grain*(1+CLIMB*sl+STEEP_K*Math.max(0,sl-STEEP)+HIGH_K*Math.max(0,hj-HIGH));
+      if(c<g[j]){g[j]=c;from[j]=i;push(j,c+Math.hypot(jx-gx,jy-gy)*G);}}}
+  if(!found)return null;
+  // the cells walked, then smoothed into a road: corners cut twice (Chaikin), the ends kept on the anchors
+  const cells:number[]=[];for(let i=goal;i>=0;i=from[i])cells.push(i);cells.reverse();
+  let pts:number[]=[A.x,A.y];for(let k=1;k<cells.length-1;k++)pts.push(x0+(cells[k]%W)*G,y0+((cells[k]/W)|0)*G);pts.push(B.x,B.y);
+  for(let it=0;it<2;it++){const o=[pts[0],pts[1]];for(let i=0;i+3<pts.length;i+=2){const ax=pts[i],ay=pts[i+1],bx=pts[i+2],by=pts[i+3];o.push(ax*.75+bx*.25,ay*.75+by*.25,ax*.25+bx*.75,ay*.25+by*.75);}
+    o.push(pts[pts.length-2],pts[pts.length-1]);pts=o;}
+  return pts;}
 /** the pieces of polyline pts within the rectangle (plus 3), as flat segments, minus water crossings longer than
  *  a bridge. Water is sampled along the road a unit at a time, only near the rectangle: a crossing that reaches the
  *  rectangle and runs past the sampled stretch is longer than a bridge anyway, so every chunk decides alike. */
@@ -161,7 +192,7 @@ export function bridgesNear(x0:number,y0:number,x1:number,y1:number){
     const A=anchor(gx,gy);if(!A)continue;
     for(const[,bx,by]of nearest2(gx,gy)){const B=anchor(bx,by),key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(seen.has(key))continue;seen.add(key);
       const L=Math.hypot(B.x-A.x,B.y-A.y);if(Math.min(A.x,B.x)-L*.2>x1||Math.max(A.x,B.x)+L*.2<x0||Math.min(A.y,B.y)-L*.2>y1||Math.max(A.y,B.y)+L*.2<y0)continue;
-      take(roadBetween(A,B));}}
+      const p=roadBetween(A,B);if(p)take(p);}}
   for(const st of nearSettlements(x0,y0,x1,y1))if(st.spur)take(st.spur);
   return out;}
 const wetAt=(x,y)=>{const h=height(x,y);if(h<0)return true;const w=waterAt(x,y,h);return!!(w&&w.wet);};
@@ -187,7 +218,7 @@ export function roadsNear(x0,y0,x1,y1){
     for(const[,bx,by]of nearest2(gx,gy)){const B=anchor(bx,by),key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(seen.has(key))continue;seen.add(key);
       const L=Math.hypot(B.x-A.x,B.y-A.y);
       if(Math.min(A.x,B.x)-L*.2>x1||Math.max(A.x,B.x)+L*.2<x0||Math.min(A.y,B.y)-L*.2>y1||Math.max(A.y,B.y)+L*.2<y0)continue;
-      clipRoad(roadBetween(A,B),x0,y0,x1,y1,out);}}
+      const p=roadBetween(A,B);if(p)clipRoad(p,x0,y0,x1,y1,out);}}
   // each settlement's own streets, and the spur from its anchor
   for(const st of nearSettlements(x0,y0,x1,y1)){for(const p of st.streets)clipRoad(p,x0,y0,x1,y1,out);if(st.spur)clipRoad(st.spur,x0,y0,x1,y1,out);}
   return out;}

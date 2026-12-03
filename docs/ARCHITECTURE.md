@@ -121,6 +121,14 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   cobbles by `chunkgen.ts`, as is a town's market square); farmsteads stand out among the fields between the main
   streets (`Bld.yard`), and a town keeps only its own fields clear of other farmsteads and hamlets (`TIERS.room`).
   A settlement's `ext` is how far its fields, buildings and streets reach: chunks look that far.
+- **Roads** between neighbouring anchors are found over the land (`settlements.ts route`, tuned by `ROUTE`): A* on
+  an 8-unit grid within a corridor round the straight line, paying for distance, slope (steeply past a 1:7 grade)
+  and height, never entering the sea; the cells are smoothed into a road. No way over land: no road (`linked` is
+  false and the settlement gets no spur). Each road depends only on its two anchors and the land, so every chunk
+  and thread finds the same one; it's computed once per thread and cached.
+- **Piers** (`plan.ts addPier`): a hamlet, village or town within reach of the sea gets a kind 11 pier from the
+  nearest shore, with a path down to it from the nearest street (a town tries for two); chunks paint its deck for
+  far views and the model (shared with bridges) adds the piles.
 - **Bridges** (`settlements.ts bridgesNear`): every wet run along a road or spur short enough to bridge becomes a
   kind 10 record in the chunk's buildings (deck from bank to bank), drawn as a model of planks, posts, rails and
   piles; the chunk still paints the narrow deck for far views. Water is sampled only within a bridge's length of the

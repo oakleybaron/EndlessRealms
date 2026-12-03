@@ -169,6 +169,11 @@ export function genChunk(cx,cy):Chunk{
   for(const b of pBld)houses.push(houseOf(b));
   for(let gy=Math.floor((y0-8)/CG);gy<=Math.floor((y0+CS+8)/CG);gy++)for(let gx=Math.floor((x0-8)/CG);gx<=Math.floor((x0+CS+8)/CG);gx++){const cb=cabin(gx,gy);if(cb)houses.push(cb);}
   const HS=[];
+  /** a pier's deck painted over the water for far views (the model draws it close up) */
+  const stampDeck=(hs:any)=>{const ca=Math.cos(hs.rot),sn=Math.sin(hs.rot),R2=Math.ceil(hs.a)+1;
+    for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
+      const dx=ix+.5-hs.x,dy=iy+.5-hs.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,c=lj*CS+li;if(Math.abs(lu)>hs.a||Math.abs(lv)>hs.b||top[c]>=hs.h)continue;
+      top[c]=gnd[c]=hs.h;base[c]=(ix+iy)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;}};
   // bridges: drawn as models; their decks are already painted with the roads over the water
   for(const b of bridgesNear(x0,y0,x0+CS,y0+CS))HS.push(b.x,b.y,b.a,b.b,b.rot,0,0,b.h,10,0,(h32(b.x*7|0,b.y*13|0,78)*1e6)|0);
   for(const hs of houses){
@@ -176,6 +181,7 @@ export function genChunk(cx,cy):Chunk{
       if(hs.site||hs.kind>=MODEL.LUMBER){stampPlayer(hs);continue;}}
     else if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|(hs.door?BLD_FLAG.DOOR:0)|(hs.storeys===2?BLD_FLAG.TALL:0)|(hs.role==='inn'?BLD_FLAG.SIGN:0),(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
     const ca=Math.cos(hs.rot),sn=Math.sin(hs.rot),R2=Math.ceil(Math.hypot(hs.a,hs.b))+1;
+    if(hs.kind===11){stampDeck(hs);continue;}
     const tall=hs.kind===2?11:hs.kind===1?4.2:hs.kind===3?3.1:hs.kind===4?8.6:hs.kind===8?1.9:hs.kind===9?3:hs.storeys===2?4.9:2.6;
     for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){
       const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
