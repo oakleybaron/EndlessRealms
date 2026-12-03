@@ -1,5 +1,8 @@
 // render/gl/glsl.ts — GLSL shared by the GL passes: seeded hash, ordered dither, cloud shadows, water colour.
 // These mirror the CPU renderer's integer maths so both renderers agree on patterns (foam, glints, lanes).
+import {FRESH_DEPTH,FRESH_BED} from '../../world/palette';
+/** fresh water's depth bands and bed showing through (world/palette.ts), as GLSL floats */
+const D=FRESH_DEPTH.map(v=>v.toFixed(3)),B=FRESH_BED.map(v=>v.toFixed(3));
 export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
@@ -69,10 +72,10 @@ vec3 freshFx(vec3 c,vec2 p,int f,int dir,float res){
   return c;
 }
 vec3 freshColor(vec2 p,float depth,int f,int dir,float dith,float res){
-  float dp=depth+(dith-.5)*.35;int bed=(f>>4)&3;vec3 c;
-  if(dp<.22){c=mixPix(u_FR[0],u_BEDW[bed],.55);
-    if(bed==1||bed==2){ivec2 q=ivec2(floor(p*res*.5));float r=h32(q.x,q.y,66);if(r<.2)c=mulPix(c,vec3(.84));else if(r>.9)c=mixPix(c,vec3(.86,.85,.8),.3);}}
-  else if(dp<.6)c=mixPix(u_FR[1],u_BEDW[bed],.2);else c=u_FR[dp<1.2?2:dp<2.2?3:4];
+  float dp=depth+(dith-.5)*.35;int bed=(f>>4)&3;
+  int b=dp<${D[0]}?0:dp<${D[1]}?1:dp<${D[2]}?2:dp<${D[3]}?3:4;float bm=b==0?${B[0]}:b==1?${B[1]}:b==2?${B[2]}:0.;
+  vec3 c=bm>0.?mixPix(u_FR[b],u_BEDW[bed],bm):u_FR[b];
+  if(b==0&&(bed==1||bed==2)){ivec2 q=ivec2(floor(p*res*.5));float r=h32(q.x,q.y,66);if(r<.2)c=mulPix(c,vec3(.84));else if(r>.9)c=mixPix(c,vec3(.86,.85,.8),.3);}
   c=freshFx(c,p,f,dir,res);
   // lily pads (flag 128, world/chunk.ts LILIES): round leaves with a notch, a darker rim, now and then a flower
   if((f&128)!=0&&depth>=.4){ivec2 q=ivec2(floor(p/1.1));float hp=h32(q.x,q.y,81);

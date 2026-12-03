@@ -12,8 +12,9 @@
 // its own ends), so working out one chunk's roads stays small. Each road is worked out once and kept.
 import {h32} from '../core/noise';
 import {height} from './terrain';
+import {waterAt} from './water';
 import {isGlobe,wrapI,GLOBE} from './shape';
-import {anchorAt,anchorGrid,TIERS} from './settlements';
+import {anchorAt,anchorGrid,TIERS,settlement,nearSettlements} from './settlements';
 import type {Tier} from './settlements';
 
 /** road finding: grid size, how far the search may stray from the straight line (at least, and as a share of the
@@ -117,7 +118,7 @@ export function anchorLinked(a:Anchor){
  *  into the sea; stretches along `roads` cost NET.REUSE of the usual. Returns the fresh stretches (the rest runs
  *  along an existing road), each smoothed, with ends that meet a road placed on it. Empty when there's no way. */
 function way(sx:number,sy:number,to:Anchor|null,x0:number,y0:number,x1:number,y1:number,roads:Road[],maxCost:number):number[][]{
-  const{G,CLIMB,STEEP,STEEP_K,HIGH,HIGH_K,GRAIN}=ROUTE;
+  const{G}=ROUTE;
   x0=Math.floor(x0/G)*G;y0=Math.floor(y0/G)*G; // on the routing grid, so heights are shared between searches
   const W=Math.ceil((x1-x0)/G)+1,H=Math.ceil((y1-y0)/G)+1,N=W*H,gx0=x0/G,gy0=y0/G;
   const hc=new Float32Array(N).fill(NaN),hAt=(i:number)=>{let v=hc[i];if(v!==v){v=hc[i]=gridHeight(gx0+i%W,gy0+((i/W)|0));}return v;};
@@ -138,8 +139,7 @@ function way(sx:number,sy:number,to:Anchor|null,x0:number,y0:number,x1:number,y1
   while(heap.length){const i=pop();roadStats.cells++;if(isGoal(i)){end=i;break;}const ix=i%W,iy=(i/W)|0,hi=hAt(i),gc=g[i];if(gc>maxCost)break;
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const jx=ix+dx,jy=iy+dy;if(jx<0||jy<0||jx>=W||jy>=H)continue;
       const j=jy*W+jx,hj=hAt(j);if(hj<.2&&!isGoal(j))continue; // never into the sea
-      const d=(dx&&dy?1.4142:1)*G,sl=Math.abs(hj-hi)/d,grain=1+GRAIN*(h32(gi(jx),y0/G+jy|0,95)-.5);
-      let c=d*grain*(1+CLIMB*sl+STEEP_K*Math.max(0,sl-STEEP)+HIGH_K*Math.max(0,hj-HIGH));if(on[i]&&on[j])c*=NET.REUSE;
+      let c=stepCost(hi,hj,dx,dy,gi(jx),y0/G+jy|0);if(on[i]&&on[j])c*=NET.REUSE;
       const n=gc+c;if(n<g[j]){g[j]=n;from[j]=i;push(j,n+heur(j));}}}
   if(end<0)return[];
   const cells:number[]=[];for(let i=end;i>=0;i=from[i])cells.push(i);cells.reverse();
@@ -156,6 +156,10 @@ function way(sx:number,sy:number,to:Anchor|null,x0:number,y0:number,x1:number,y1
     if(p[0]===s0){pts[0]=sx;pts[1]=sy;}else{const q=onRoad(roads,pts[0],pts[1]);pts[0]=q[0];pts[1]=q[1];}
     const e=p[p.length-1],n=pts.length;if(to&&e===goal){pts[n-2]=to.x;pts[n-1]=to.y;}else if(on[e]){const q=onRoad(roads,pts[n-2],pts[n-1]);pts[n-2]=q[0];pts[n-1]=q[1];}
     return smooth(pts);});}
+/** what a step on the routing grid costs, from height hi to hj, by (dx, dy), into grid cell (gx, gy) (its grain) */
+function stepCost(hi:number,hj:number,dx:number,dy:number,gx:number,gy:number){
+  const{G,CLIMB,STEEP,STEEP_K,HIGH,HIGH_K,GRAIN}=ROUTE,d=(dx&&dy?1.4142:1)*G,sl=Math.abs(hj-hi)/d,grain=1+GRAIN*(h32(gx,gy,95)-.5);
+  return d*grain*(1+CLIMB*sl+STEEP_K*Math.max(0,sl-STEEP)+HIGH_K*Math.max(0,hj-HIGH));}
 // land heights on the routing grid, kept in 64×64 tiles (searches overlap a lot); the oldest tiles go past TILES
 const TILE=64,TILES=1600,tiles=new Map<number,Float32Array>();
 function gridHeight(i:number,j:number){
@@ -170,3 +174,144 @@ function onRoad(roads:Road[],x:number,y:number):[number,number]{let best=1e9,r:[
 /** corners cut twice (Chaikin), the ends kept */
 function smooth(p:number[]){for(let it=0;it<2;it++){const o=[p[0],p[1]];for(let i=0;i+3<p.length;i+=2){const ax=p[i],ay=p[i+1],bx=p[i+2],by=p[i+3];o.push(ax*.75+bx*.25,ay*.75+by*.25,ax*.25+bx*.75,ay*.25+by*.75);}
   o.push(p[p.length-2],p[p.length-1]);p=o;}return p;}
+
+// ── round the water. The network is found over the land alone: water is worked out in large regions and roads reach
+// far, so routing over it would need far more water than the chunks being drawn. Where a road's way crosses water too
+// wide to bridge (a lake, a cove of the sea), the crossing is replaced, where it is drawn, by a way round found over
+// land and water close by: from a little before the shore to a little after, inside a box around the crossing. A
+// lane or track that met its road out on the water is led round to the nearest dry stretch of that road instead, and
+// one whose place's anchor is out on the water (the place itself was sited on dry land nearby) to the place's own
+// spur where it comes ashore. Ways round keep clear of the buildings of the places they pass.
+// Crossings are found from the road and the water alone (sampled a unit at a time along the road), so every chunk
+// finds the same ways round, reading water no further than ROUND_REACH from what it draws (stream.ts GEN_REACH).
+/** longest stretch of water a road may bridge; a road that would need more goes round it (or, failing that, stops at
+ *  both shores) */
+export const MAX_BRIDGE=24;
+/** ways round water: how far before the shore a way round leaves the road (and after it rejoins), how far it may stray
+ *  from the crossing, the longest crossing it goes round, and what crossing a river costs (so it's crossed square on) */
+export const ROUND={BACK:32,M:200,MAX_RUN:320,RIVER_K:6};
+/** how far from a rectangle a crossing may be whose way round reaches it (a crossing's way round stays within M of
+ *  the road from BACK before it to BACK after), and how far finding them reads water: along the road, a crossing
+ *  found up to FIND out runs at most MAX_RUN on, with up to 2 BACK more looked at past it (its box and, for one
+ *  off a road's end, the other road's samples, lie nearer) */
+const FIND=ROUND.M+ROUND.MAX_RUN+3*ROUND.BACK;
+export const ROUND_REACH=FIND+ROUND.MAX_RUN+2*ROUND.BACK+1;
+/** how far from a rectangle an anchor out on the water may be whose place a way round leads to (siting that place
+ *  reads water around it too: stream.ts GEN_REACH) */
+export const ROUND_ANCHOR=FIND+ROUND.MAX_RUN+1;
+/** how far from a rectangle the box of a way round reaching it may reach (the places in it are kept clear of) */
+export const ROUND_BOX=ROUND.MAX_RUN+2*ROUND.BACK+2*ROUND.M;
+/** how far a way round keeps its line from a building's walls: a road's painted half-width and eaves, and the
+ *  routing grid's corners cut by smoothing */
+const CLEAR=2.4+.35+6;
+/** water at a point for a way round: 0 dry, 1 a river (bridged), 2 a lake or the sea (gone round) */
+function waterKind(x:number,y:number){const h=height(x,y);if(h<0)return 2;const w=waterAt(x,y,h);return w&&w.wet?(w.width>0?1:2):0;}
+
+/** a road measured along its length: each point's distance along it, samples' water (-1 not yet read), ways round */
+interface Arc { cum:number[]; S:number; wet:Int8Array; ways:Map<number,number[]|null> }
+const ARCS=new WeakMap<Road,Arc>();
+function arcOf(r:Road):Arc{let a=ARCS.get(r);if(a)return a;const p=r.pts,cum=[0];
+  for(let i=2;i<p.length;i+=2)cum.push(cum[cum.length-1]+Math.hypot(p[i]-p[i-2],p[i+1]-p[i-1]));
+  const S=Math.floor(cum[cum.length-1]);a={cum,S,wet:new Int8Array(S+1).fill(-1),ways:new Map()};ARCS.set(r,a);return a;}
+/** the point s along a road (with the index of the segment it's on) */
+function pointAt(r:Road,a:Arc,s:number):[number,number,number]{const c=a.cum,p=r.pts;let lo=0,hi=c.length-2;
+  while(lo<hi){const m=(lo+hi+1)>>1;if(c[m]<=s)lo=m;else hi=m-1;}
+  const L=c[lo+1]-c[lo]||1,t=Math.min(1,Math.max(0,(s-c[lo])/L));return[p[lo*2]+(p[lo*2+2]-p[lo*2])*t,p[lo*2+1]+(p[lo*2+3]-p[lo*2+1])*t,lo];}
+const wetS=(r:Road,a:Arc,s:number)=>{let v=a.wet[s];if(v<0){const q=pointAt(r,a,s);v=a.wet[s]=waterKind(q[0],q[1])?1:0;}return v===1;};
+
+/** a building of a place, as world/plan.ts lays it out (centre, half-sizes, turn; kind 4 is square) */
+interface Building { x:number; y:number; a:number; b:number; rot:number; kind:number }
+interface Crossing { s0:number; s1:number; sa:number; sb:number; tail:-1|0|1 }
+/** the crossings too wide to bridge (but not too wide to go round) with a sample within the rectangle: the first and
+ *  last wet samples, where the way round leaves and rejoins the road, and whether the crossing runs off the road's
+ *  start (-1) or end (1), where it met another road out on the water */
+function crossings(r:Road,a:Arc,x0:number,y0:number,x1:number,y1:number):Crossing[]{
+  const out:Crossing[]=[],S=a.S,R=ROUND.MAX_RUN,B=ROUND.BACK;
+  if(!meets(r,x0,y0,x1,y1))return[];
+  for(let s=0;s<=S;s++){const q=pointAt(r,a,s);if(q[0]<x0||q[0]>x1||q[1]<y0||q[1]>y1||!wetS(r,a,s))continue;
+    // the whole crossing, looking at most MAX_RUN along the road either way (so it's the same from any sample)
+    let s0=s,s1=s;while(s0>0&&s-s0<=R&&wetS(r,a,s0-1))s0--;while(s1<S&&s1-s<=R&&wetS(r,a,s1+1))s1++;
+    const len=s1-s0+1;s=s1;
+    // a bridge (with a little to spare: the bridges and gaps are measured with samples of their own, settlements.ts),
+    // or too wide to go round
+    if(len<=MAX_BRIDGE-3||len>R||(s0>0&&wetS(r,a,s0-1))||(s1<S&&wetS(r,a,s1+1)))continue;
+    // leave BACK before the shore, or half way to the water before it if that's nearer (likewise after)
+    const back=(from:number,dir:number)=>{let g=0;while(g<2*B&&from+dir*(g+1)>=0&&from+dir*(g+1)<=S&&!wetS(r,a,from+dir*(g+1)))g++;
+      return g<2*B&&from+dir*(g+1)>=0&&from+dir*(g+1)<=S?from+dir*Math.floor(g/2):from+dir*Math.min(g,B);};
+    out.push({s0,s1,sa:s0>0?back(s0,-1):0,sb:s1<S?back(s1,1):S,tail:s0===0?-1:s1===S?1:0});}
+  return out;}
+
+/** every road that may reach a rectangle, as drawn: each crossing too wide to bridge replaced by its way round where
+ *  one is found (a crossing with none stays, and is drawn as a gap: world/settlements.ts clipRoad) */
+export function drawnNear(x0:number,y0:number,x1:number,y1:number):Road[]{
+  return networkNear(x0-FIND,y0-FIND,x1+FIND,y1+FIND).map(r=>roundOf(r,x0,y0,x1,y1)).filter(q=>meets(q,x0,y0,x1,y1));}
+function roundOf(r:Road,x0:number,y0:number,x1:number,y1:number):Road{
+  const a=arcOf(r),cs=crossings(r,a,x0-FIND,y0-FIND,x1+FIND,y1+FIND);if(!cs.length)return r;
+  const p=r.pts,out:number[]=[];let at=0,seg=0,changed=false; // copied up to distance `at` (on segment seg)
+  const copyTo=(s:number)=>{const q=pointAt(r,a,s);for(let k=seg+1;k<=q[2];k++)out.push(p[k*2],p[k*2+1]);out.push(q[0],q[1]);seg=q[2];at=s;};
+  out.push(p[0],p[1]);
+  for(const c of cs){if(c.sa<at)continue;const w=wayRound(r,a,c,x0,y0,x1,y1);if(!w)continue;
+    copyTo(c.sa);out.length=c.tail<0?0:out.length-2;out.push(...w);changed=true;
+    const q=pointAt(r,a,c.sb);seg=q[2];at=c.sb;}
+  if(!changed)return r;
+  if(at<a.cum[a.cum.length-1]){for(let k=seg+1;k<p.length/2;k++)out.push(p[k*2],p[k*2+1]);}
+  return road(out,r.cls);}
+
+/** the way round a crossing (from the point sa along the road to sb, or to another road for a crossing off the
+ *  road's end), when its box reaches the rectangle; null when there's none (or it isn't needed here) */
+function wayRound(r:Road,a:Arc,c:Crossing,x0:number,y0:number,x1:number,y1:number):number[]|null{
+  const key=c.s0;if(a.ways.has(key))return a.ways.get(key)!;
+  const P=pointAt(r,a,c.sa),Q=pointAt(r,a,c.sb),M=ROUND.M,bx0=Math.min(P[0],Q[0])-M,by0=Math.min(P[1],Q[1])-M,bx1=Math.max(P[0],Q[0])+M,by1=Math.max(P[1],Q[1])+M;
+  if(bx1<x0||bx0>x1||by1<y0||by0>y1)return null; // not needed here (and not kept: another rectangle may need it)
+  let w:number[]|null;
+  const avoid=(nearSettlements(bx0,by0,bx1,by1) as {houses:Building[]}[]).flatMap(st=>st.houses);
+  if(!c.tail)w=search(P[0],P[1],[Q[0],Q[1]],bx0,by0,bx1,by1,avoid);
+  else{ // off the road's end: the road it met there, at a sample inside the box with BACK of dry road either side
+    // (so not where that road leaves for a way round of its own)
+    const E=c.tail>0?Q:P,from=c.tail>0?P:Q,goals:number[]=[],B=ROUND.BACK;
+    for(const o of networkNear(E[0]-2,E[1]-2,E[0]+2,E[1]+2)){if(o===r||onRoad([o],E[0],E[1]).some((v,i)=>Math.abs(v-E[i])>1.5))continue;
+      const oa=arcOf(o),inBox=(s:number)=>{const q=pointAt(o,oa,s);return q[0]>bx0&&q[0]<bx1&&q[1]>by0&&q[1]<by1;};
+      for(let s=0;s<=oa.S;s+=4){if(!inBox(s))continue;let dry=true;
+        for(let t=Math.max(0,s-B);t<=Math.min(oa.S,s+B)&&dry;t++)if(wetS(o,oa,t))dry=false;
+        const q=pointAt(o,oa,s);if(dry&&height(q[0],q[1])>=.2)goals.push(q[0],q[1]);}}
+    // no road there: the road's own place, whose anchor is out on the water; to its spur's dry stretch (from the
+    // anchor to the place), or the place itself when it has none
+    if(!goals.length)for(const an of anchorsIn(E[0]-1,E[1]-1,E[0]+1,E[1]+1))if(Math.hypot(an.x-E[0],an.y-E[1])<.5){
+      const st=settlement(an.gx,an.gy) as {x:number,y:number,spur:number[]|null}|null;if(!st)continue;
+      const sp=st.spur?road(st.spur,c.tail):null;
+      if(!sp){if(st.x>bx0&&st.x<bx1&&st.y>by0&&st.y<by1)goals.push(st.x,st.y);continue;}
+      const sa=arcOf(sp);for(let s=0;s<=sa.S;s+=2){const q=pointAt(sp,sa,s);if(q[0]>bx0&&q[0]<bx1&&q[1]>by0&&q[1]<by1&&!wetS(sp,sa,s)&&height(q[0],q[1])>=.2)goals.push(q[0],q[1]);}}
+    w=goals.length?search(from[0],from[1],goals,bx0,by0,bx1,by1,avoid):null;
+    if(w&&c.tail<0)w=reverse(w);}
+  a.ways.set(key,w);return w;}
+const reverse=(p:number[])=>{const o:number[]=[];for(let i=p.length-2;i>=0;i-=2)o.push(p[i],p[i+1]);return o;};
+
+/** the cheapest way over land and water from (sx, sy) to the nearest of the goal points, inside the box: never into a
+ *  lake or the sea, rivers crossed at ROUND.RIVER_K the cost. Smoothed, from (sx, sy) to that goal point exactly. */
+function search(sx:number,sy:number,goals:number[],x0:number,y0:number,x1:number,y1:number,avoid:Building[]):number[]|null{
+  const G=ROUTE.G;x0=Math.floor(x0/G)*G;y0=Math.floor(y0/G)*G;
+  const W=Math.ceil((x1-x0)/G)+1,H=Math.ceil((y1-y0)/G)+1,N=W*H,gx0=x0/G,gy0=y0/G;
+  const cell=(x:number,y:number)=>Math.max(0,Math.min(H-1,Math.round((y-y0)/G)))*W+Math.max(0,Math.min(W-1,Math.round((x-x0)/G)));
+  const kind=new Int8Array(N).fill(-1),kAt=(i:number)=>{let v=kind[i];if(v<0){const x=x0+(i%W)*G,y=y0+((i/W)|0)*G;v=kind[i]=gridHeight(gx0+i%W,gy0+((i/W)|0))<.2?2:waterKind(x,y);}return v;};
+  // buildings: cells within CLEAR of their walls are shut
+  for(const b of avoid){const co=Math.cos(b.rot),si=Math.sin(b.rot),A=b.a+CLEAR,B=(b.kind===4?b.a:b.b)+CLEAR,R=Math.hypot(A,B);
+    for(let j=Math.max(0,Math.floor((b.y-R-y0)/G));j<=Math.min(H-1,Math.ceil((b.y+R-y0)/G));j++)for(let i=Math.max(0,Math.floor((b.x-R-x0)/G));i<=Math.min(W-1,Math.ceil((b.x+R-x0)/G));i++){
+      const dx=x0+i*G-b.x,dy=y0+j*G-b.y;if(Math.abs(dx*co+dy*si)<A&&Math.abs(-dx*si+dy*co)<B)kind[j*W+i]=2;}}
+  const goal=new Map<number,number>();for(let k=0;k<goals.length;k+=2){const c=cell(goals[k],goals[k+1]);if(!goal.has(c))goal.set(c,k);}
+  const one=goals.length===2,tx=(goals[0]-x0)/G,ty=(goals[1]-y0)/G,heur=(i:number)=>one?Math.hypot((i%W)-tx,((i/W)|0)-ty)*G*(1-ROUTE.GRAIN/2):0;
+  const NG=GLOBE.C/G,gi=(jx:number)=>isGlobe()?wrapI(gx0+jx,NG):gx0+jx;
+  const g=new Float64Array(N).fill(Infinity),from=new Int32Array(N).fill(-1),s0=cell(sx,sy);
+  const heap:number[]=[],fs:number[]=[];
+  const push=(i:number,f:number)=>{heap.push(i);fs.push(f);let c=heap.length-1;while(c){const p=(c-1)>>1;if(fs[p]<fs[c]||fs[p]===fs[c]&&heap[p]<=heap[c])break;[heap[p],heap[c]]=[heap[c],heap[p]];[fs[p],fs[c]]=[fs[c],fs[p]];c=p;}};
+  const pop=()=>{const top=heap[0],last=heap.pop()!,lf=fs.pop()!;if(heap.length){heap[0]=last;fs[0]=lf;let c=0;for(;;){const l=2*c+1,r=l+1;let q=c;
+    if(l<heap.length&&(fs[l]<fs[q]||fs[l]===fs[q]&&heap[l]<heap[q]))q=l;if(r<heap.length&&(fs[r]<fs[q]||fs[r]===fs[q]&&heap[r]<heap[q]))q=r;if(q===c)break;[heap[q],heap[c]]=[heap[c],heap[q]];[fs[q],fs[c]]=[fs[c],fs[q]];c=q;}}return top;};
+  g[s0]=0;push(s0,heur(s0));let end=-1;
+  while(heap.length){const i=pop();if(goal.has(i)){end=i;break;}const ix=i%W,iy=(i/W)|0,hi=gridHeight(gx0+ix,gy0+iy),gc=g[i];
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const jx=ix+dx,jy=iy+dy;if(jx<0||jy<0||jx>=W||jy>=H)continue;
+      const j=jy*W+jx,k=kAt(j);if(k===2&&!goal.has(j))continue;
+      const n=gc+stepCost(hi,gridHeight(gx0+jx,gy0+jy),dx,dy,gi(jx),gy0+jy)*(k===1?ROUND.RIVER_K:1);
+      if(n<g[j]){g[j]=n;from[j]=i;push(j,n+heur(j));}}}
+  if(end<0)return null;
+  const pts:number[]=[];for(let i=end;i>=0;i=from[i])pts.push(x0+(i%W)*G,y0+((i/W)|0)*G);
+  const w=reverse(pts);w[0]=sx;w[1]=sy;const k=goal.get(end)!;w[w.length-2]=goals[k];w[w.length-1]=goals[k+1];
+  return smooth(w);}

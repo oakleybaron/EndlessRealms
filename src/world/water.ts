@@ -8,8 +8,10 @@ import {wrapX,wrapI,dX,GLOBE} from './shape';
 
 interface Held extends WaterRegion { bins:Map<number,number[]> }
 const held=new Map<number,Held>();
-/** how many regions this thread had to work out itself (generation workers should never have to) */
+/** how many regions this thread had to work out itself (generation workers rarely have to: stream.ts GEN_REACH) */
 export const stats={computed:0};
+/** the regions this thread worked out itself and hasn't passed on yet (a generation worker shares them: worker.ts) */
+export const selfMade:WaterRegion[]=[];
 
 /** regions round a globe (its circumference is a whole number of cores) */
 const RING=GLOBE.C/HY.CORE;
@@ -40,7 +42,7 @@ export function missingRegions(x0:number,y0:number,x1:number,y1:number):[number,
 }
 /** makes sure the regions overlapping a rectangle are held, working out any that are missing here */
 export function ensureRegions(x0:number,y0:number,x1:number,y1:number){
-  for(const[rx,ry]of missingRegions(x0,y0,x1,y1)){installRegion(computeRegion(rx,ry));stats.computed++;}
+  for(const[rx,ry]of missingRegions(x0,y0,x1,y1)){const r=computeRegion(rx,ry);installRegion(r);stats.computed++;selfMade.push(r);}
 }
 /** forgets regions whose core is farther than r from (x, y) */
 export function dropRegions(x:number,y:number,r:number){

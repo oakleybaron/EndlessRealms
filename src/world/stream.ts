@@ -8,6 +8,7 @@ import {setEdits,edits,changedChunks} from './edits';
 import type {Edits} from './edits';
 import {installRegion,missingRegions,ensureRegions,dropRegions,regionKey,REACH} from './water';
 import {SITE_R,SPREAD} from './settlements';
+import {ROUND_REACH,MAX_BRIDGE} from './roads';
 import {computeRegion,HY} from './hydro';
 import {wrapI,dI,RING_CHUNKS,world} from './shape';
 import type {WaterRegion} from './hydro';
@@ -30,14 +31,24 @@ export let inflight=0;
 
 // ── water regions (world/hydro.ts): a chunk is generated only once every region it reads is held by the workers.
 // One worker works a region out and it is posted to the others, so each is computed once.
-/** how far beyond its own area a chunk reads water: river banks (water.ts REACH) and the settlements near it, which
- *  are sited by the water around their anchors (settlements.ts nearSettlements) */
-export const GEN_REACH=2*(SITE_R+SPREAD+30)+REACH+10; // (nearSettlements looks SPREAD+SITE_R+30 out)
+/** how far beyond its own area a chunk reads water: river banks (water.ts REACH), the settlements near it, which
+ *  are sited by the water around their anchors (settlements.ts nearSettlements), and the water along the roads it
+ *  draws, where they may cross water too wide to bridge (roads.ts ROUND_REACH, from the road segments it gathers:
+ *  MAX_BRIDGE + 9 out). Only a way round itself reads further: the places near its box, which it keeps clear of
+ *  (ROUND_BOX), and a place whose anchor is out on the water, which it leads to (ROUND_ANCHOR). Those are few, so
+ *  a region one of them needs is worked out by the worker that needs it, and passed on (onShared), rather than
+ *  awaited for every chunk. */
+export const GEN_REACH=Math.max(2*(SITE_R+SPREAD+30),MAX_BRIDGE+9+ROUND_REACH)+REACH+10; // (nearSettlements looks SPREAD+SITE_R+30 out)
 /** a region in the making counts as this many chunks of work for its worker */
 const REGION_COST=3;
 const asked=new Set<number>();
 function onRegion(from:GenWorker,r:WaterRegion){
   installRegion(r);asked.delete(regionKey(r.rx,r.ry));from.busy-=REGION_COST;
+  for(const w of WORKERS)if(w!==from)w.postMessage({install:r});
+}
+/** a region a worker had to work out itself for a chunk: kept here and passed to the others */
+function onShared(from:GenWorker,r:WaterRegion){
+  installRegion(r);asked.delete(regionKey(r.rx,r.ry));
   for(const w of WORKERS)if(w!==from)w.postMessage({install:r});
 }
 /** whether chunk (cx, cy) can be generated now; if not, asks the workers for the regions it is waiting for */
@@ -63,7 +74,7 @@ export function startWorkers(seed:number){
   try{
     const n=clamp((navigator.hardwareConcurrency||4)-1,1,3);
     for(let i=0;i<n;i++){const w=spawnWorker(seed) as GenWorker;w.busy=0;
-      w.onmessage=e=>{if(e.data.region){onRegion(w,e.data.region);return;}const c:Chunk=e.data,k=ck(c.cx,c.cy);w.busy--;inflight--;receive(k,c);};
+      w.onmessage=e=>{if(e.data.region){onRegion(w,e.data.region);return;}if(e.data.shared){onShared(w,e.data.shared);return;}const c:Chunk=e.data,k=ck(c.cx,c.cy);w.busy--;inflight--;receive(k,c);};
       w.onerror=()=>{for(const x of WORKERS)x.terminate();WORKERS.length=0;inflight=0;qset.clear();queue.length=0;asked.clear();};
       WORKERS.push(w);}
   }catch(_){WORKERS.length=0;}

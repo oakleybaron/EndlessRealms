@@ -128,8 +128,8 @@ with an old lighthouse, and villages outside the walls).
   in the world, so a cliff looks the same from any distance. Distant terrain keeps the old block-wall look.
 - **Rivers carve valleys:** where a river runs into higher ground its banks widen with the height they cut, instead
   of narrowing into a slot canyon.
-- **Bridges at most 24 squares:** a road between villages that would cross more water than that stops at both
-  shores. Bridges are still only built over rivers.
+- **Bridges at most 24 squares:** a road between villages that would cross more water than that goes round it
+  (road networks, below). Bridges are still only built over rivers.
 - **Paths read at eye level:** packed-earth brown, village squares too, and no grass tufts on them.
 
 ## Decisions: trees and terraces (2026-12-02)
@@ -284,6 +284,17 @@ with an old lighthouse, and villages outside the walls).
   and crossroads instead of roads side by side. Isolated farms may have no track. Not yet: a lane cut where the
   way round by road is far longer than the way across (the prototype's shortcut rule), and king's roads between
   capitals (kingdoms).
+- **Roads go round water they can't bridge:** a road that would cross a lake or a cove leaves before the shore and
+  goes round, keeping clear of the houses there. Roads are still planned over the land alone (planning over the
+  water was ten times slower); the way round is found where the road is drawn. A crossing longer than 320 squares,
+  or with no way round close by, still stops at both shores (a ferry there is an idea for later).
+
+## Decisions: water (2026-12-03)
+
+- **Clearer water, toward the source video:** fresh water is a light grey teal, with the bed showing further out
+  from the shore, instead of a deep blue a few squares out. Next, in steps shown in the showcase first:
+  reflections of trees, houses, ships and banks in the map view; then sun glitter and a sky sheen; later
+  reflections in the first-person view.
 
 ## Decisions: people (2026-12-03)
 

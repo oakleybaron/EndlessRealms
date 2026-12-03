@@ -25,6 +25,7 @@ import {computeRegion,HY} from './world/hydro';
 import {waterAt,waterDist,ensureRegions,stats as waterStats} from './world/water';
 import {SHOWCASE,showcaseUI,go as goView} from './app/showcase';
 import {nearSettlements,roadsNear} from './world/settlements';
+import {drawnNear,MAX_BRIDGE} from './world/roads';
 import {probe,findSet,genChunk} from './world/generator';
 import {chunks,queue,inflight,WORKERS,pumpGen} from './world/stream';
 import {buildClouds} from './render/cpu/clouds';
@@ -156,6 +157,8 @@ async function boot(){
     showcase:{views:SHOWCASE.views,go:goView},
     /** settlements and their plans (tests/towns.py) */
     settlements:{near:nearSettlements,roads:roadsNear},
+    /** the roads as drawn, with their ways round water (world/roads.ts; tests/roads.py) */
+    roads:{drawn:drawnNear,MAX_BRIDGE},
     /** round worlds (world/shape.ts, app/lap.ts; tests/globe.py) */
     keepInLap,POLE_LIMIT,
     /** the atlas (ui/atlas.ts; tests/globe.py) */

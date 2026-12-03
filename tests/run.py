@@ -26,6 +26,8 @@ py(f"{T}/economy.py", HTML)
 py(f"{T}/towns.py", HTML)
 # towns, in the showcase until they're approved for the game
 py(f"{T}/towns.py", os.path.join(ROOT, "dist/showcase.html"), "showcase")
+# roads go round water too wide to bridge, the same from any chunk
+py(f"{T}/roads.py", HTML)
 # round worlds: the date line from both sides, walking over it, building across it, the poles
 py(f"{T}/globe.py", HTML, f"{OUT}/globe")
 # the WebGL2 renderer, frozen frames only (software GL here is too slow for timing-based checks)

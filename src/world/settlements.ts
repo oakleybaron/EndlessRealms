@@ -8,8 +8,8 @@ import {h32,vn} from '../core/noise';
 import {gMM,gPM,height,tempAt} from './terrain';
 import {waterAt,waterDist} from './water';
 import {planSettlement,placeMill,dry,lineDist} from './plan';
-import {networkNear,anchorLinked,ROAD_WIDTH,ROAD} from './roads';
-export {ROUTE} from './roads';
+import {networkNear,drawnNear,anchorLinked,ROAD_WIDTH,ROAD,MAX_BRIDGE} from './roads';
+export {ROUTE,MAX_BRIDGE} from './roads';
 import {gridOf,ringCell,fq} from './shape';
 
 /** the anchor grid (250 units; on a globe 256, which goes round a whole number of times). Cells are hashed round the
@@ -65,7 +65,8 @@ function stronger(an){const out=[],M=Math.ceil((SITE_R*2+SPREAD*2)/sg())+1,gx=an
   return out;}
 /** the settlement of grid cell (gx, gy), or null. Sited near its anchor (closest to water while keeping clear of
  *  it), then laid out by world/plan.ts; a site whose plan comes out too small is passed over for the next */
-function settlement(gx,gy){
+/** the settlement at anchor cell (gx, gy), or null */
+export function settlement(gx,gy){
   const key=gx*100003+gy;if(SETS.has(key))return SETS.get(key);
   const an=anchor(gx,gy);let st=null;
   if(an){const hx=ringCell(gx,sg());
@@ -117,10 +118,8 @@ export function settledAt(list,x,y){
     const Y=st.yards;for(let i=0;i<Y.length;i+=3)if(Math.hypot(x-Y[i],y-Y[i+1])<Y[i+2])return[2,st,true];
     if(d<st.rf*(.82+.36*vn(x*fq(.03)+st.id%97,y*.03)))return[1,st];}
   return null;}
-/** longest stretch of water a road may bridge; a road that would need more stops at both shores */
-export const MAX_BRIDGE=24;
 /** the pieces of polyline pts within the rectangle (plus 3), as flat segments, minus water crossings longer than
- *  a bridge. Water is sampled along the road a unit at a time, only near the rectangle: a crossing that reaches the
+ *  a bridge (those a road found no way round: world/roads.ts drawnNear). Water is sampled along the road a unit at a time, only near the rectangle: a crossing that reaches the
  *  rectangle and runs past the sampled stretch is longer than a bridge anyway, so every chunk decides alike. */
 function clipRoad(pts,x0,y0,x1,y1,out,w?:number){
   const M=3+MAX_BRIDGE+6,inR=(x,y,m)=>x>x0-m&&x<x1+m&&y>y0-m&&y<y1+m;
@@ -154,7 +153,7 @@ function bridgesOf(p:number[],x0:number,y0:number,x1:number,y1:number,out:any[])
 /** the bridges whose middles lie in the rectangle (roads between settlements and the spurs to them) */
 export function bridgesNear(x0:number,y0:number,x1:number,y1:number){
   const out:any[]=[],M=MAX_BRIDGE+6,take=(p:number[])=>bridgesOf(p,x0,y0,x1,y1,out);
-  for(const q of networkNear(x0-M,y0-M,x1+M,y1+M))take(q.pts);
+  for(const q of drawnNear(x0-M,y0-M,x1+M,y1+M))take(q.pts);
   for(const st of nearSettlements(x0,y0,x1,y1))if(st.spur)take(st.spur);
   return out;}
 const wetAt=(x,y)=>{const h=height(x,y);if(h<0)return true;const w=waterAt(x,y,h);return!!(w&&w.wet);};
@@ -176,7 +175,7 @@ export function roadsNearW(x0,y0,x1,y1){return roadSegs(x0,y0,x1,y1,true);}
 const SPUR_W:Record<Tier,number>={farm:ROAD_WIDTH[ROAD.TRACK],hamlet:ROAD_WIDTH[ROAD.LANE],village:1,town:1};
 function roadSegs(x0,y0,x1,y1,wide:boolean){
   const out:number[]=[],M=MAX_BRIDGE+9;
-  for(const q of networkNear(x0-M,y0-M,x1+M,y1+M))clipRoad(q.pts,x0,y0,x1,y1,out,wide?ROAD_WIDTH[q.cls]:undefined);
+  for(const q of drawnNear(x0-M,y0-M,x1+M,y1+M))clipRoad(q.pts,x0,y0,x1,y1,out,wide?ROAD_WIDTH[q.cls]:undefined);
   for(const st of nearSettlements(x0,y0,x1,y1)){for(const p of st.streets)clipRoad(p,x0,y0,x1,y1,out,wide?1:undefined);if(st.spur)clipRoad(st.spur,x0,y0,x1,y1,out,wide?SPUR_W[st.tier as Tier]:undefined);}
   return out;}
 /** distance from (x, y) to the nearest segment's line (stride 4, or 5 with widths) */

@@ -6,7 +6,7 @@ import {F,fq,ringCell,gridOf,wrapI,RING_CHUNKS} from './shape';
 import {CM,CS,CSH,PLANT_STRIDE} from './chunk';
 import {HY} from './hydro';
 import type {Chunk} from './chunk';
-import {AUT,BED,CONIF,DECID,FRESH,P} from './palette';
+import {AUT,BED,CONIF,DECID,FRESH,FRESH_BED,freshBand,P} from './palette';
 import {cabinGrid,cabin,nearSettlements,roadDist,roadsNearW,settledAt,bridgesNear} from './settlements';
 import {ROAD_HALF} from './plan';
 import {L3,SHX,SHY} from './sun';
@@ -98,7 +98,7 @@ export function genChunk(cx,cy):Chunk{
     if(WL[q]>-99){ // fresh water: side 11; wn = depth to the bed; wf = 64 | foam 0–3 | speed 0–3 << 2 | bed << 4; wh = flow
       const wl=WL[q],depth=wl-h;
       if(rd[c]<1.1){gnd[c]=top[c]=wl+.75;base[c]=(x+y)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;continue;} // wooden bridge
-      const dp=depth+(BAY[((y&3)<<2)|(x&3)]-.5)*.3;let wc=dp<.22?mix(FRESH[0],BED[SB[q]][0],.55):FRESH[dp<.6?1:dp<1.2?2:dp<2.2?3:4];
+      const dp=depth+(BAY[((y&3)<<2)|(x&3)]-.5)*.3,fb=freshBand(dp);let wc=FRESH_BED[fb]?mix(FRESH[fb],BED[SB[q]][0],FRESH_BED[fb]):FRESH[fb];
       if(WFO[q]>0)wc=mix(wc,0xe4efea,WFO[q]*(.55+h32(x,y,303)*.45));
       top[c]=gnd[c]=wl;base[c]=wc;side[c]=11;lit[c]=1;occ[c]=5;wn[c]=depth;wh[c]=WDI[q];
       wf[c]=64|Math.min(3,Math.round(WFO[q]*3))|(Math.min(3,Math.floor(WSP[q]*4))<<2)|(SB[q]<<4);continue;}

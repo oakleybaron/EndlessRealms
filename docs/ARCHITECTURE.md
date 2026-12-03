@@ -98,10 +98,13 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   thread. One region takes about 1.5–2 s in a desktop browser.
 - **Ownership:** each river cell's curve belongs to the region whose core holds the cell; `waterAt` also looks at
   a neighbour's pieces within `REACH` of the edge. A region missing on a thread is worked out there
-  (`stats.computed` counts it), which only happens on the main thread without workers, and in tests.
-- **Scheduling (`world/stream.ts`):** a chunk is sent to a worker only once every region within `GEN_REACH` (440)
-  of it is held. A missing region is asked of the least busy worker, which posts it back; the main thread keeps it
-  and forwards it to the other workers. Regions far from the focus are dropped everywhere.
+  (`stats.computed` counts it): on the main thread without workers, in tests, and in a worker when a road's way
+  round water reads past `GEN_REACH` (below); a worker passes such a region on (`selfMade`, `{shared}`), and the
+  main thread keeps it and forwards it like any other.
+- **Scheduling (`world/stream.ts`):** a chunk is sent to a worker only once every region within `GEN_REACH` (about
+  1,070) of it is held: the settlements near it and the water along the roads it draws. A missing region is asked
+  of the least busy worker, which posts it back; the main thread keeps it and forwards it to the other workers.
+  Regions far from the focus are dropped everywhere.
 - **Chunks (`world/chunkgen.ts`):** the land is reshaped by `waterAt` (beds, cut banks, gorges); fresh water
   squares have side 11 and carry depth, flow, foam and bed material (`chunk.ts`); a shore band in the bed's material
   replaces grass along the water; trees keep off water and banks; roads cross water on wooden decks.
@@ -133,6 +136,16 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   the roads reaching a rectangle; `settlements.ts roadsNear` clips them (with streets and spurs) into segments,
   `roadsNearW` with each segment's width share (lanes 0.72, tracks 0.6), which chunkgen paints narrower (tracks as
   two ruts). A settlement whose anchor has no road gets no spur (`anchorLinked`). `roadStats` counts the work.
+- **Roads round water** (`roads.ts drawnNear`): the network is found over the land alone, since routing over the
+  water would need water regions all along every road's long corridor (ten times the work in a test). Where a
+  road's way crosses water too wide to bridge, the crossing is replaced, where it is drawn, by a way round: from
+  `ROUND.BACK` before the shore to as far after it, over land and water inside a box `ROUND.M` round the crossing
+  (lakes and the sea shut, rivers crossed at `RIVER_K` the cost, so square on; cells near the buildings of the
+  places there shut too). A crossing off a road's end, where a lane met its road out on the water, is led to that
+  road's dry stretch; one whose own place's anchor is out on the water, to the place's spur ashore. Crossings are
+  found by sampling the road a unit at a time, and a crossing's ends by walking at most `MAX_RUN` along it, so
+  every chunk finds the same ones and the same ways round (`tests/roads.py`). Crossings longer than `MAX_RUN`, or
+  with no way round, stay gaps (`clipRoad`). Settlement plans keep using the network as found (`roadLines`).
 - **Piers** (`plan.ts addPier`): a hamlet, village or town within reach of the sea gets a kind 11 pier from the
   nearest shore, with a path down to it from the nearest street (a town tries for two); chunks paint its deck for
   far views and the model (shared with bridges) adds the piles.
@@ -147,13 +160,15 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   a plot facing its street, on dry, usable land, clear of other buildings. Every road inside a settlement belongs to
   its plan or passes it in `Site.roads`, so one rule (`clearOf`) keeps all eaves a verge clear of the drawn edge of
   every road: roads are painted within `ROAD_HALF` of their line (shared with `chunkgen.ts`). Farms sit round a yard
-  where the spur arrives, turned until they keep off the roads. Roads drop water crossings longer than a bridge by
-  sampling only near the chunk being made. So generating a chunk reads water at most `GEN_REACH` away.
+  where the spur arrives, turned until they keep off the roads. Roads find crossings longer than a bridge, and drop
+  those they find no way round, by sampling only within `ROUND_REACH` of the chunk being made. So generating a
+  chunk reads water at most `GEN_REACH` away, but for the rare way round that keeps clear of a place or leads to one.
 - **Life by the water (`chunkgen.ts`):** boulders (in rapids, with foam wakes, and on gravel and cobble banks) and
   rows of stepping stones are raised rock squares, so every view and the walking rules see them as ground; reeds,
   cattails and small stones are records in `chunk.plants`, drawn as billboards (GL per near chunk, CPU in the sprite
   list); lily pads are a flag on fresh water squares that the GL water shader draws (the map gets their colour baked).
-- **Renderers:** the GL ground shader draws fresh water itself (depth bands over the bed, flow streaks, foam,
+- **Renderers:** the GL ground shader draws fresh water itself (depth bands over the bed, `palette.ts FRESH` with
+  `FRESH_DEPTH` and `FRESH_BED`, shared with chunkgen's baked colours; flow streaks, foam,
   waterfalls on steep faces, a crisp water line where banks rise out of it); the map march animates it per cell;
   the software renderer shows the baked colours.
 
