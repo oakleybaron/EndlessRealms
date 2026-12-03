@@ -5,8 +5,8 @@ import {clamp} from '../../core/math';
 // ════════════════ shared canvas
 export const view=document.getElementById('view'),vctx=view.getContext('2d');
 export const buf=document.createElement('canvas'),bctx=buf.getContext('2d');
-export let DPR=1,S=3,W=2,H=2,img=null,img32=null,wmask=new Uint8Array(1),wl=new Int32Array(1),zb=new Float32Array(1);
-function alloc(s){S=s;W=Math.ceil(view.width/S);H=Math.ceil(view.height/S);buf.width=W;buf.height=H;img=bctx.createImageData(W,H);img32=new Uint32Array(img.data.buffer);wmask=new Uint8Array(W*H);wl=new Int32Array(W);zb=new Float32Array(W*H);}
+export let DPR=1,S=3,W=2,H=2,img=null,img32=null,wmask=new Uint8Array(1),wl=new Int32Array(1),zb=new Float32Array(1),wkind=new Uint8Array(1),wlev=new Float32Array(1);
+function alloc(s){S=s;W=Math.ceil(view.width/S);H=Math.ceil(view.height/S);buf.width=W;buf.height=H;img=bctx.createImageData(W,H);img32=new Uint32Array(img.data.buffer);wmask=new Uint8Array(W*H);wl=new Int32Array(W);zb=new Float32Array(W*H);wkind=new Uint8Array(W*H);wlev=new Float32Array(W*H);}
 export function resize(){
   DPR=Math.min(window.devicePixelRatio||1,3);
   view.width=Math.max(2,Math.round(innerWidth*DPR));view.height=Math.max(2,Math.round(innerHeight*DPR));

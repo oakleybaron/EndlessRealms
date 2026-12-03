@@ -25,7 +25,7 @@ import {CS,CSH,CM,BLD_STRIDE} from '../../world/chunk';
 import type {Chunk} from '../../world/chunk';
 import {chunks,chunkAt,ck,focus,qset,queue} from '../../world/stream';
 import {clock} from '../../app/state';
-import {cam,perspFrame} from '../perspcam';
+import {cam,perspFrame,MIRROR} from '../perspcam';
 import {groundAt,gndAt} from '../../world/stream';
 import {SHIPS} from '../../game/ships';
 import {CLIFF_SLOPE,STRATA,STEEP_SIDE,FADE0,FADE1} from '../cpu/fpv';
@@ -47,6 +47,11 @@ float zndc(float d){float n=u_cz.y,fa=u_cz.z;return (fa+n)/(fa-n)-2.*fa*n/((fa-n
 const FOG=`uniform vec3 u_FOGC,u_SKYH;const float FAR=${FAR}.;
 vec3 fog(vec3 c,float d){if(d<=70.)return c;return mixPix(c,u_FOGC,min(1.,pow((d-70.)/(FAR-70.),1.25)));}`;
 const FS_HEAD=HEAD+COMMON+FOG+CAM;
+/** the water info a water pass writes beside its colour (render/perspcam.ts MIRROR): kind, and level in 1/256ths */
+const WINFO=`layout(location=1) out vec4 o_w;
+vec4 winfo(int kind,float L){float e=clamp(floor((L+64.)*256.+.5),0.,65535.);return vec4(float(kind)/255.,floor(e/256.)/255.,mod(e,256.)/255.,1.);}
+int freshKind(int f,int dir){return dir>=255?${MIRROR.STILL}:${MIRROR.FLOW};}
+`;
 
 // ── sky
 const SKY_FS=FS_HEAD+`uniform vec2 u_cxy;uniform vec3 u_SKYT,u_CLW,u_CLS;out vec4 o;
@@ -68,10 +73,11 @@ void main(){int d=int(a_b.z);float t=float(gl_VertexID&1),hs=float(gl_VertexID>>
   if(d==0){p0=vec2(1,0);p1=vec2(1,1);}else if(d==1){p0=vec2(0,1);p1=vec2(0,0);}else if(d==2){p0=vec2(1,1);p1=vec2(0,1);}else{p0=vec2(0,0);p1=vec2(1,0);}
   vec2 rel=u_org+(vec2(a_b.xy)+mix(p0,p1,t))*u_lod;float z=mix(a_f.x,a_f.y,hs);gl_Position=projF(rel,z);pass(rel);
   v_dpx=(a_f.x-z)*u_pp.x/max(v_d,.1);}`;
-const BOX_FS_HEAD=FS_HEAD+WATER+FRESHW+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;out vec4 o;`;
-const BOXTOP_FS=BOX_FS_HEAD+`void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);vec3 p;
-  if(v_f.x<0.){p=waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
-  else if((v_b.z&64u)!=0u){vec2 wp=vec2(v_c-${OFF})+.5;p=freshColor(wp,v_f.y,int(v_b.z),int(v_b.w),BAY[((v_c.y&3)<<2)|(v_c.x&3)],1.);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
+const BOX_FS_HEAD=FS_HEAD+WATER+FRESHW+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;layout(location=0) out vec4 o;`;
+const BOXTOP_FS=BOX_FS_HEAD+WINFO+`void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);vec3 p;o_w=vec4(0.);
+  if(v_f.x<0.){p=waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));o_w=winfo(-v_f.x<.3?0:${MIRROR.SEA},0.);}
+  else if((v_b.z&64u)!=0u){vec2 wp=vec2(v_c-${OFF})+.5;p=freshColor(wp,v_f.y,int(v_b.z),int(v_b.w),BAY[((v_c.y&3)<<2)|(v_c.x&3)],1.);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
+    o_w=winfo(freshKind(int(v_b.z),int(v_b.w)),v_f.x);}
   else p=v_col.rgb;
   o=vec4(fog(cloudMul(p,cl),d),1.);}`;
 const STRIPES=`vec3 cliff(vec3 q,int cl,float d,ivec2 c){q=fog(cloudMul(q,cl),d);vec3 q2=mulPix(q,vec3(.88,.88,.92));int yd=int(u_pp.w)-1-int(gl_FragCoord.y);
@@ -84,12 +90,12 @@ void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);float rise=v_f.x
 // ── smooth ground near the camera
 const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;out vec2 v_l;out vec2 v_rel;out float v_d;out float v_z;
 void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;gl_Position=projF(rel,max(a_h,0.));v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;v_z=max(a_h,0.);}`;
-const GROUND_FS=FS_HEAD+WATER+FRESHW+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[12];
-in vec2 v_l;in vec2 v_rel;in float v_d;in float v_z;out vec4 o;`+STRIPES+`
+const GROUND_FS=FS_HEAD+WATER+FRESHW+WINFO+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[12];
+in vec2 v_l;in vec2 v_rel;in float v_d;in float v_z;layout(location=0) out vec4 o;`+STRIPES+`
 // near rock face (render/cpu/fpv.js CLIFF_SLOPE, STRATA): strata fixed in the world, the same from any distance
 vec3 rock(vec3 q,int cl,float d,ivec2 c){float t=v_z/${STRATA.toFixed(2)}+float((c.x*7+c.y*3)&3)*.25,bnd=floor(t);
   q=mulPix(q,vec3(.92+h32(c.x,c.y*131+int(bnd),23)*.12));if(t-bnd<.1)q=mulPix(q,vec3(.82,.82,.88));return fog(cloudMul(q,cl),d);}
-void main(){float d=v_d;if(d>FAR)discard;
+void main(){float d=v_d;if(d>FAR)discard;o_w=vec4(0.);
   ivec2 lc=clamp(ivec2(floor(v_l)),ivec2(0),ivec2(63));vec2 fr=v_l-vec2(lc);ivec2 t=lc+1;
   uvec4 inf=texelFetch(u_inf,t,0);vec4 fl=texelFetch(u_fl,t,0);ivec2 wc=u_oc+lc+${OFF};int cl=cloudLevel(wc);vec3 p;ivec2 bank=ivec2(-1);
   // fresh water (side 11): the water line is where the mesh crosses the level of the water squares at the
@@ -108,14 +114,15 @@ void main(){float d=v_d;if(d>FAR)discard;
         float dep=mix(mix(w0?fl.z:0.,w1?f1.z:0.,fr.x),mix(w2?f2.z:0.,w3?f3.z:0.,fr.x),fr.y);
         uvec4 src=w0?inf:w1?i1:w2?i2:i3;ivec2 s4=ivec2(floor(wp*rs));
         p=freshColor(wp,dep,int(src.r),int(src.g),BAY[((s4.y&3)<<2)|(s4.x&3)],rs);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
-        o=vec4(fog(cloudMul(p,cl),d),1.);return;}
+        o=vec4(fog(cloudMul(p,cl),d),1.);o_w=winfo(freshKind(int(src.r),int(src.g)),lv);return;}
       else if(w0){ // the part of a water square above the water line: shaded as the bank around it (below)
         float bh=-99.;if(!w1&&b>bh){bh=b;bank=t+ivec2(1,0);}if(!w2&&c>bh){bh=c;bank=t+ivec2(0,1);}if(!w3&&e>bh){bh=e;bank=t+ivec2(1,1);}}}}
   if((inf.a&3u)!=0u){
     // a water square whose ground mesh climbs a cliff (a river at the foot of a wall): the face is rock, not water
     float a0=max(fl.x,0.),b0=max(texelFetch(u_fl,t+ivec2(1,0),0).x,0.),c0=max(texelFetch(u_fl,t+ivec2(0,1),0).x,0.),e0=max(texelFetch(u_fl,t+ivec2(1,1),0).x,0.);
     if(length(vec2((b0-a0)+(a0-b0-c0+e0)*fr.y,(c0-a0)+(a0-b0-c0+e0)*fr.x))>${CLIFF_SLOPE.toFixed(2)}){o=vec4(rock(u_FS[1],cl,d,wc),1.);return;}
-    p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));}
+    p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
+    o_w=winfo(-min(fl.x,fl.y)<.3?0:${MIRROR.SEA},0.);}
   else if(inf.b>=8u&&inf.b<10u)p=u_FOUND;
   else{ivec2 tj=bank.x>=0?bank:t;
     if(bank.x<0&&d<40.){ivec2 s8=u_oc*6+ivec2(floor(v_l*6.));float of=BAY[((s8.y&3)<<2)|(s8.x&3)]-.5;vec2 j=fr+of*.9;
@@ -153,15 +160,37 @@ void main(){if(v_dbl<.5&&dot(v_n,vec3(-v_w.xy,u_cz.x-v_w.z))<=0.)discard;vec4 c=
 const PTS_VS=HEAD+CAM+`layout(location=0) in vec3 a_p;layout(location=1) in vec4 a_c;out vec4 v_c;
 void main(){gl_PointSize=1.;gl_Position=vec4((a_p.x+.5)/u_pp.z*2.-1.,1.-(a_p.y+.5)/u_pp.w*2.,zndc(a_p.z),1.);v_c=a_c;}`;
 const PTS_FS=HEAD+`in vec4 v_c;out vec4 o;void main(){o=v_c;}`;
+// ── reflections (render/perspcam.ts MIRROR; render/cpu/fpv.js reflectFPV): each water pixel steps up its column for
+// what its mirrored view meets, else the sky at the mirrored height (where the frame shows it there, else its colour
+// without clouds), wavering in short runs (more on running water and the sea)
+const gf=(v:number)=>v.toFixed(4);
+const SSR_FS=HEAD+COMMON+`uniform sampler2D u_col,u_win,u_dep;uniform vec4 u_pp;uniform vec3 u_cz,u_SKYT,u_SKYH;uniform int u_rq;out vec4 o;
+float lin(float z){float n=u_cz.y,fa=u_cz.z;return 2.*fa*n/((fa+n)-(z*2.-1.)*(fa-n));}
+ivec2 at(int x,int yd){return ivec2(x,int(u_pp.w)-1-yd);}
+void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=int(u_pp.w)-1-p.y;vec3 c=texelFetch(u_col,p,0).rgb;
+  vec4 w=texelFetch(u_win,p,0);int kind=int(w.r*255.+.5);
+  float f=u_pp.x,hz=u_pp.y,a=float(yd)+1.-hz,L=(floor(w.g*255.+.5)*256.+floor(w.b*255.+.5))/256.-64.,h=u_cz.x-L;
+  if(kind==0||a<=0.||h<=.05){o=vec4(c,1.);return;}
+  // something in front of the water here (a tree, a house): nearer than the water would be
+  float dw=h*f/a;if(lin(texelFetch(u_dep,p,0).r)<dw-max(.6,dw*.04)){o=vec4(c,1.);return;}
+  int ph=yd*5+u_rq+(x>>3)*3,tri=(ph>>2)&7,xo=tri<2?0:tri<4?1:tri<6?0:-1;if(kind!=${MIRROR.STILL})xo*=2;int xs=clamp(x+xo,0,int(u_pp.z)-1);
+  vec3 rc,tint=vec3(${MIRROR.TINT.map(gf).join(',')});bool hit=false;
+  for(int k=1;k<=${MIRROR.ROWS};k++){int y=yd-k;if(y<0)break;float den=float(y)+1.-hz+a;if(den<=0.)break;float D=2.*h*f/den;if(D>${FAR}.)break;
+    float s=lin(texelFetch(u_dep,at(xs,y),0).r);if(s<=D&&s>=D-(${gf(MIRROR.THICK)}+D*${gf(MIRROR.THICK_K)})){rc=texelFetch(u_col,at(xs,y),0).rgb;hit=true;break;}}
+  if(!hit){int ym=int(2.*hz)-2-yd;tint=vec3(${MIRROR.SKY_TINT.map(gf).join(',')});
+    if(ym>=0&&texelFetch(u_dep,at(xs,ym),0).r>=1.)rc=texelFetch(u_col,at(xs,ym),0).rgb;
+    else rc=floor(mix(u_SKYH,u_SKYT,clamp((hz-float(ym))/(u_pp.w*.5),0.,1.))*255.+.5)/255.;}
+  float g=1.-min(1.,a/f/${gf(MIRROR.FLAT_TAN)}),k=(${gf(MIRROR.K_DOWN)}+${gf(MIRROR.K_FLAT-MIRROR.K_DOWN)}*g*g)*(kind==${MIRROR.SEA}?${gf(MIRROR.K_SEA)}:kind==${MIRROR.FLOW}?${gf(MIRROR.K_FLOW)}:1.);
+  o=vec4(mixPix(c,mulPix(rc,tint),k),1.);}`;
 
-let P_sky:Program,P_top:Program,P_wall:Program,P_gnd:Program,P_bb:Program,P_model:Program,P_pts:Program,ready=false;
+let P_sky:Program,P_top:Program,P_wall:Program,P_gnd:Program,P_bb:Program,P_model:Program,P_pts:Program,P_ssr:Program,ready=false;
 const near=new Map<Chunk,NearMesh>();const bldMeshes=new Map<number,Mesh>();const shipMeshes:Mesh[]=[];
 let bladeAtlas:Atlas,townAtlas:Atlas,dynBuf:WebGLBuffer,dynVao:WebGLVertexArrayObject,tuftBuf:WebGLBuffer,tuftVao:WebGLVertexArrayObject,ptsBuf:WebGLBuffer,ptsVao:WebGLVertexArrayObject;
 let sweepN=0;
 function init(){
   P_sky=program(gl,FULLSCREEN_VS,SKY_FS,'fpv-sky');P_top=program(gl,BOXTOP_VS,BOXTOP_FS,'fpv-tops');P_wall=program(gl,BOXWALL_VS,BOXWALL_FS,'fpv-walls');
   P_gnd=program(gl,GROUND_VS,GROUND_FS,'fpv-ground');P_bb=program(gl,BB_VS,BB_FS,'fpv-billboards');P_model=program(gl,MODEL_VS,MODEL_FS,'fpv-model');
-  P_pts=program(gl,PTS_VS,PTS_FS,'fpv-points');
+  P_pts=program(gl,PTS_VS,PTS_FS,'fpv-points');P_ssr=program(gl,FULLSCREEN_VS,SSR_FS,'fpv-reflections');
   bladeAtlas=makeAtlas([BLADE,STOCK]);townAtlas=makeAtlas(SETTLEMENT_TEXTURES);dynBuf=gl.createBuffer()!;dynVao=vaoFor(dynBuf);
   tuftBuf=gl.createBuffer()!;tuftVao=gl.createVertexArray()!;gl.bindVertexArray(tuftVao);gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,32,0);gl.vertexAttribDivisor(0,1);
@@ -193,6 +222,9 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   for(const ch of nearList)if(!near.has(ch))farList.push(ch);
   // passes
   gl.bindFramebuffer(gl.FRAMEBUFFER,T.postFbo);gl.viewport(0,0,W,H);gl.clearBufferfi(gl.DEPTH_STENCIL,0,1,0);
+  // the water info (for the reflections) is written by the passes that draw water, and cleared first
+  const water=(on:boolean)=>gl.drawBuffers([gl.COLOR_ATTACHMENT0,on?gl.COLOR_ATTACHMENT1:gl.NONE]);
+  water(true);gl.clearBufferfv(gl.COLOR,1,[0,0,0,0]);water(false);
   gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
   const camU=(p:Program)=>{gl.useProgram(p.prog);commonUniforms(p,t);gl.uniform4f(p.u.u_fr,fx,fy,rx,ry);gl.uniform4f(p.u.u_pp,f,hz,W,H);gl.uniform3f(p.u.u_cz,cam.z,NEAR,FARCLIP);
     if(p.u.u_FOGC)gl.uniform3fv(p.u.u_FOGC,rgbOfABGR(FOGC));if(p.u.u_SKYH)gl.uniform3fv(p.u.u_SKYH,rgbOfHex(SKYH));};
@@ -202,15 +234,16 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
   // distant boxes
   const fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY),FS=flatRGB(SIDEPAL.map(c=>rgbOfABGR(abgr(lightRGB(c,fsd)))));
-  for(const p of[P_top,P_wall]){camU(p);if(p===P_wall)gl.uniform3fv(p.u.u_FS,FS);
+  for(const p of[P_top,P_wall]){camU(p);water(p===P_top);if(p===P_wall)gl.uniform3fv(p.u.u_FS,FS);
     for(const ch of farList){const L=lodOf(ch),m=boxFor(ch,L,budget());if(!m)continue;gl.uniform1f(p.u.u_lod,L);gl.uniform2f(p.u.u_org,dX(ch.cx*CS-cam.x),ch.cy*CS-cam.y);gl.uniform2i(p.u.u_orgCell,ch.cx*CS+OFF,ch.cy*CS+OFF);
       if(p===P_top){gl.bindVertexArray(m.tops);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTops);}else if(m.nWalls){gl.bindVertexArray(m.walls);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nWalls);}}}
   // near ground
-  camU(P_gnd);gl.uniform3fv(P_gnd.u.u_FOUND,rgbOfABGR(FOUND));gl.uniform3fv(P_gnd.u.u_FS,FS);
+  water(false);camU(P_gnd);water(true);gl.uniform3fv(P_gnd.u.u_FOUND,rgbOfABGR(FOUND));gl.uniform3fv(P_gnd.u.u_FS,FS);
   gl.uniform1i(P_gnd.u.u_gc,0);gl.uniform1i(P_gnd.u.u_inf,1);gl.uniform1i(P_gnd.u.u_fl,2);
   for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_gnd.u.u_org,dX(ch.cx*CS-cam.x),ch.cy*CS-cam.y);gl.uniform2i(P_gnd.u.u_oc,ch.cx*CS,ch.cy*CS);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,m.gc);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,m.inf);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,m.fl);
     gl.bindVertexArray(m.ground);gl.drawElements(gl.TRIANGLES,N_IDX,gl.UNSIGNED_SHORT,0);}
+  water(false);
   // buildings, sails, ships
   camU(P_model);gl.uniform3f(P_model.u.u_L3,L3.x,L3.y,L3.z);gl.uniform1i(P_model.u.u_atlas,0);gl.activeTexture(gl.TEXTURE0);
   const cloudAt=(x:number,y:number)=>cloudLevelJS(Math.floor(x)+OFF,Math.floor(y)+OFF,t);
@@ -280,6 +313,12 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   if(pts.length){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);camU(P_pts);
     gl.bindBuffer(gl.ARRAY_BUFFER,ptsBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pts),gl.DYNAMIC_DRAW);gl.bindVertexArray(ptsVao);gl.drawArrays(gl.POINTS,0,pts.length/7);
     gl.depthMask(true);gl.disable(gl.BLEND);}
+  // reflections, into colour A
+  gl.bindFramebuffer(gl.FRAMEBUFFER,T.reflFbo);gl.viewport(0,0,W,H);gl.disable(gl.DEPTH_TEST);camU(P_ssr);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,T.colB);gl.uniform1i(P_ssr.u.u_col,0);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,T.winfo);gl.uniform1i(P_ssr.u.u_win,1);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,T.depth);gl.uniform1i(P_ssr.u.u_dep,2);
+  gl.uniform3fv(P_ssr.u.u_SKYT,rgbOfHex(SKYT));gl.uniform1i(P_ssr.u.u_rq,Math.floor(t*6));gl.drawArrays(gl.TRIANGLES,0,3);
   // map overlays (close view): on top of everything
   if(overlay&&overlay.length){const v=new Float32Array(overlay.length/6*7);
     for(let i=0,j=0;i<overlay.length;i+=6,j+=7){v[j]=overlay[i];v[j+1]=overlay[i+1];v[j+2]=1;v[j+3]=overlay[i+2];v[j+4]=overlay[i+3];v[j+5]=overlay[i+4];v[j+6]=overlay[i+5];}
@@ -287,7 +326,7 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
     gl.bindBuffer(gl.ARRAY_BUFFER,ptsBuf);gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);gl.bindVertexArray(ptsVao);gl.drawArrays(gl.POINTS,0,v.length/7);
     gl.disable(gl.BLEND);}
   gl.bindVertexArray(null);
-  blit(T.colB!,S,false);
+  blit(T.colA!,S,false);
 }
 const dist=(c:Chunk)=>Math.hypot(dX((c.cx+.5)*CS-cam.x),(c.cy+.5)*CS-cam.y);
 /** distant chunks use coarser boxes, close to how sparsely the CPU view samples at that range */

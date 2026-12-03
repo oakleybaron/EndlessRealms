@@ -300,6 +300,10 @@ with an old lighthouse, and villages outside the walls).
   float above it. Not yet: ships and mills in the water.
 - **A sky sheen in the map view** (step 3): the far water lighter with the sky. Sun glitter (patches of bright dashes)
   was tried and dropped: it didn't look right.
+- **Reflections in first person and the close view** (step 4), screen-space: what's on screen above the water shows
+  in it, mirrored, wavering a little (more on rivers and the sea); strongest looking across the water, faint
+  looking down into it. Chosen over drawing the world twice upside down (complete, but double the work and one
+  water level at a time). Things off the top of the screen or hidden behind others can't show in the water.
 
 ## Decisions: people (2026-12-03)
 

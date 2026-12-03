@@ -13,6 +13,20 @@ export interface PerspCam { x:number; y:number; z:number; yaw:number; pitch:numb
   closeView:{x:number,y:number,r:number,cut:number}|null }
 export const cam:PerspCam={x:0,y:0,z:20,yaw:0,pitch:0,closeView:null};
 
+/** water reflections in the perspective views (render/gl/fpvgl.ts SSR_FS, render/cpu/fpv.js reflectFPV). Each water
+ *  pixel knows its kind (SEA, STILL fresh water, FLOW for running water; 0 for none: the sea's foam) and its level.
+ *  Because verticals stay vertical, the mirrored view ray stays in the pixel's column: at row y it is at depth
+ *  2hf/(r(y)+a), with h the camera's height over the water and a, r how far the pixel's and y's rows are below the
+ *  horizon, so the reflection is found by stepping up the column (at most ROWS rows) to the first pixel whose depth
+ *  is within THICK + THICK_K of the ray's. With no hit, the sky at the mirrored height. The reflection is mixed in
+ *  by how flat the view meets the water (K_FLAT near the horizon, K_DOWN looking straight down, flat until the
+ *  slope's tangent passes FLAT_TAN), scaled for the sea and running water, and tinted (things darker than the sky,
+ *  SKY_TINT). Water hidden behind
+ *  something (a tree, a house) is found by its depth: further than the water there would be. */
+export const MIRROR={SEA:1,STILL:2,FLOW:3,ROWS:128,THICK:2,THICK_K:.25,K_FLAT:.75,K_DOWN:.16,FLAT_TAN:.45,K_SEA:.7,K_FLOW:.55,TINT:[.76,.81,.84],SKY_TINT:[.96,.98,1]};
+/** how strongly a water pixel a rows below the horizon mirrors (MIRROR), for a focal length f and its kind */
+export function mirrorK(a:number,f:number,kind:number){const g=1-Math.min(1,a/f/MIRROR.FLAT_TAN);
+  return (MIRROR.K_DOWN+(MIRROR.K_FLAT-MIRROR.K_DOWN)*g*g)*(kind===MIRROR.SEA?MIRROR.K_SEA:kind===MIRROR.FLOW?MIRROR.K_FLOW:1);}
 /** focal length in low-res pixels for a W×H frame */
 export const focal=(W:number,H:number)=>Math.max(W*.72,H*.5);
 

@@ -33,7 +33,7 @@ import {resize,scale,S} from './render/cpu/display';
 import {renderMap} from './render/cpu/map';
 import {pickMap,MC,projectMap} from './render/mapcam';
 import {topAt,groundAt,walkAt,wadeAt} from './world/stream';
-import {renderFPV} from './render/cpu/fpv';
+import {renderFPV,reflStats} from './render/cpu/fpv';
 import {updateMap} from './input/mapControls';
 import {P,updateFPV} from './game/player';
 import {cam,perspFrame,projectPersp} from './render/perspcam';
@@ -159,6 +159,8 @@ async function boot(){
     settlements:{near:nearSettlements,roads:roadsNear},
     /** the roads as drawn, with their ways round water (world/roads.ts; tests/roads.py) */
     roads:{drawn:drawnNear,MAX_BRIDGE},
+    /** the software view's last reflections (render/cpu/fpv.js) */
+    reflStats,
     /** round worlds (world/shape.ts, app/lap.ts; tests/globe.py) */
     keepInLap,POLE_LIMIT,
     /** the atlas (ui/atlas.ts; tests/globe.py) */

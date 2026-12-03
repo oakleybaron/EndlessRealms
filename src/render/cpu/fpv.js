@@ -4,11 +4,11 @@ import {clock} from '../../app/state';
 import {BAY,abgr,lightRGB,mix,mixPix,mulPix} from '../../core/color';
 import {clamp} from '../../core/math';
 import {h32} from '../../core/noise';
-import {cam,perspFrame} from '../perspcam';
+import {cam,perspFrame,MIRROR,mirrorK} from '../perspcam';
 import {blendOverlay} from './map';
 import {SHIPS} from '../../game/ships';
 import {CLOUD} from './clouds';
-import {H,S,W,bctx,buf,img,img32,vctx,zb} from './display';
+import {H,S,W,bctx,buf,img,img32,vctx,zb,wkind,wlev} from './display';
 import {millInfo} from './mills';
 import {BLADE,BLD,STOCK,buildHouse,millBlades,faceLight} from './models';
 import {game} from '../../game/state';
@@ -78,6 +78,26 @@ function rastTri(A,B,C,tex,cloudK,lf){
 /** draws the perspective view; overlay: map overlay pixels ([x, y, r, g, b, a] in low-res pixels) for the close view */
 /** this frame's people sprites (list kind 500 indexes it) */
 const PPL=[];
+const TINT=MIRROR.TINT,SKY_TINT=MIRROR.SKY_TINT;
+/** the last frame's reflections: water pixels, those not hidden, and those that met something (tests) */
+export const reflStats={water:0,open:0,hit:0};
+/** reflections (render/perspcam.ts MIRROR; the GL view's SSR_FS): each water pixel steps up its column for what its
+ *  mirrored view meets, else the sky at the mirrored height (where the frame shows it there, else its colour without
+ *  clouds), wavering in short runs (more on running water and the sea) */
+function reflectFPV(hz,f,t){
+  const rq=Math.floor(t*6),zc=cam.z,TH=MIRROR.THICK,TK=MIRROR.THICK_K;reflStats.water=reflStats.open=reflStats.hit=0;
+  for(let y=Math.max(0,hz);y<H;y++){const a=y+.5-hz;if(a<=0)continue;const row=y*W;
+    for(let x=0;x<W;x++){const i=row+x,kind=wkind[i];if(!kind)continue;const h=zc-wlev[i];if(h<=.05)continue;reflStats.water++;
+      const dw=h*f/a;if(zb[i]<dw-Math.max(.6,dw*.04))continue; // something in front of the water here
+      reflStats.open++;
+      const ph=y*5+rq+(x>>3)*3,tri=(ph>>2)&7;let xo=tri<2?0:tri<4?1:tri<6?0:-1;if(kind!==MIRROR.STILL)xo*=2;const xs=Math.max(0,Math.min(W-1,x+xo));
+      let rc=-1,tn=TINT;
+      for(let k=1;k<=MIRROR.ROWS;k++){const yy=y-k;if(yy<0)break;const den=yy+.5-hz+a;if(den<=0)break;const D=2*h*f/den;if(D>FAR)break;
+        const s=zb[yy*W+xs];if(s<=D&&s>=D-(TH+D*TK)){rc=img32[yy*W+xs];reflStats.hit++;break;}}
+      if(rc<0){const ym=2*hz-1-y;tn=SKY_TINT;
+        rc=ym>=0&&zb[ym*W+xs]>=1e9?img32[ym*W+xs]:abgr(mix(SKYH,SKYT,clamp((hz-ym)/(H*.5),0,1)));}
+      img32[i]=mixPix(img32[i],mulPix(rc,tn[0],tn[1],tn[2]),mirrorK(a,f,kind));}}
+}
 export function renderFPV(overlay=null){
   const{fx,fy,rx,ry,f,hz}=perspFrame(W,H);
   RF=f;RFX=fx;RFY=fy;RRX=rx;RRY=ry;RHZ=hz;
@@ -88,6 +108,7 @@ export function renderFPV(overlay=null){
   for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const cx=mcx+i,cy=mcy+j;const dx=Math.max(0,Math.abs(cam.x-(cx+.5)*CS)-CS/2),dy=Math.max(0,Math.abs(cam.y-(cy+.5)*CS)-CS/2);if(dx*dx+dy*dy>FAR*FAR)continue;
     const k=ck(cx,cy),ch=chunks.get(k);if(ch)grid[j*gw+i]=ch;else if(!qset.has(k)){qset.add(k);queue.push([cx,cy]);}}
   const mcO=mcx+(OFF>>CSH),mrO=mcy+(OFF>>CSH);
+  wkind.fill(0); // the water info, for the reflections (reflectFPV)
   // sky with clouds overhead
   const CHt=260;
   for(let y=0;y<H;y++){const row=y*W;
@@ -134,6 +155,10 @@ export function renderFPV(overlay=null){
       }
       let sy=Math.floor(hz+(cam.z-z)*f/tt);
       if(sy<yb){
+        // the water's kind and level, for the reflections (render/perspcam.ts MIRROR)
+        let wk=0,wlv=0;
+        if(water)wk=-Math.min(tp,ch.gnd[ci])<.3?0:MIRROR.SEA;
+        else if(sdc===11&&!steep){wk=ch.wh[ci]>=255?MIRROR.STILL:MIRROR.FLOW;wlv=tp;}
         const cv=CLOUD[((((iy+coy)>>2)&255)<<8)|(((ix-cox)>>2)&255)]+BAY[((iy&3)<<2)|(ix&3)]*22;
         if(cv>114)p=cv>140?mulPix(p,.72,.77,.85):mulPix(p,.86,.88,.92);
         const fg=tt>70?Math.pow((tt-70)/(FAR-70),1.25):0;if(fg>0)p=mixPix(p,FOGC,fg);
@@ -145,7 +170,7 @@ export function renderFPV(overlay=null){
             const i=y*W+x;img32[i]=q;zb[i]=tt;}}
         else if(yb-sy>4&&!water&&!smooth&&z-lz>Math.max(.5,step*1.5)){let q=FSIDE[ch.side[ci]];if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
           const q2=mulPix(q,.88,.88,.92),stripe=(ix*7+iy*3)&3;for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=(y-sy)<2?p:((y+stripe)&7)===0?q2:q;zb[i]=tt;}}
-        else for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=p;zb[i]=tt;}
+        else for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=p;zb[i]=tt;if(wk){wkind[i]=wk;wlev[i]=wlv;}}
         yb=sy;if(yb<=0)break;
       }
       lz=z;tt+=step;
@@ -217,6 +242,7 @@ export function renderFPV(overlay=null){
     for(let X=X0;X<=X1;X++){let u=((X-x0)/ws*sp.w)|0;if(u>=sp.w)u=sp.w-1;if(sunR&&kind!==500)u=sp.w-1-u;
       for(let Y=Y0;Y<=Y1;Y++){if(fade<1&&BAY[((Y&3)<<2)|(X&3)]>=fade)continue;const v=Math.min(sp.h-1,((Y-y0)/hs*sp.h)|0);let c=sp.px[v*sp.w+u];if(!c)continue;const i=Y*W+X;if(zb[i]<=d)continue;
         if(cl&&kind!==300)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;}}}
+  reflectFPV(hz,f,t);
   if(overlay)blendOverlay(overlay);
   bctx.putImageData(img,0,0);
   vctx.imageSmoothingEnabled=false;vctx.drawImage(buf,0,0,W,H,0,0,W*S,H*S);

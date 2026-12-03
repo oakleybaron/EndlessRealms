@@ -179,6 +179,16 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   drawn after it, so they don't show in the water yet.
 - **Sky sheen** (`mapcam.ts SHINE`, in the same pass): every water pixel, deep sea too (mask `DEEP`), takes a sheen
   of sky toward the top of the screen.
+- **Perspective reflections** (`perspcam.ts MIRROR`; `gl/fpvgl.ts SSR_FS`, `cpu/fpv.js reflectFPV`), first person
+  and the close view: screen-space. The passes that draw water (near ground, far box tops; the software march)
+  also write each water pixel's kind and level (GL: a second colour attachment of the post target, `T.winfo`,
+  switched on only for those passes; the depth is now a texture). A last pass, before the close view's overlays,
+  works out where the water at each pixel would be from its row and level, and skips pixels where something
+  nearer stands in front. Because pitch moves the horizon instead of tilting the camera, the mirrored view ray stays
+  in the pixel's column, so it steps up the column (at most `ROWS`) to the first pixel whose depth is within a
+  thickness of the ray's; with none, the sky at the mirrored height. Mixed in by how flat the view meets the water
+  (`mirrorK`), tinted, wavering in short runs. Off-screen things and things hidden behind others can't be mirrored.
+  `reflStats` counts the software view's (`tests/reflect.py`).
 
 ## Showcase
 

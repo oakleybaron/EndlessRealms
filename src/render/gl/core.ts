@@ -30,26 +30,26 @@ export function initGL():boolean{
 }
 export function showGL(on:boolean){canvas.style.display=on?'block':'none';}
 
-// ── low-res targets: scene (colour + water mask + depth) and post (colour, same depth)
-export const T={W:0,H:0,sceneFbo:null as WebGLFramebuffer|null,postFbo:null as WebGLFramebuffer|null,
-  colA:null as WebGLTexture|null,mask:null as WebGLTexture|null,colB:null as WebGLTexture|null,depth:null as WebGLRenderbuffer|null};
+// ── low-res targets: scene (colour A + the map's water mask + depth) and post (colour B + the perspective view's
+// water info, same depth); refl writes colour A alone, for passes that read B and the depth (perspective reflections)
+export const T={W:0,H:0,sceneFbo:null as WebGLFramebuffer|null,postFbo:null as WebGLFramebuffer|null,reflFbo:null as WebGLFramebuffer|null,
+  colA:null as WebGLTexture|null,mask:null as WebGLTexture|null,colB:null as WebGLTexture|null,winfo:null as WebGLTexture|null,depth:null as WebGLTexture|null};
 export function targets(W:number,H:number){
   if(canvas.width!==view.width||canvas.height!==view.height){canvas.width=view.width;canvas.height=view.height;}
   if(T.W===W&&T.H===H)return;
-  for(const t of[T.colA,T.mask,T.colB])if(t)gl.deleteTexture(t);if(T.depth)gl.deleteRenderbuffer(T.depth);
-  for(const f of[T.sceneFbo,T.postFbo])if(f)gl.deleteFramebuffer(f);
+  for(const t of[T.colA,T.mask,T.colB,T.winfo,T.depth])if(t)gl.deleteTexture(t);
+  for(const f of[T.sceneFbo,T.postFbo,T.reflFbo])if(f)gl.deleteFramebuffer(f);
   T.W=W;T.H=H;
   T.colA=emptyTex(gl,W,H,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);T.colB=emptyTex(gl,W,H,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);
-  T.mask=emptyTex(gl,W,H,gl.R8,gl.RED,gl.UNSIGNED_BYTE);
-  T.depth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,T.depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,W,H);
-  T.sceneFbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,T.sceneFbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,T.colA,0);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,T.mask,0);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,T.depth);
-  gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
-  T.postFbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,T.postFbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,T.colB,0);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,T.depth);
+  T.mask=emptyTex(gl,W,H,gl.R8,gl.RED,gl.UNSIGNED_BYTE);T.winfo=emptyTex(gl,W,H,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);
+  T.depth=emptyTex(gl,W,H,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT);
+  const fbo=(cols:WebGLTexture[],depth:boolean)=>{const f=gl.createFramebuffer()!;gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+    cols.forEach((t,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0));
+    if(depth)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,T.depth,0);return f;};
+  T.sceneFbo=fbo([T.colA,T.mask],true);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  // the water info is written only by the passes that draw water (render/gl/fpvgl.ts water(true))
+  T.postFbo=fbo([T.colB,T.winfo],true);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);
+  T.reflFbo=fbo([T.colA],false);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
 
