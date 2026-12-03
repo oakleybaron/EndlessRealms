@@ -44,7 +44,7 @@ export function renderMap(){
           if(op>=5){p=WC[b];
             if(depth<.3)p=((hh+tq*53)&255)>90?FOAM:FOAM2;
             else{
-              if(depth<7.5&&(f&8)){const ph=ch.wn[ci]-ring,fr=ph-Math.floor(ph);if(fr<(.11-depth*.01)*(op-4)*.34)p=WLINE[b];}
+              if(depth<7.5&&(f&8)){const ph=ch.wn[ci]+ring,fr=ph-Math.floor(ph);if(fr<(.11-depth*.01)*(op-4)*.34)p=WLINE[b];}
               if(depth>.9&&depth<2.2&&((hh+tq*71)&255)>232)p=WLINE[b];
               if(b>=4){const lane=Math.floor(iy/11);if(iy-lane*11===0){const a=ix+lane*41+t*5,seg=Math.floor(a/23),o=a-seg*23;if(o<4+h32(seg,lane,3)*5&&h32(seg,lane,4)>.55)p=WLINE[b];}}
             }

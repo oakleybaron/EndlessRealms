@@ -35,7 +35,8 @@ vec3 waterColor(int f,int hh,float depth,float wn,ivec2 c,bool lanes){
     if(depth<.3)p=((hh+u_tq*53)&255)>90?u_FOAM:u_FOAM2;
     else{
       float k=lanes?float(op-4)*.34:1.;
-      if(depth<7.5&&(f&8)!=0){float ph=wn-u_ring;float fr=ph-floor(ph);if(fr<(.11-depth*.01)*k)p=u_WLINE[b];}
+      // wave crests: the phase wn grows out to sea (world/chunkgen.ts), so adding time brings each crest shoreward
+      if(depth<7.5&&(f&8)!=0){float ph=wn+u_ring;float fr=ph-floor(ph);if(fr<(.11-depth*.01)*k)p=u_WLINE[b];}
       if(lanes){
         if(depth>.9&&depth<2.2&&((hh+u_tq*71)&255)>232)p=u_WLINE[b];
         if(b>=4){int lane=c.y/11;if(c.y-lane*11==0){int A=c.x+lane*41;float r=float(A%23)+u_t*5.;int seg=A/23+int(floor(r/23.));float o=r-23.*floor(r/23.);

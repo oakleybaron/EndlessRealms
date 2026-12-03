@@ -127,7 +127,7 @@ export function renderFPV(overlay=null){
       if(water){
         const fw=ch.wf[ci],b=fw&7,hh=ch.wh[ci],depth=-Math.min(tp,ch.gnd[ci]);
         if(fw&16)p=RIVC[b];
-        else if((fw>>5)>=5){p=WC[b];if(depth<.3)p=((hh+tq*53)&255)>90?FOAM:FOAM2;else if(depth<7.5&&(fw&8)){const ph=ch.wn[ci]-ring,fr=ph-Math.floor(ph);if(fr<.11-depth*.01)p=WLINE[b];}}
+        else if((fw>>5)>=5){p=WC[b];if(depth<.3)p=((hh+tq*53)&255)>90?FOAM:FOAM2;else if(depth<7.5&&(fw&8)){const ph=ch.wn[ci]+ring,fr=ph-Math.floor(ph);if(fr<.11-depth*.01)p=WLINE[b];}}
         else{p=CALM[b];if(depth<.22)p=CEDGE;}
         if(hh===255&&((t*1.7+(ix&15)*.7)%2.4)<.22)p=GLINT;
         const fres=clamp((tt-12)/180,0,.55);if(fres>0)p=mixPix(p,abgr(SKYH),fres);
