@@ -121,11 +121,18 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   cobbles by `chunkgen.ts`, as is a town's market square); farmsteads stand out among the fields between the main
   streets (`Bld.yard`), and a town keeps only its own fields clear of other farmsteads and hamlets (`TIERS.room`).
   A settlement's `ext` is how far its fields, buildings and streets reach: chunks look that far.
-- **Roads** between neighbouring anchors are found over the land (`settlements.ts route`, tuned by `ROUTE`): A* on
-  an 8-unit grid within a corridor round the straight line, paying for distance, slope (steeply past a 1:7 grade)
-  and height, never entering the sea; the cells are smoothed into a road. No way over land: no road (`linked` is
-  false and the settlement gets no spur). Each road depends only on its two anchors and the land, so every chunk
-  and thread finds the same one; it's computed once per thread and cached.
+- **Roads** (`world/roads.ts`): roads prefer roads. Main roads join each village or town to its two nearest
+  (within `NET.MAIN_REACH`); a hamlet takes a lane to the nearest road, a farm a track (or, with none in reach, to
+  the nearest place at least as big). Each is found over the land on an 8-unit grid (`ROUTE`: distance, slope,
+  steeply past 1:7, height; never into the sea), and where it runs along an earlier road it pays `NET.REUSE` of
+  the usual, so it joins it and forks off; only the fresh stretches are kept, their ends placed on the road joined.
+  What may come earlier is local and strictly ordered, so every chunk and thread finds the same network and one
+  chunk's roads stay cheap: all main roads before lanes, lanes before tracks; a stronger main road leaving the same
+  place (bigger places, then shorter); a lane or track from a place within `LANE_SHARE`/`TRACK_SHARE` with a higher
+  draw. Heights on the routing grid are kept in tiles (`gridHeight`), shared by the searches. `networkNear` gives
+  the roads reaching a rectangle; `settlements.ts roadsNear` clips them (with streets and spurs) into segments,
+  `roadsNearW` with each segment's width share (lanes 0.72, tracks 0.6), which chunkgen paints narrower (tracks as
+  two ruts). A settlement whose anchor has no road gets no spur (`anchorLinked`). `roadStats` counts the work.
 - **Piers** (`plan.ts addPier`): a hamlet, village or town within reach of the sea gets a kind 11 pier from the
   nearest shore, with a path down to it from the nearest street (a town tries for two); chunks paint its deck for
   far views and the model (shared with bridges) adds the piles.

@@ -270,21 +270,20 @@ with an old lighthouse, and villages outside the walls).
 
 ## Decisions: kingdoms and the atlas (2026-12-03)
 
-- **Roads:** roads prefer roads (option B) chosen; parked on its branch while kingdoms are prototyped.
+- **Roads:** roads prefer roads (option B) chosen; built after the kingdoms prototype (Decisions: road networks).
 - **Kingdoms, a prototype to look at first:** 10–20 per round world (about 6 km apart), borders by travel over
   the land, wild land between. Generation gives the starting map; anything that changes in play will live in the
   save. Size and whether kingdoms act on their own are still open.
 - **The atlas:** zooming out past the map shows the whole world, and further out the globe. Shows everything for
   now; fog of war (explored only) comes later.
 
-## Open: road networks (2026-12-03)
+## Decisions: road networks (2026-12-03)
 
-Roads today are found pair by pair (each anchor to its two nearest), so they don't share or fork. Prototyped on two
-patches (tools/roads-proto.ts, the comparison page "Road Network Prototypes"): **roads prefer roads** (bigger
-places first, later roads may run along earlier ones at half cost, lanes and tracks to the nearest road, a lane
-where the way round is nearly twice the way across) and **slime mould** (the Physarum model, whole-area
-simulation). Both join nearly every neighbour today's roads leave apart; slime mould flows best but climbs more and
-can't stream chunk by chunk without regions stitched like rivers. Waiting on the director's pick.
+- **Roads prefer roads** (chosen from the prototypes, tools/roads-proto.ts): main roads between villages and towns,
+  lanes from hamlets, tracks from farms; later roads join earlier ones and fork off, so the land gets trunks, forks
+  and crossroads instead of roads side by side. Isolated farms may have no track. Not yet: a lane cut where the
+  way round by road is far longer than the way across (the prototype's shortcut rule), and king's roads between
+  capitals (kingdoms).
 
 ## Decisions: people (2026-12-03)
 

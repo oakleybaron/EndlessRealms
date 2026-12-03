@@ -17,8 +17,9 @@ with sync_playwright() as p:
     J = lambda c, *a: pg.evaluate(c, list(a))
     def settle(ms=500):
         pg.wait_for_timeout(300); pg.wait_for_function("window.__realm.queue===0", timeout=90000); pg.wait_for_timeout(ms)
-    CH = "([x,y])=>{const r=window.__realm,k=((x>>6)+32768)*65536+((y>>6)+32768),ch=r.chunks.get(k),B=ch.bld,ids=[];for(let i=0;i<B.length;i+=11)ids.push(B[i+10]);return{ids,top:ch.top[((y&63)<<6)|(x&63)],gnd:ch.gnd[((y&63)<<6)|(x&63)]}}"
-    # a fresh realm saved in this browser (no #seed), on the CPU renderer for speed
+    CH = "([x,y])=>{const r=window.__realm,k=((x>>6)+32768)*65536+((y>>6)+32768),ch=r.chunks.get(k),ids=[];for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const q=r.chunks.get(k+i*65536+j);if(!q)continue;const B=q.bld;for(let n=0;n<B.length;n+=11)if(Math.abs(B[n]-x)<8&&Math.abs(B[n+1]-y)<8)ids.push(B[n+10]);}return{ids,top:ch.top[((y&63)<<6)|(x&63)],gnd:ch.gnd[((y&63)<<6)|(x&63)]}}"
+    # a fresh realm saved in this browser (no #seed), on the CPU renderer for speed. CH: the buildings near a square
+    # (from its chunk and the ones round it: a house can stand across a chunk's edge) and the ground there
     load("#cpu")
     J("()=>window.__realm.setCruise(false)")
     check(J("()=>window.__realm.placementCheck('house',[0,0],0).reason") == "Plant your banner first.", "building needs a settlement")

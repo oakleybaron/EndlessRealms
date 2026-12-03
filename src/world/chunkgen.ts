@@ -7,7 +7,7 @@ import {CM,CS,CSH,PLANT_STRIDE} from './chunk';
 import {HY} from './hydro';
 import type {Chunk} from './chunk';
 import {AUT,BED,CONIF,DECID,FRESH,P} from './palette';
-import {cabinGrid,cabin,nearSettlements,roadDist,roadsNear,settledAt,bridgesNear} from './settlements';
+import {cabinGrid,cabin,nearSettlements,roadDist,roadsNearW,settledAt,bridgesNear} from './settlements';
 import {ROAD_HALF} from './plan';
 import {L3,SHX,SHY} from './sun';
 import {autumnAt,gE0,gMM,gPM,gST,height,moistAt,tempAt} from './terrain';
@@ -49,18 +49,20 @@ export function genChunk(cx,cy):Chunk{
     for(const[di,dj,dd]of CHAMFER[pass]){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=WW||jj>=WW)continue;LD[q]=Math.min(LD[q],LD[jj*WW+ii]+dd);}}
   const top=new Float32Array(N),col=new Uint32Array(N),side=new Uint8Array(N),wn=new Float32Array(N),wf=new Uint8Array(N),wh=new Uint8Array(N);
   const base=new Int32Array(N),lit=new Float32Array(N),shd=new Float32Array(N).fill(1),gnd=new Float32Array(N),occ=new Uint8Array(N);
-  const sets=nearSettlements(x0,y0,x0+CS,y0+CS),roadSegs=roadsNear(x0,y0,x0+CS,y0+CS),rd=new Float32Array(N).fill(99),pd=new Float32Array(N).fill(99);
+  const sets=nearSettlements(x0,y0,x0+CS,y0+CS),roadSegs=roadsNearW(x0,y0,x0+CS,y0+CS),rd=new Float32Array(N).fill(99),rw=new Float32Array(N).fill(1),pd=new Float32Array(N).fill(99);
   // paved streets (a town's main streets, world/plan.ts Plan.paved): distance to the nearest
   for(const st of sets)for(const l of st.paved||[])for(let i=0;i+3<l.length;i+=2){const ax=l[i],ay=l[i+1],vx=l[i+2]-ax,vy=l[i+3]-ay,L2=vx*vx+vy*vy||1;
     for(let y=Math.max(y0,Math.floor(Math.min(ay,ay+vy)-3));y<=Math.min(y0+CS-1,Math.ceil(Math.max(ay,ay+vy)+3));y++)for(let x=Math.max(x0,Math.floor(Math.min(ax,ax+vx)-3));x<=Math.min(x0+CS-1,Math.ceil(Math.max(ax,ax+vx)+3));x++){
       const t=clamp(((x+.5-ax)*vx+(y+.5-ay)*vy)/L2,0,1),d=Math.hypot(x+.5-ax-vx*t,y+.5-ay-vy*t),c=(y-y0)*CS+(x-x0);if(d<pd[c])pd[c]=d;}}
-  for(let i=0;i<roadSegs.length;i+=4){const ax=roadSegs[i],ay=roadSegs[i+1],bx=roadSegs[i+2],by=roadSegs[i+3],vx=bx-ax,vy=by-ay,L2=vx*vx+vy*vy||1;
+  // roads: rd is the distance to the nearest road as a share of its half-width, in main-road units (a lane or a
+  // track is painted narrower), rw that road's width share (world/roads.ts ROAD_WIDTH)
+  for(let i=0;i<roadSegs.length;i+=5){const ax=roadSegs[i],ay=roadSegs[i+1],bx=roadSegs[i+2],by=roadSegs[i+3],w=roadSegs[i+4],vx=bx-ax,vy=by-ay,L2=vx*vx+vy*vy||1;
     for(let y=Math.max(y0,Math.floor(Math.min(ay,by)-2));y<=Math.min(y0+CS-1,Math.ceil(Math.max(ay,by)+2));y++)for(let x=Math.max(x0,Math.floor(Math.min(ax,bx)-2));x<=Math.min(x0+CS-1,Math.ceil(Math.max(ax,bx)+2));x++){
-      const t=clamp(((x+.5-ax)*vx+(y+.5-ay)*vy)/L2,0,1),d=Math.hypot(x+.5-ax-vx*t,y+.5-ay-vy*t),c=(y-y0)*CS+(x-x0);if(d<rd[c])rd[c]=d;}}
+      const t=clamp(((x+.5-ax)*vx+(y+.5-ay)*vy)/L2,0,1),d=Math.hypot(x+.5-ax-vx*t,y+.5-ay-vy*t)/w,c=(y-y0)*CS+(x-x0);if(d<rd[c]){rd[c]=d;rw[c]=w;}}}
   // the player's roads and buildings (world/edits.ts)
   const pRoads=roadsIn(x0-9,y0-9,x0+CS+9,y0+CS+9),pBld=buildingsNear(x0,y0,x0+CS,y0+CS,10);
   for(let i=0;i<pRoads.length;i+=2){const rx=pRoads[i],ry=pRoads[i+1];
-    for(let y=Math.max(y0,ry-2);y<=Math.min(y0+CS-1,ry+2);y++)for(let x=Math.max(x0,rx-2);x<=Math.min(x0+CS-1,rx+2);x++){const d=Math.hypot(x-rx,y-ry)*1.15,c=(y-y0)*CS+(x-x0);if(d<rd[c])rd[c]=d;}}
+    for(let y=Math.max(y0,ry-2);y<=Math.min(y0+CS-1,ry+2);y++)for(let x=Math.max(x0,rx-2);x<=Math.min(x0+CS-1,rx+2);x++){const d=Math.hypot(x-rx,y-ry)*1.15,c=(y-y0)*CS+(x-x0);if(d<rd[c]){rd[c]=d;rw[c]=1;}}}
   // ── rocks in and by the water: boulders (raised rock squares) in rapids, with foam trailing behind them, and on
   // gravel and cobble banks; rows of stepping stones across shallow streams. They are ground, so you walk round them
   // (or up the stones) and every view shows them alike
@@ -139,7 +141,9 @@ export function genChunk(cx,cy):Chunk{
       if(wet||dry)cc=bc;else if(fade<1&&BAY[((y&3)<<2)|(x&3)]>fade)cc=mix(cc,bc,.6);
       if(wet||dry)sd=2;}
     if(pd[c]<ROAD_HALF&&h>.4&&sl<1.6){cc=cobble(x,y,snowy);sd=2;occ[c]=Math.max(occ[c],5);} // a town's main streets: cobbled
-    else if(rd[c]<ROAD_HALF&&h>.4&&sl<1.6){const d=rd[c];cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0x9c8256:d<1?0x7e6744:mix(cc,0x947a52,.6);sd=2;occ[c]=Math.max(occ[c],5);}
+    else if(rd[c]<ROAD_HALF&&h>.4&&sl<1.6){const d=rd[c];
+      if(rw[c]<.65&&!snowy){cc=d<.55?mix(cc,0x8f7d52,.3):d<1.15?0x846b47:mix(cc,0x947a52,.45);} // a farm track: two ruts, grass between
+      else cc=snowy?(d<1?0xc9c6b8:0xd7d6cc):d<.45?0x9c8256:d<1?0x7e6744:mix(cc,0x947a52,.6);sd=2;occ[c]=Math.max(occ[c],5);}
     cc=mix(cc,n2>.5?0xffffff:0x000000,Math.abs(n2-.5)*.08+(r-.5)*.04);
     base[c]=cc;side[c]=sd;
     let l=1+(h>30||snowy?1.15:.8)*(ndl-L3.z);
@@ -237,7 +241,7 @@ export function genChunk(cx,cy):Chunk{
     {const ti=Math.floor(tx)-x0+WB,tj=Math.floor(ty)-y0+WB; // not in water, nor on its bank or a cut slope
       if(ti>=0&&tj>=0&&ti<WW&&tj<WW&&SD[tj*WW+ti]<2.6+SW[tj*WW+ti]*.3)continue;const wt=waterAt(tx,ty,h);if(wt&&(wt.wet||wt.ground<h-.3))continue;}
     if(stT>.45&&hp>.045)continue;
-    if(roadSegs.length&&roadDist(roadSegs,tx,ty)<2.6)continue;
+    if(roadSegs.length&&roadDist(roadSegs,tx,ty,5)<2.6)continue;
     if(pBld.length&&pBld.some(b=>tx>b.x0-2.6&&tx<b.x1+2.6&&ty>b.y0-2.6&&ty<b.y1+2.6))continue;
     if(pRoads.length&&nearRoad(tx,ty))continue;
     if(sets.length){const sa=settledAt(sets,tx,ty);if(sa&&(h32(hx,gy,55)>.06||(sa[0]===2&&!sa[2])))continue;} // the odd tree in fields and gardens, none on a square

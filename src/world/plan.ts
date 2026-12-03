@@ -287,14 +287,17 @@ function planTown(s:Site,reach:number):Plan{
   slots.sort((a,b)=>a[0]-b[0]);
   // the forges go along the longest main street after the first (the way out to the crafts)
   let n=0,k=0,forges=0;const crafts=mains<2?0:[...Array(mains-1).keys()].map(i=>i+1).sort((a,b)=>arcLen(out.fronts[b])-arcLen(out.fronts[a]))[0];
-  for(const[dist,fi,sp]of slots){if(n>=s.houses)break;const at=along(out.fronts[fi],sp);if(!at)continue;
-    for(const side of[1,-1]){if(n>=s.houses)break;k++;const q=h32(k,id,40);if(q<.06)continue;
-      const forge=fi===crafts&&forges<3&&dist>sr+8&&dist<sr+110,a=forge?2.8:2.1+q*.7,b=forge?2.2:2.5+h32(k,id,42)*.7;
+  // (once the houses are all placed, the walk goes on for the forges alone; a town whose crafts street has no room for
+  // any puts smaller ones along its other streets)
+  const plots=(craft:(fi:number)=>boolean,small=false)=>{for(const[dist,fi,sp]of slots){if(n>=s.houses&&forges>=3)break;const at=along(out.fronts[fi],sp);if(!at)continue;
+    for(const side of[1,-1]){k++;const q=h32(k,id,40);if(q<.06)continue;
+      const forge=craft(fi)&&forges<3&&dist>sr+8&&dist<sr+110;if(!forge&&n>=s.houses)continue;const a=forge?(small?2.3:2.8):2.1+q*.7,b=forge?(small?1.9:2.2):2.5+h32(k,id,42)*.7;
       const set=PAINT+EAVE+VERGE*.5+.05+h32(k,id,41)*.6,nx=-Math.sin(at[2])*side,ny=Math.cos(at[2])*side;
       const hs:Bld={x:at[0]+nx*(set+b),y:at[1]+ny*(set+b),a,b,rot:at[2]+(side>0?Math.PI:0),roof:ROOFS_V[(h32(k,id,44)*ROOFS_V.length)|0],wall:WALLS[(h32(k,id,45)*WALLS.length)|0],h:0,kind:forge?9:0,door:1};
       if(forge){hs.role='smithy';hs.roof=0x7c5a3e;}else if(dist<R*.55)hs.storeys=2;
       if(!fits(hs))continue;hs.h=Math.max(1,height(hs.x,hs.y));hs.on=fi;hs.at=sp;
-      if(place(hs)){if(forge)forges++;else n++;out.yards.push(hs.x+nx*1.2,hs.y+ny*1.2,a+1.6);}}}
+      if(place(hs)){if(forge)forges++;else n++;out.yards.push(hs.x+nx*1.2,hs.y+ny*1.2,a+1.6);}}}};
+  plots(fi=>fi===crafts);if(!forges)plots(fi=>fi>0&&fi!==crafts,true);
   // farmsteads out among the fields, between the main streets: farmhouse and barn either side of a yard
   const edge=Math.max(sr+30,...out.buildings.map(b=>Math.hypot(b.x-x,b.y-y)));
   for(let k=0;k<6;k++){const ang=a0+Math.PI/4+k*Math.PI/3+(h32(id,k,87)-.5)*.5,d=Math.min(edge+18+h32(id,k,88)*25,R+25),ux=Math.cos(ang),uy=Math.sin(ang),fx=x+ux*d,fy=y+uy*d;
