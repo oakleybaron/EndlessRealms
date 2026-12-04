@@ -11,8 +11,8 @@ import { h32 } from '../../core/noise';
 /** (Math.hypot is slow, and these loops run it for every pixel) */
 const hyp = (a: number, b: number) => Math.sqrt(a * a + b * b);
 /** the buckets round one (a grid 64 buckets wide), and whether a point (x, y) is nearer than d to anything in them */
-const NB = [-65, -64, -63, -1, 0, 1, 63, 64, 65];
-function crowded(bk: Map<number, number[][]>, k: number, x: number, y: number, d: number) {
+export const NB = [-65, -64, -63, -1, 0, 1, 63, 64, 65];
+export function crowded(bk: Map<number, number[][]>, k: number, x: number, y: number, d: number) {
   for (const o of NB) { const l = bk.get(k + o); if (l) for (const q of l) if (hyp(q[0] - x, q[1] - y) < d) return true; } return false; }
 
 export interface Spr { w: number; h: number; px: Uint32Array }

@@ -5,6 +5,8 @@ import {Shelf} from './glutil';
 import type {Tex} from './models';
 
 const SIZE=2048;
+/** how many times the atlas has started again */
+export const atlasGen={n:0};
 let tex:WebGLTexture|null=null;const shelf=new Shelf(SIZE,SIZE);const rects=new Map<Tex,[number,number,number,number]>();
 export function atlasTex():WebGLTexture{
   if(!tex){tex=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,tex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,SIZE,SIZE);
@@ -14,8 +16,10 @@ export function atlasTex():WebGLTexture{
 /** atlas rectangle [x, y, w, h] of a sprite, uploading it the first time it is seen */
 export function spriteRect(s:Tex):[number,number,number,number]{
   let r=rects.get(s);if(r)return r;
-  const p=shelf.place(s.w,s.h);
-  if(!p){console.warn('sprite atlas full');r=[0,0,1,1];rects.set(s,r);return r;}
+  let p=shelf.place(s.w,s.h);
+  // full: start the atlas again (what's still in use is packed again as it's next asked for; render/gl/fpvgl.ts rebuilds
+  // the near chunks' lists, which hold rects, when atlasGen.n changes). The sprites drawn twice fill it four times as fast
+  if(!p){shelf.x=shelf.y=shelf.rowH=0;rects.clear();atlasGen.n++;p=shelf.place(s.w,s.h);if(!p){r=[0,0,1,1];rects.set(s,r);return r;}}
   gl.bindTexture(gl.TEXTURE_2D,atlasTex());gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   gl.texSubImage2D(gl.TEXTURE_2D,0,p[0],p[1],s.w,s.h,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(s.px.buffer,s.px.byteOffset,s.w*s.h*4));
   r=[p[0],p[1],s.w,s.h];rects.set(s,r);return r;

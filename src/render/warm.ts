@@ -2,7 +2,7 @@
 // after load, so a first fight or a first camp doesn't stutter: the sprites a fight and a lair use (wolves, bandits'
 // looks, litter, loot, smoke) are drawn and, with WebGL2, put in the sprite atlas. The sound is readied on your first
 // touch (audio/sound.ts: browsers allow it only then).
-import { wolfSprite, banditSprite, propSprite, lootSprite, smokeSprite } from './cpu/sprites';
+import { wolfSprite, banditSprite, propSprite, lootSprite, smokeSprite, twiceFrame } from './cpu/sprites';
 import { spriteRect } from './gl/spriteatlas';
 import { app } from '../app/state';
 import type { Tex } from './gl/models';
@@ -19,7 +19,7 @@ function plan() {
 /** a little more of the warming each frame (about 2 ms) */
 export function warmStep() {
   if (!ready) { ready = true; plan(); } if (!jobs.length) return;
-  const t0 = performance.now();
-  while (jobs.length && performance.now() - t0 < 2) { const t = jobs.shift()!(); if (app.renderer === 'gl') spriteRect(t); }
+  const t0 = performance.now(); twiceFrame(2); // (the sprites drawn twice, render/cpu/sprites.js, in the same couple of milliseconds)
+  while (jobs.length && performance.now() - t0 < 2) { const t = jobs.shift()!(); if (app.renderer === 'gl') { spriteRect(t); const f = (t as Tex & { far?: Tex }).far; if (f) spriteRect(f); } }
 }
 export const warmLeft = () => jobs.length;

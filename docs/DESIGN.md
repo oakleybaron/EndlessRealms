@@ -502,11 +502,11 @@ with an old lighthouse, and villages outside the walls).
   yellow-green, dark grey-brown trunks forking into thick limbs; conifers in rows of needles. Each has a half-size
   copy, drawn once the tree is smaller on screen than its own pixels, so distant woods keep the look without
   shimmering. The Art rules button brings back the old ones to compare.
-- **Everything drawn twice** (review, not in the game: render/cpu/twice.ts): people, bandits and the wolf built from
+- **Everything drawn twice** (in the showcase with the art rules since 2026-12-04; render/cpu/twice.ts): people, bandits and the wolf built from
   one rig of lit parts, so every view, act and frame comes from the same shapes and new poses are cheap; hedges as
   the river trees; reeds, tufts, things, smoke, spray and the campfire; building walls and roofs at twice the
-  texels. Icons only doubled by machine so far; they want drawing by hand. References asked of the director: the
-  villagers' dress, a wolf, the houses' region and period.
+  texels; the campfire, smoke and spray. Far off, each is drawn from its half-size copy. Icons stay as they are until
+  they're drawn by hand. References asked of the director: the villagers' dress, a wolf, the houses' region and period.
 - **Trees of every age** (showcase only for now, world/chunkgen.ts TREE_AGE): woods grow in stands of about the same
   age, and within a stand there are saplings, young trees, mature ones and the odd giant (about half to one and two
   thirds of today's heights), so the canopy isn't one flat line; field-edge trees vary a little too. The rules on detail: small by default, detail at least two pixels where

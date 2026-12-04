@@ -4,12 +4,26 @@ import {TAU,mulberry32} from '../../core/math';
 import {h32} from '../../core/noise';
 import {art} from '../artrules';
 import {treeRiver,halve} from './trees';
+import {personTwice,banditTwice,wolfTwice,plantTwice,tuftTwice,hedgeTwice,lootTwice,propTwice,puffTwice,flameTwice} from './twice';
+import {FLAME} from '../models/settlement';
 
-// pixel-art tree sprites: by the art rules (render/artrules.ts; the showcase), the trees drawn twice (render/cpu/
-// trees.ts), each with its half-size copy as .far for drawing it small; otherwise the old ones
+// ── by the art rules (render/artrules.ts; the showcase) every sprite here is drawn twice (render/cpu/trees.ts,
+// render/cpu/twice.ts): twice the pixels for the same size in the world (.s = 2, for the few places that size a thing
+// by its pixels), and a half-size copy as .far, drawn once the sprite is smaller on screen than its own pixels
+// (render/cpu/trees.ts FAR_AT). Otherwise today's ones, below. Cached apart, so switching the rules back and forth
+// costs nothing the second time.
 const SPR=new Map(),TWICE=new Map();
+function twice(key,make,dyn){let s=TWICE.get(key);if(s)return s;if(dyn&&spent>budget)return null;const t0=performance.now();s=make();s.s=2;s.far=halve(s);s.far.s=1;TWICE.set(key,s);spent+=performance.now()-t0;return s;}
+// sprites drawn frame by frame (people, creatures, puffs, tufts, the flame) are drawn twice within a budget a frame:
+// past it, today's sprite stands in until a later frame (a village coming into view has hundreds of looks and poses).
+// Lists built once (a chunk's trees, hedges, plants) always get theirs. The renderers call twiceFrame each frame
+let spent=0,budget=Infinity;
+/** a new frame: ms more of drawing twice allowed (counted only while drawing) */
+export function twiceFrame(ms){spent=0;budget=ms;}
+/** the campfire's flame, frame k (render/models/settlement.ts FLAME) */
+export function flameSprite(k){return art.rules&&twice('fl'+k,()=>flameTwice(k),1)||FLAME[k];}
 export function treeSprite(kind,color,variant){
-  if(art.rules){const key=kind*1e8+color*4+variant;let s=TWICE.get(key);if(s)return s;s=treeRiver(kind,color,variant);s.far=halve(s);TWICE.set(key,s);return s;}
+  if(art.rules)return twice('t'+kind+','+color+','+variant,()=>treeRiver(kind,color,variant));
   const key=kind*1e8+color*4+variant;let s=SPR.get(key);if(s)return s;
   const R=mulberry32(kind*977+variant*131+(color&0xffff)+7);const conif=(kind&1)===0,snowy=kind>=2;
   const BARK=0x553b27,BARKL=0x7a5a3c,BARKD=0x3c2a1c;
@@ -39,6 +53,8 @@ export function treeSprite(kind,color,variant){
   const arr=new Uint32Array(w*h);for(let i=0;i<w*h;i++)arr[i]=bufp[i]||0;s={w,h,px:arr};SPR.set(key,s);return s;
 }
 export function hedgeSprite(v){
+  if(art.rules){const tw=twice('h'+v,()=>hedgeTwice(v),0);if(tw)return tw;}
+
   const key=-(500+v);let s=SPR.get(key);if(s)return s;const R=mulberry32(v*71+9),w=44,h=40,b=new Uint32Array(w*h),base=[0x3e4e2a,0x4a5a32,0x4f5f34,0x5a6a3a][v&3];
   const blobs=[];for(let i=0;i<11;i++)blobs.push([5+R()*(w-10),11+R()*(h-19),7+R()*6]);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let best=-1,bx=0,by=0,br=1;for(const[cx,cy,r]of blobs){const d=Math.hypot(x+.5-cx,y+.5-cy)/r;if(d<1&&1-d>best){best=1-d;bx=cx;by=cy;br=r;}}
@@ -53,6 +69,8 @@ export function hedgeSprite(v){
   s={w,h,px:b};SPR.set(key,s);return s;}
 export const TUFT=[[0x8fa452,0x6f8640,0xaabd68],[0xa3a65e,0x828a46,0xbcbf78],[0x6b8a3c,0x4f6a2e,0x86a64e],[0xc9c29a,0xa39c6e,0xe2dbb6],[0x6a4f80,0x4c3a62,0x8f6aa6]];
 export function tuftSprite(cls,variant){
+  if(art.rules){const tw=twice('u'+cls+','+variant,()=>tuftTwice(cls,variant),1);if(tw)return tw;}
+
   const key=-(cls*8+variant+1);let s=SPR.get(key);if(s)return s;
   const R=mulberry32(cls*53+variant*7+3),pal=TUFT[cls],w=11,h=cls===3?12:cls===4?7:9,b=new Uint32Array(w*h);
   if(cls===4){for(let y=0;y<h;y++)for(let x=0;x<w;x++){const d=Math.hypot((x+.5-w/2)/(w/2),(y+.5-h)/h);if(d>1||R()<.15)continue;b[y*w+x]=abgr(y>h-3?0x55663a:pal[R()<.3?2:R()<.5?1:0]);}}
@@ -64,6 +82,8 @@ export function tuftSprite(cls,variant){
 /** plants by the water (world/chunk.ts PLANT): 0 reeds, 1 cattails (reeds with brown seed heads), 2 a few stones */
 export const REED=[0x6f7f3a,0x58682e,0x8f9a52],REEDTIP=[0xb2a868,0xc4b67a],STONE=[0x8a8d88,0x75776f,0xa6a69c];
 export function plantSprite(kind,variant){
+  if(art.rules)return twice('p'+kind+','+variant,()=>plantTwice(kind,variant));
+
   const key=-(1000+kind*8+variant);let s=SPR.get(key);if(s)return s;
   const R=mulberry32(kind*131+variant*17+5);let w,h,b;
   if(kind===2){ // stones: two to four rounded pebbles, lit from the upper left
@@ -87,6 +107,8 @@ export const SKIN=[0xf0c8a0,0xd9a878,0xb07d52,0x8a5a3a],HAIR=[0x3a2a1e,0x5a3a22,
 export const TUNIC=[0x6a7a3a,0x8a4a32,0x4a5a7a,0x9a8a5a,0x6a5a4a,0x7a3a3a,0x5a6a6a,0xb0a080],LEGS=[0x4a3a2a,0x5a4a3a,0x3a3a3a,0x6a5a40];
 export const CLOAK=[0x6a5a4a,0x5a5a5a,0x7a6a50,0x4a4a5a],SHOE=0x33261a,WOOD=0x7a5634,IRON=0x6a6e72;
 export function personSprite(look,cold,view,act,frame){
+  if(art.rules){const tw=twice(`m${look},${cold?1:0},${view},${act},${frame}`,()=>personTwice(look,!!cold,view,act,frame),1);if(tw)return tw;}
+
   const key=-(2e9+((look%4096)*2+(cold?1:0))*64+view*8+act*2+frame);let s=SPR.get(key);if(s)return s;
   if(view===3){const r=personSprite(look,cold,2,act,frame),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
   const w=12,h=24,b=new Uint32Array(w*h),q=k=>h32(look,k,97);
@@ -140,6 +162,8 @@ function outlineIn(b,w,h){const src=b.slice();
 // frames of a hit), 1 pale
 export const FUR=0x7a7266,FUR_D=0x4e4840,FUR_L=0xa8a090,EYE=0xe0c040,NOSE=0x2a2622;
 export function wolfSprite(view,pose,frame,hurt){
+  if(art.rules){const tw=twice(`w${view},${pose},${frame},${hurt===true?1:hurt||0}`,()=>wolfTwice(view,pose,frame,hurt===true?1:hurt||0),1);if(tw)return tw;}
+
   hurt=hurt===true?1:hurt||0;const key=-(3e9+view*64+pose*12+frame*3+hurt);let s=SPR.get(key);if(s)return s;
   if(view===3){const r=wolfSprite(2,pose,frame,hurt),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
   const side=view===2,w=side?22:12,h=pose===3?7:12,b=new Uint32Array(w*h);
@@ -169,6 +193,8 @@ export function wolfSprite(view,pose,frame,hurt){
 // bands, a lock). Billboards like the people.
 export const LEATHER=0x6e4a2c,LEATHER_D=0x4c321e,BLANKET=0x8a3a32,BLANKET_L=0xa85a48,CLOTH=0xb8a880,CLOTH_D=0x8e7f5c,PLANK=0x7a5634,PLANK_D=0x5a3e24,BAND=0x55585c,BRASS=0xc8a24a;
 export function lootSprite(kind){
+  if(art.rules&&kind!=='remains')return twice('l'+kind,()=>lootTwice(kind));
+
   if(kind==='remains')return propSprite('remains');
   const key=-(4e9+(kind==='pack'?1:kind==='bundle'?2:3));let s=SPR.get(key);if(s)return s;
   const w=kind==='bundle'?8:12,h=kind==='bundle'?6:kind==='pack'?8:9,b=new Uint32Array(w*h);
@@ -184,6 +210,8 @@ export function lootSprite(kind){
 export const BONE=0xe6dcc0,BONE_D=0xa89e84,HIDE=0x8a6440,HIDE_D=0x5e4430,RIB=0xd8ccb0,FLESH=0x8a3a30;
 export const PROP_H={bones:.22,skull:.28,carcass:.6,log:.32,barrel:.95,crate:.72,remains:.42};
 export function propSprite(kind){
+  if(art.rules){const tw=twice('r'+kind,()=>propTwice(kind),0);if(tw)return tw;}
+
   const K=['bones','skull','carcass','log','barrel','crate','remains'].indexOf(kind),key=-(4.1e9+K);let s=SPR.get(key);if(s)return s;
   const dims=[[8,3],[5,4],[16,6],[10,3],[5,7],[6,6],[9,5]][K],w=dims[0],h=dims[1],b=new Uint32Array(w*h);
   const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};
@@ -200,9 +228,9 @@ export function propSprite(kind){
 // ── smoke from a camp's fire (render/people.ts lairSights), seen from afar: a grey puff in three tones thinning to
 // its edge by ordered dither, 10×10, three looks
 const BAY4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
-export function smokeSprite(k){return puffSprite(-(4.2e9+k),77+k,[0xd2cec6,0xb0aca4,0x9a968e,0x7e7a74]);}
+export function smokeSprite(k){if(art.rules){const tw=twice('s'+k,()=>puffTwice('smoke',k),1);if(tw)return tw;}return puffSprite(-(4.2e9+k),77+k,[0xd2cec6,0xb0aca4,0x9a968e,0x7e7a74]);}
 /** a puff of spray at the foot of a falls (render/spray.ts): the smoke's shape in the water's ramp, the lit side up */
-export function mistSprite(k){return puffSprite(-(4.25e9+k),131+k,[0xf0f5f4,0xdfeaea,0xdfeaea,0xb4cacc]);} // (render/artrules.ts FALL_RAMP: white, pale, light)
+export function mistSprite(k){if(art.rules){const tw=twice('i'+k,()=>puffTwice('mist',k),1);if(tw)return tw;}return puffSprite(-(4.25e9+k),131+k,[0xf0f5f4,0xdfeaea,0xdfeaea,0xb4cacc]);} // (render/artrules.ts FALL_RAMP: white, pale, light)
 // a round puff (10×10) thinned toward its edge by ordered dither (pixel-vfx-codex: not random grain), cols: the core's
 // top and bottom, the body, the rim
 function puffSprite(key,seed,cols){
@@ -216,6 +244,8 @@ function puffSprite(key,seed,cols){
 // 1 sword raised (about to strike: the tell), 2 striking, 3 lying dead (24×7), 4 standing about; hurt: 2 white, 1 pale
 export const STEEL=0xc4c8ce,STEEL_D=0x8a9098,MASK=0x2e2a26;
 export function banditSprite(look,view,pose,frame,hurt){
+  if(art.rules){const tw=twice(`b${look},${view},${pose},${frame},${hurt===true?1:hurt||0}`,()=>banditTwice(look,view,pose,frame,hurt===true?1:hurt||0),1);if(tw)return tw;}
+
   hurt=hurt===true?1:hurt||0;const key=-(4.3e9+(((look%512)*4+view)*48+pose*6+frame*3+hurt));let s=SPR.get(key);if(s)return s;
   if(view===3){const r=banditSprite(look,2,pose,frame,hurt),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
   const q=k=>h32(look,k,97),tint=c=>hurt===2?0xffffff:hurt?mix(c,0xffe0d0,.55):c;

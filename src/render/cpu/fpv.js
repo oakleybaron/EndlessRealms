@@ -10,15 +10,15 @@ import {SHIPS} from '../../game/ships';
 import {CLOUD} from './clouds';
 import {H,S,W,bctx,buf,img,img32,vctx,zb,wkind,wlev} from './display';
 import {millInfo} from './mills';
-import {BLADE,BLD,STOCK,buildHouse,millBlades,faceLight} from './models';
+import {BLADE,BLD,STOCK,buildHouse,millBlades,faceLight,checkBuildings} from './models';
 import {game} from '../../game/state';
-import {settlementFaces,FLAME,FIRE_OFFSET} from '../models/settlement';
+import {settlementFaces,FIRE_OFFSET} from '../models/settlement';
 import {constructionSites} from '../models/construction';
 import {CALM,CEDGE,CLS,CLW,FOAM,FOAM2,FOGC,FOUND,GLINT,RIVC,SKYH,SKYT,WC,WLINE} from './palette';
 import {shipPolys} from './ships';
-import {hedgeSprite,plantSprite,treeSprite,tuftSprite} from './sprites';
+import {hedgeSprite,plantSprite,treeSprite,tuftSprite,flameSprite,twiceFrame} from './sprites';
 import {FAR_AT} from './trees';
-/** a tree drawn twice, at its half size when it's drawn small (render/cpu/trees.ts FAR_AT) */
+/** a sprite drawn twice, at its half size when it's drawn small (render/cpu/trees.ts FAR_AT) */
 const farOf=(sp,hs)=>sp.far&&hs<sp.h*FAR_AT?sp.far:sp;
 import {peopleNear,PERSON_H,lairSights} from '../people';
 import {CM,CS,CSH} from '../../world/chunk';
@@ -117,6 +117,7 @@ function reflectFPV(hz,f,t){
 }
 const SW=[0,0],CREST=abgr(FALL_RAMP[FW.PALE]),SKYHA=abgr(SKYH);
 export function renderFPV(overlay=null){
+  twiceFrame(6); // (render/cpu/sprites.js: sprites drawn twice within a budget a frame)
   const{fx,fy,rx,ry,f,hz}=perspFrame(W,H);
   RF=f;RFX=fx;RFY=fy;RRX=rx;RRY=ry;RHZ=hz;
   const t=clock.time,cox=Math.floor(t*7),coy=Math.floor(t*3.2),ring=t*.3,tq=Math.floor(t*3);
@@ -223,6 +224,7 @@ export function renderFPV(overlay=null){
   }
   // buildings within range, as textured 3D models (the most recently drawn kept: at least 220, more while more are in view)
   let bldSeen=0;const b0x=Math.floor((cam.x-BUILD_R)/CS),b1x=Math.floor((cam.x+BUILD_R)/CS),b0y=Math.floor((cam.y-BUILD_R)/CS),b1y=Math.floor((cam.y+BUILD_R)/CS);
+  checkBuildings(); // (built by the other art rules: drop them)
   for(let cy=b0y;cy<=b1y;cy++)for(let cx=b0x;cx<=b1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.bld.length)continue;const Bl=ch.bld;
     for(let i=0;i<Bl.length;i+=11){const ox=dX(Bl[i]-cam.x),oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d>BUILD_R)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
       if(cam.closeView&&d+Math.hypot(Bl[i+2],Bl[i+3])<cam.closeView.cut)continue; // wholly nearer than the close view's cut, like the trees
@@ -285,7 +287,7 @@ export function renderFPV(overlay=null){
     PPL.push(p.tex);list.push(d,sx,hz+(cam.z-p.z)*sc,(p.h??1)*sc,500,0,PPL.length-1,p.x,p.y);}
   const n=list.length/9,ord=new Int32Array(n).map((_,i)=>i);ord.sort((a,b)=>list[b*9]-list[a*9]);
   for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
-    const sp=kind===500?PPL[list[q+6]]:kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):farOf(treeSprite(kind,col,vr),hs),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
+    const sp=farOf(kind===500?PPL[list[q+6]]:kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?flameSprite(list[q+6]):kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),hs),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
     const X0=Math.max(0,Math.ceil(x0)),X1=Math.min(W-1,Math.floor(x0+ws)),Y0=Math.max(0,Math.ceil(y0)),Y1=Math.min(H-1,Math.floor(by));if(X1<X0||Y1<Y0)continue;
     const fg=d>70?Math.pow((d-70)/(FAR-70),1.25):0,wx=(list[q+7]|0)+OFF,wy=(list[q+8]|0)+OFF,fade=(kind<100||kind===200)&&d<FADE1?clamp((d-FADE0)/(FADE1-FADE0),0,1):1;
     const cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;

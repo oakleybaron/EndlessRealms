@@ -496,7 +496,15 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   system (`lookOf`, the same hashes as personSprite). Hedges as the river trees (masses packed with leaf clumps);
   reeds, tufts, puffs, the campfire's flame; `wallTwice` and `roofTwice` the building textures at `TX2` = 24 texels
   a unit (render/cpu/models.js wallTex and roofTex, now exported for the sheet); `iconTwice` doubles an icon by
-  Scale2x only. Not used by either renderer yet.
+  Scale2x only (not used).
+- In the showcase with the art rules: render/cpu/sprites.js returns them (`twice`: cached apart, `.s` = 2 for the few
+  things sized by their pixels, render/people.ts `pxH`; `.far` the half-size copy). Sprites drawn frame by frame
+  (people, creatures, puffs, tufts, the flame) are drawn twice within a budget of generation time a frame
+  (`twiceFrame`, set by both renderers and render/warm.ts), today's sprite standing in until then; a chunk's lists
+  always get theirs. Far copies: GL near-chunk lists carry a second rect (trees, hedges, plants), dynamic billboards
+  pick on the CPU side (fpvgl.ts `farRect`), the CPU view `farOf`. wallTex/roofTex return the twice textures and the
+  gable's uv follows (`TXA`); switching the rules drops built houses (GL `bldMeshes`, CPU `checkBuildings`). The
+  sprite atlas starts again when full (spriteatlas.ts `atlasGen`; fpvgl.ts rebuilds the near chunks' lists).
 - `render/spray.ts`: finds falls' feet near you every half second from the loaded chunks (neighbouring fresh-water
   squares whose levels differ by more than `CLIFF_SLOPE`), and keeps a fixed pool of mist puffs (`mistSprite`,
   render/cpu/sprites.js, the smoke's dithered puff in the water's ramp) and droplets; render/people.ts draws them,

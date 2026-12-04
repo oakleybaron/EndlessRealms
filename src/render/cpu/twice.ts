@@ -8,7 +8,7 @@
 import { mix } from '../../core/color';
 import { mulberry32 } from '../../core/math';
 import { h32 } from '../../core/noise';
-import { band, bayAt, ramp5, ramp6, pack, selOut, STEPS, STEPS6 } from './trees';
+import { band, bayAt, ramp5, ramp6, pack, selOut, STEPS, STEPS6, crowded, NB } from './trees';
 import type { Spr } from './trees';
 import { SKIN, HAIR, TUNIC, LEGS, CLOAK, SHOE, WOOD, IRON, FUR, FUR_D, FUR_L, EYE, NOSE, STEEL, MASK } from './sprites';
 
@@ -16,22 +16,23 @@ import { SKIN, HAIR, TUNIC, LEGS, CLOAK, SHOE, WOOD, IRON, FUR, FUR_D, FUR_L, EY
 type V3 = [number, number, number];
 /** a part of a figure: where it covers (and its surface's facing there), its ramp, how near it is (z), a shift in
  *  its shading (tone), an override of its ramp by place (a belt across a tunic), no shadow line round it (line) */
-export interface Part { hit: (x: number, y: number) => V3 | null; ramp: number[]; z: number; tone?: number; over?: (x: number, y: number, n: V3) => number[] | undefined; line?: boolean; soft?: number }
+export interface Part { hit: (x: number, y: number) => V3 | null; ramp: number[]; z: number; tone?: number; over?: (x: number, y: number, n: V3) => number[] | undefined; line?: boolean; soft?: number; bb?: number[] }
 const L: V3 = [-.55, -.62, .56];
 /** a capsule from a to b, its radius r0 at a narrowing (or widening) to r1 at b: lit as a tube */
 export function cap(ax: number, ay: number, bx: number, by: number, r0: number, r1: number, ramp: number[], z: number, o: Partial<Part> = {}): Part {
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-6;
-  return { ramp, z, ...o, hit: (x, y) => {
+  const R = Math.max(r0, r1);
+  return { ramp, z, ...o, bb: [Math.min(ax, bx) - R, Math.min(ay, by) - R, Math.max(ax, bx) + R, Math.max(ay, by) + R], hit: (x, y) => {
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), r = r0 + (r1 - r0) * t, px = x - (ax + dx * t), py = y - (ay + dy * t), d2 = px * px + py * py;
     if (d2 > r * r) return null; const nx = px / r, ny = py / r; return [nx, ny, Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny))]; } };
 }
 /** an ellipse: lit as a ball */
 export function ell(cx: number, cy: number, rx: number, ry: number, ramp: number[], z: number, o: Partial<Part> = {}): Part {
-  return { ramp, z, ...o, hit: (x, y) => { const nx = (x - cx) / rx, ny = (y - cy) / ry, d = nx * nx + ny * ny; return d > 1 ? null : [nx, ny, Math.sqrt(1 - d)]; } };
+  return { ramp, z, ...o, bb: [cx - rx, cy - ry, cx + rx, cy + ry], hit: (x, y) => { const nx = (x - cx) / rx, ny = (y - cy) / ry, d = nx * nx + ny * ny; return d > 1 ? null : [nx, ny, Math.sqrt(1 - d)]; } };
 }
 /** a flat face (a box's side), facing n */
 export function face(x0: number, y0: number, x1: number, y1: number, ramp: number[], z: number, n: V3 = [0, 0, 1], o: Partial<Part> = {}): Part {
-  return { ramp, z, ...o, hit: (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 ? n : null };
+  return { ramp, z, ...o, bb: [x0, y0, x1, y1], hit: (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 ? n : null };
 }
 /** a part cut to where keep says */
 export const clip = (p: Part, keep: (x: number, y: number) => boolean): Part => ({ ...p, hit: (x, y) => keep(x, y) ? p.hit(x, y) : null });
@@ -42,7 +43,7 @@ export function rig(w: number, h: number, parts: Part[], pix: [number, number, n
   const b: (number | undefined)[] = new Array(w * h), who = new Int16Array(w * h).fill(-1);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let best = -1, bz = -1e9, bn: V3 = [0, 0, 1];
-    for (let i = 0; i < parts.length; i++) { const p = parts[i]; if (p.z <= bz) continue; const n = p.hit(x + .5, y + .5); if (n) { best = i; bz = p.z; bn = n; } }
+    for (let i = 0; i < parts.length; i++) { const p = parts[i], q = p.bb; if (p.z <= bz || q && (x + .5 < q[0] || x + .5 > q[2] || y + .5 < q[1] || y + .5 > q[3])) continue; const n = p.hit(x + .5, y + .5); if (n) { best = i; bz = p.z; bn = n; } } // (each part's box first: most pixels miss most parts)
     if (best < 0) continue; const p = parts[best], f = p.soft ?? 1, v = (f * (bn[0] * L[0] + bn[1] * L[1]) + bn[2] * L[2] + (1 - f) * .25 - .5) * .62 + (p.tone ?? 0); // (soft: a rounder part lit flatter, so a face turned from the light isn't lost in shadow)
     const ramp = p.over?.(x + .5, y + .5, bn) ?? p.ramp; b[y * w + x] = ramp[band(v, STEPS, bayAt(x, y), 0)]; who[y * w + x] = best; } // (no dither: at this size the bands stay clean)
   // shadow lines: a farther part next to a nearer one darkens along the edge (deepest where the nearer one's shadow falls: below, right)
@@ -256,13 +257,14 @@ export function hedgeTwice(v: number): Spr {
   for (let i = 0; i < 5; i++) { const r = 13 + R() * 6, x = 16 + i * 14 + (R() - .5) * 8; M.push([Math.max(r * .7, Math.min(w - r * .7, x)), 34 + (R() - .5) * 8, r]); }
   M.sort((p, q) => q[1] - p[1]);
   const inM = (x: number, y: number) => y < 76 && M.some(([cx, cy, r]) => hyp2(x - cx, (y - cy) * 1.1) < r);
-  const cl: number[][] = []; for (let t = 0; t < 9000 && cl.length < 520; t++) { const x = 1 + R() * (w - 2), y = 1 + R() * 76; if (!inM(x, y) || cl.some(([px, py]) => hyp2(px - x, py - y) < 3.4)) continue; cl.push([x, y, 2.3 + R() * 1.3]); }
+  const cl: number[][] = [], bk = new Map<number, number[][]>(), key = (x: number, y: number) => Math.floor(x / 8) + Math.floor(y / 8) * 64; // (clumps in 8-pixel buckets: each pixel looks at the few round it)
+  for (let t = 0; t < 9000 && cl.length < 520; t++) { const x = 1 + R() * (w - 2), y = 1 + R() * 76; if (!inM(x, y) || crowded(bk, key(x, y), x, y, 3.4)) continue; const c = [x, y, 2.3 + R() * 1.3]; cl.push(c); (bk.get(key(x, y)) ?? bk.set(key(x, y), []).get(key(x, y))!).push(c); }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (y >= 74) { if (y < 78 && x > 5 && x < 83 && (h32(x >> 1, 7, v + 31) > .7 || y < 75)) b[y * w + x] = h32(x >> 1, 7, v + 31) > .7 ? 0x4a3826 : RAMP[0]; continue; } // stems and the shadow at the foot
     let m: number[] | null = null, md = 0;
     for (const q of M) { const dx = x + .5 - q[0], dy = (y + .5 - q[1]) * 1.1, e = hyp2(dx, dy); if (e >= q[2] * 1.16) continue; const r = q[2] * (1 + .1 * Math.sin(Math.atan2(dy, dx) * 6 + q[0])), d = e / r; if (d < 1.06) { m = q; md = d; break; } }
     if (!m) continue;
-    let cb = -1, ccx = 0, ccy = 0, cr = 1; for (const [px, py, r] of cl) { const d = hyp2(x + .5 - px, y + .5 - py) / r; if (d < 1 && 1 - d > cb) { cb = 1 - d; ccx = px; ccy = py; cr = r; } }
+    let cb = -1, ccx = 0, ccy = 0, cr = 1; const k0 = key(x, y); for (const o of NB) { const l = bk.get(k0 + o); if (l) for (const [px, py, r] of l) { const d = hyp2(x + .5 - px, y + .5 - py) / r; if (d < 1 && 1 - d > cb) { cb = 1 - d; ccx = px; ccy = py; cr = r; } } }
     if (md > .92 && cb < 0) continue;
     const lm = -((x + .5 - m[0]) / m[2] * .66 + (y + .5 - m[1]) / m[2] * .75), lc = cb < 0 ? -1 : -((x + .5 - ccx) / cr * .66 + (y + .5 - ccy) / cr * .75);
     let shade = 0; for (const q of M) { if (q === m) break; const d = hyp2(x + .5 - q[0], (y + .5 - q[1]) * 1.1) / q[2]; if (d < 1.3) shade = Math.max(shade, (1.3 - d) * .5); }
@@ -404,7 +406,7 @@ export function wallTwice(ws: string, lenU: number, hTop: number, hWall: number,
     const ry = y1 - Math.round(dh * .45); set(x0 + dw - 5, ry, 0xc9a24a); set(x0 + dw - 6, ry + 1, 0xc9a24a); set(x0 + dw - 4, ry + 1, 0x8a6c2a); set(x0 + dw - 5, ry + 2, 0x8a6c2a); }
   return { w, h, px };
 }
-export function roofTwice(rs: string, col: number, lenU: number, slope: number, seed: number) {
+export function roofTwice(rs: string, col: number, lenU: number, slope: number, seed: number, snow: number | boolean = 0) {
   const T = TX2, w = Math.max(8, Math.round(lenU * T)), h = Math.max(8, Math.round(slope * T)), px = new Int32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let c: number;
     if (rs === 'thatch') { // strands in courses; each course's ragged lower edge shades the one below
@@ -417,6 +419,8 @@ export function roofTwice(rs: string, col: number, lenU: number, slope: number, 
     else { // curved clay tiles: each column of tiles a half round, courses shading the one below
       const RH = 8, row = Math.floor(y / RH), ry = y % RH, bx = x % 8, bi = x >> 3, t = mix(col, h32(bi, row + seed, 65) > .5 ? 0xffffff : 0x000000, .07);
       const prof = [-.36, -.08, .14, .2, .1, -.04, -.2, -.42][bx]; c = lit(t, prof); if (ry < 2) c = lit(t, prof - .3); else if (ry === RH - 1) c = lit(t, prof + .1); if (y < 3) c = mix(col, 0x1b2346, .3); }
+    // snow lies over the courses, thinning to a ragged edge at the eaves, the courses' shadows showing faintly through
+    if (snow && y < h - 4 - ((h32(x >> 1, seed, 16) * 5) | 0)) { const sh = (y % 8) < 2 ? .1 : 0; c = mix(0xeef1f0, 0xc4cfd8, h32(x >> 2, y >> 2, seed + 66) * .5 + sh); }
     px[y * w + x] = c; }
   return { w, h, px };
 }

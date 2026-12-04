@@ -21,6 +21,9 @@ declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 export const PERSON_H=1.75;
 /** a wolf at the shoulder, units */
 export const WOLF_H=.95;
+/** a sprite's height in today's pixels (a sprite drawn twice, render/cpu/sprites.js, has twice as many: .s = 2), for
+ *  the things sized by their pixels (a dead bandit, a wolf lying down, a chest a pixel as big as a wolf's) */
+const pxH=(t:Tex)=>t.h/((t as Tex&{s?:number}).s??1);
 /** a person or creature to draw: where, its sprite, and how tall it stands (a person PERSON_H) */
 export interface Shown { x:number; y:number; z:number; tex:Tex; h?:number }
 /** people within r of (x, y) at time t, as seen along the camera's forward (fx, fy) and right (rx, ry) */
@@ -39,9 +42,9 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
     const cx=nearX(lx,x),cy=ly;if(Math.abs(cx-x)>r||Math.abs(cy-y)>r)continue;const z=groundAt(cx,cy);if(z===null)continue;const hurt=c.hurt<.05?2:c.hurt<.15?1:0;
     const dx=Math.cos(c.yaw),dy=Math.sin(c.yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
     if(c.kind==='bandit'){const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:c.state==='rest'?4:0,tex=banditSprite(c.look??0,view,pose,Math.floor(c.anim*1.4)&1,hurt);
-      out.push({x:cx,y:cy,z,tex,h:PERSON_H*tex.h/24});continue;}
+      out.push({x:cx,y:cy,z,tex,h:PERSON_H*pxH(tex)/24});continue;}
     const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:0,tex=wolfSprite(view,pose,Math.floor(c.anim*1.6)&1,hurt);
-    out.push({x:cx,y:cy,z,tex,h:WOLF_H*tex.h/12});}
+    out.push({x:cx,y:cy,z,tex,h:WOLF_H*pxH(tex)/12});}
   if(__ADVENTURE__)for(const b of fxShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sparks, debris, numbers (render/fx.ts)
   if(__SHOWCASE__&&art.rules)for(const b of sprayShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // spray at the foot of falls (render/spray.ts)
   // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels
@@ -49,7 +52,7 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
     out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});}
   // things to search (game/loot.ts) that aren't a body: a pack, a bundle, a chest (a pixel about as big as a wolf's)
   for(const k of containers){if(k.creature!==undefined)continue;const kx=nearX(k.x,x);if(Math.abs(kx-x)>r||Math.abs(k.y-y)>r)continue;const z=groundAt(kx,k.y);if(z===null)continue;
-    const tex=lootSprite(k.kind);out.push({x:kx,y:k.y,z,tex,h:k.kind==='remains'?PROP_H.remains:tex.h*WOLF_H/12});}
+    const tex=lootSprite(k.kind);out.push({x:kx,y:k.y,z,tex,h:k.kind==='remains'?PROP_H.remains:pxH(tex)*WOLF_H/12});}
   return out;
 }
 /** what shows from afar (both renderers draw it past the people's reach): each live camp's fire, and its smoke rising

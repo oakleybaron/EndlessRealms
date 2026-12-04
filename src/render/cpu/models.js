@@ -6,16 +6,23 @@ import {h32} from '../../core/noise';
 import {height} from '../../world/terrain';
 import {L3} from '../../world/sun';
 import {buildFort} from './forts';
+import {art} from '../artrules';
+import {wallTwice,roofTwice,TX2} from './twice';
 
 // ── 3D buildings: pixel-art textured walls and roofs, rasterised with a depth buffer
 const TX=12; // texels per world unit
+/** texels a unit of the walls and roofs: by the art rules drawn twice (render/cpu/twice.ts wallTwice, roofTwice) */
+const TXA=()=>art.rules?TX2:TX;
+let bldArt=art.rules;
+/** the models were built by the other rules: drop them (render/cpu/fpv.js asks each frame) */
+export function checkBuildings(){if(art.rules!==bldArt){bldArt=art.rules;BLD.clear();}}
 export const BLD=new Map();
 function styleOf(wall,roof){
   const ws=(wall===0x9d9a90||wall===0xa3a096)?'stone':wall===0x9a7652?'log':wall===0xb7a07c?'plank':(wall===0x8a4a32||wall===0x9a7a52)?'barn':(wall===0xe9e5da||wall===0xe6e0d0)?'white':'timber';
   const rs=roof===0x5b5e68?'slate':(roof===0xb08f52||roof===0x7d7f86||roof===0x6e6a62)?'thatch':(roof===0x7c5a3e||roof===0x8a6a48||roof===0x6e5440)?'shingle':'tile';
   return[ws,rs];
 }
-export function wallTex(ws,lenU,hTop,hWall,o){ // o: {door,windows,gable,church,tower,seed,shutter,storeys}
+export function wallTex(ws,lenU,hTop,hWall,o){if(art.rules)return wallTwice(ws,lenU,hTop,hWall,o); // o: {door,windows,gable,church,tower,seed,shutter,storeys}
   const w=Math.max(4,Math.round(lenU*TX)),h=Math.max(4,Math.round(hTop*TX)),px=new Int32Array(w*h),R=mulberry32(o.seed);
   const gTop=Math.round((hTop-hWall)*TX); // rows above the eaves (gable)
   const plinth=Math.round(.35*TX);
@@ -63,7 +70,7 @@ export function wallTex(ws,lenU,hTop,hWall,o){ // o: {door,windows,gable,church,
     rect(x0-1,y1-dh-1,x0+dw+1,y1-dh,0x3e2c1e);for(const hy of[.25,.7])rect(x0,y1-dh+Math.round(dh*hy),x0+dw-2,y1-dh+Math.round(dh*hy)+1,0x2b2b2b);set(x0+dw-3,y1-Math.round(dh*.45),0xc9a24a);}
   return{w,h,px};
 }
-export function roofTex(rs,col,lenU,slope,snow,seed){
+export function roofTex(rs,col,lenU,slope,snow,seed){if(art.rules)return roofTwice(rs,col,lenU,slope,seed,snow);
   const w=Math.max(4,Math.round(lenU*TX)),h=Math.max(4,Math.round(slope*TX)),px=new Int32Array(w*h);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let c;const n=h32(x+seed,y,11);
     if(rs==='thatch'){const band=y%7;c=mix(0xb59656,0x9c7f45,n*.7);if(h32(x,seed,12)>.7)c=mix(c,0xc9ad6c,.5);if(band===6)c=0x7c6436;if(y<3)c=0x7a6236;if(y>=h-2)c=0x6e5830;}
@@ -126,7 +133,7 @@ export function buildHouse(B){
   for(const su of[1,-1]){ // gable ends
     const t=wallTex(ws,2*b,zr-h,WH,{gable:1,windows:church||kind===3?0:1,door:church&&su===1,bigdoor:kind===3,church,seed:seed+su*29,shutter,red:wall===0x8a4a32,storeys:tall?2:1}),tw=t.w,th=t.h;
     const p0=Pt(su*a,su*b,h),p1=Pt(su*a,-su*b,h),pr=Pt(su*a,0,zr);
-    face([p0,p1,[p1[0],p1[1],zw],[pr[0],pr[1],zr],[p0[0],p0[1],zw]],[[0,th],[tw,th],[tw,th-WH*TX],[tw/2,0],[0,th-WH*TX]],t,[U[0]*su,U[1]*su,0]);}
+    face([p0,p1,[p1[0],p1[1],zw],[pr[0],pr[1],zr],[p0[0],p0[1],zw]],[[0,th],[tw,th],[tw,th-WH*TXA()],[tw/2,0],[0,th-WH*TXA()]],t,[U[0]*su,U[1]*su,0]);}
   const sl=Math.hypot(b+o,zr-ze),rt0=roofTex(rs,roof,2*a+2*o,sl,snow,seed),rw=rt0.w,rh=rt0.h,pitch=(zr-ze)/(b+o),nn=Math.hypot(pitch,1);
   for(const sv of[1,-1]){const p0=Pt(-(a+o)*sv,sv*(b+o),ze),p1=Pt((a+o)*sv,sv*(b+o),ze),p2=Pt((a+o)*sv,0,zr),p3=Pt(-(a+o)*sv,0,zr);
     roofSlab(face,[p0,p1,p2,p3],[[0,rh],[rw,rh],[rw,0],[0,0]],rt0,[V[0]*sv*pitch/nn,V[1]*sv*pitch/nn,1/nn],roof);}

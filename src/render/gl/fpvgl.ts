@@ -12,9 +12,10 @@ import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
 import {FAR_AT} from '../cpu/trees';
 import type {NearMesh} from './nearchunk';
-import {atlasTex,spriteRect} from './spriteatlas';
+import {atlasTex,spriteRect,atlasGen} from './spriteatlas';
 import {peopleNear,PERSON_H,lairSights} from '../people';
 import {buildMesh,freeMesh,makeAtlas,pushFaces,vaoFor,STRIDE} from './models';
+import type {Tex} from './models';
 import type {Mesh,Atlas} from './models';
 import {bladeFaces,MODEL_FS_BODY,siteAtlas} from './mapextras';
 import {constructionSites} from '../models/construction';
@@ -33,10 +34,10 @@ import {SHIPS} from '../../game/ships';
 import {CLIFF_SLOPE,STRATA,STEEP_SIDE,FADE0,FADE1} from '../cpu/fpv';
 import {shipModel,shipPose} from '../cpu/ships';
 import {buildHouse,BLADE,STOCK} from '../cpu/models';
-import {tuftSprite} from '../cpu/sprites';
+import {tuftSprite,flameSprite,twiceFrame} from '../cpu/sprites';
 import {game} from '../../game/state';
 import {dX,ringCell} from '../../world/shape';
-import {settlementFaces,SETTLEMENT_TEXTURES,FLAME,FIRE_OFFSET} from '../models/settlement';
+import {settlementFaces,SETTLEMENT_TEXTURES,FIRE_OFFSET} from '../models/settlement';
 import {FOGC,SKYT,SKYH,CLW,CLS,FOUND,FOAM} from '../cpu/palette';
 
 const FAR=420,TREE_R=150,NEAR=.1,FARCLIP=600;
@@ -250,14 +251,21 @@ function init(){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
   gl.bindVertexArray(null);ready=true;
 }
-let nearArt=art.rules;
+/** a sprite's atlas rect, or its half-size copy's once it's drawn smaller than its own pixels (render/cpu/trees.ts
+ *  FAR_AT; only the sprites drawn twice have one) */
+function farRect(t:Tex&{far?:Tex},hs:number){return spriteRect(t.far&&hs<t.h*FAR_AT?t.far:t);}
+let nearArt=art.rules,nearAtlas=0;
 function sweepNear(){
-  // the art rules switched (the showcase's button): the near chunks' trees are drawn otherwise (render/cpu/trees.ts), so build them again
-  if(art.rules!==nearArt){nearArt=art.rules;for(const m of near.values())freeNear(m);near.clear();}
+  // the art rules switched (the showcase's button): the near chunks' sprites and the buildings' walls and roofs are
+  // drawn otherwise (render/cpu/sprites.js, models.js), so build them again
+  if(art.rules!==nearArt){nearArt=art.rules;for(const m of near.values())freeNear(m);near.clear();for(const m of bldMeshes.values())freeMesh(m);bldMeshes.clear();}
+  // the sprite atlas was full and started again (render/gl/spriteatlas.ts): the near chunks' lists point into the old one
+  if(atlasGen.n!==nearAtlas){nearAtlas=atlasGen.n;for(const m of near.values())freeNear(m);near.clear();}
   if(++sweepN%60)return;for(const[ch,m]of near)if(chunks.get(ck(ch.cx,ch.cy))!==ch){freeNear(m);near.delete(ch);}}
 
 /** draws the perspective view; overlay: map overlay pixels ([x, y, r, g, b, a] in low-res pixels) for the close view */
 export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:number[]|null=null){
+  twiceFrame(buildAll?1e9:6); // (render/cpu/sprites.js: sprites drawn twice within a budget a frame)
   if(!ready)init();
   targets(W,H);sweepCache();sweepNear();
   const{fx,fy,rx,ry,f,hz}=perspFrame(W,H),t=clock.time;
@@ -362,12 +370,12 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   // people (render/people.ts): billboards like the tufts, each turned to its own view and never mirrored for the sun
   const sights=cam.closeView?{fires:[],puffs:[]}:lairSights(cam.x,cam.y,t);
   {const det=cam.closeView,ppl=[...peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry),...sights.puffs];
-    if(ppl.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),xs:number[]=[];for(const p of ppl)xs.push(p.x-bx,p.y-by,p.z,p.h??PERSON_H,...spriteRect(p.tex));
+    if(ppl.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),xs:number[]=[];for(const p of ppl){const h=p.h??PERSON_H;xs.push(p.x-bx,p.y-by,p.z,h,...farRect(p.tex,h*f/Math.max(.5,(p.x-cam.x)*fx+(p.y-cam.y)*fy)));}
       gl.uniform1f(P_bb.u.u_cut,det?det.cut:0);gl.uniform1i(P_bb.u.u_flip,0);gl.uniform2f(P_bb.u.u_org,bx-cam.x,by-cam.y);gl.uniform2i(P_bb.u.u_oc,bx,by);
       gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(xs),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,ppl.length);
       gl.uniform1f(P_bb.u.u_cut,0);}}
   const fires=fire?[fire,...sights.fires]:sights.fires;
-  if(fires.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),r=spriteRect(FLAME[Math.floor(t*8)%3]),xs:number[]=[];for(const fr of fires)xs.push(dX(fr[0]-bx),fr[1]-by,fr[2]+.05,.95,...r);
+  if(fires.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),fl=flameSprite(Math.floor(t*8)%3),xs:number[]=[];for(const fr of fires)xs.push(dX(fr[0]-bx),fr[1]-by,fr[2]+.05,.95,...farRect(fl,.95*f/Math.max(.5,dX(fr[0]-cam.x)*fx+(fr[1]-cam.y)*fy)));
     gl.uniform1i(P_bb.u.u_emit,1);gl.uniform1i(P_bb.u.u_flip,0);gl.uniform2f(P_bb.u.u_org,bx-cam.x,by-cam.y);gl.uniform2i(P_bb.u.u_oc,bx,by);
     gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(xs),gl.DYNAMIC_DRAW);
     gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,fires.length);gl.uniform1i(P_bb.u.u_emit,0);}
@@ -413,6 +421,6 @@ function tuftList(fx:number,fy:number,rx:number,ry:number,f:number,W:number):num
     if(Math.hypot(gndAt(ix+1,iy)-g,gndAt(ix,iy+1)-g)>CLIFF_SLOPE)continue; // nor on ground drawn as rock
     let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
     const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(hx,gy,73)*.4:cls===4?.4:.28+h32(hx,gy,73)*.24;
-    const r=spriteRect(tuftSprite(cls,((gx*3+gy)&3)%3));out.push(wx-bx,wy-by,z,ht,...r);}
+    const r=farRect(tuftSprite(cls,((gx*3+gy)&3)%3),ht*f/d);out.push(wx-bx,wy-by,z,ht,...r);}
   return out;
 }
