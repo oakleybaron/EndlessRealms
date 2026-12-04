@@ -15,6 +15,7 @@ import {ZONE_KINDS,ZONES,zoneCells,zoneAt} from '../game/zones';
 import {buildingAt} from '../game/build';
 import {clock} from '../app/state';
 import {topAt,groundAt} from '../world/stream';
+import {lairMarks,LAIR_ICON,LAIR_COL} from '../ui/lairs';
 
 type RGB=[number,number,number];
 /** low-res screen x, y of a world point, and its scale (pixels per world unit there); null if not on screen */
@@ -94,6 +95,12 @@ function overlay(W:number,H:number,proj:Proj,close:boolean):number[]{
   if(ghost.mode==='building'&&ghost.rect){const c=ghost.ok?OK:BAD;fill(ghost.rect,c,.22);rect(ghost.rect,c,.95,false);}
   if(ghost.mode==='road'&&ghost.cell){const r={x0:ghost.cell[0],y0:ghost.cell[1],x1:ghost.cell[0]+1,y1:ghost.cell[1]+1};fill(r,CREAM,.25);rect(r,CREAM,.95,false);}
   if(ghost.mode==='demolish'&&ghost.sel){fill(ghost.sel,PICK,.18);rect(ghost.sel,PICK,.95,true);}
+  // lairs: rumours, finds, or the whole layer while reviewing (overview only)
+  if(!close)for(const m of lairMarks(W,H)){const p=at(m.x,m.y);if(!p)continue;const art=LAIR_ICON[m.kind],[c1,c2]=LAIR_COL[m.kind],a=m.faded?.45:1,sx=Math.round(p[0])-3,sy=Math.round(p[1])-8;
+    const on=(r:number,c:number)=>r>=0&&c>=0&&r<7&&c<7&&art[r][c]!=='.';
+    for(let r=-1;r<8;r++)for(let c=-1;c<8;c++)if(!on(r,c)&&(on(r-1,c)||on(r+1,c)||on(r,c-1)||on(r,c+1)))put(sx+c,sy+r,rgb(SHADOW),.85*a);
+    for(let r=0;r<7;r++)for(let c=0;c<7;c++){const k=art[r][c];if(k!=='.')put(sx+c,sy+r,rgb(k==='y'?c2:c1),a);}
+    for(let i=0;i<m.danger;i++){put(sx+1+i,sy+8,rgb(0xe0614f),a);put(sx+1+i,sy+9,rgb(SHADOW),.6*a);}}
   // the explorer marker, where you last stood
   if(P.placed){const p=proj(P.x,P.y,Math.max(0,P.z));
     if(p){const sx=Math.round(p[0]),sy=Math.round(p[1]),k=spriteScale(p,MARKER_PX),bob=Math.round(Math.sin(clock.time*4)*1.2),C:Record<string,RGB>={w:rgb(0xf1d6b0),r:rgb(0xb8402f)};

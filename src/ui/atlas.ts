@@ -12,9 +12,10 @@ import {SEED} from '../app/world';
 import {app} from '../app/state';
 import {MC} from '../render/mapcam';
 import {P} from '../game/player';
-import {game} from '../game/state';
+import {game,onChange} from '../game/state';
 import {clamp} from '../core/math';
 import {setCruise} from './hud';
+import {atlasMarks,atlasTap,LAIR_ICON,LAIR_COL} from './lairs';
 
 const C=GLOBE.C;
 const $=(id:string)=>document.getElementById(id)!;
@@ -99,7 +100,17 @@ function drawFlat(w:number,h:number){
     ctx.strokeStyle='rgba(44,28,16,.9)';ctx.lineWidth=1.8/k;ctx.stroke(borders!);ctx.restore();}
   ctx.setTransform(dpr,0,0,dpr,0,0);
   const S=(x:number,y:number):[number,number]=>[w/2+(x-cx+C*Math.round((cx-x)/C))*k,h/2+(y-cy)*k];
-  labels(S,w,h,k);}
+  labels(S,w,h,k);lairs(S,left,right,cy-h/2/k,cy+h/2/k,w/k);}
+/** lairs (ui/lairs.ts) once zoomed in to a country's width: worked out a few milliseconds a frame, so they fill in */
+function lairs(S:(x:number,y:number)=>[number,number],x0:number,x1:number,y0:number,y1:number,across:number){
+  if(across>24000)return;const{marks,done}=atlasMarks(x0,y0,x1,y1);if(!done)dirty=true;
+  const hex=(c:number)=>'#'+c.toString(16).padStart(6,'0'),q=2;
+  for(const m of marks){const[px,py]=S(m.x,m.y),art=LAIR_ICON[m.kind],[c1,c2]=LAIR_COL[m.kind],sx=Math.round(px)-7,sy=Math.round(py)-16;ctx.globalAlpha=m.faded?.45:1;
+    const on=(r:number,c:number)=>r>=0&&c>=0&&r<7&&c<7&&art[r][c]!=='.';ctx.fillStyle='#1f2c38';
+    for(let r=-1;r<8;r++)for(let c=-1;c<8;c++)if(!on(r,c)&&(on(r-1,c)||on(r+1,c)||on(r,c-1)||on(r,c+1)))ctx.fillRect(sx+c*q,sy+r*q,q,q);
+    for(let r=0;r<7;r++)for(let c=0;c<7;c++){const ch=art[r][c];if(ch==='.')continue;ctx.fillStyle=hex(ch==='y'?c2:c1);ctx.fillRect(sx+c*q,sy+r*q,q,q);}
+    ctx.fillStyle='#e0614f';for(let i=0;i<m.danger;i++)ctx.fillRect(sx+(1+i)*q,sy+8*q,q,q);}
+  ctx.globalAlpha=1;}
 /** the flat map never shows past the top or bottom of the picture */
 function clampY(cy:number,k:number,h:number){const half=h/2/k;return half*2>=WH?Y0+WH/2:clamp(cy,Y0+half,Y0+WH-half);}
 /** capitals and names, you and your banner (screen positions from S) */
@@ -169,11 +180,12 @@ function tapAt(x:number,y:number){if(!realms)return;const r=cv.getBoundingClient
   if(isGlobeView()){const R=globeR(),nx=(sx-vw()/2)/R,ny=-(sy-vh()/2)/R,d2=nx*nx+ny*ny;if(d2>1){chip.hidden=true;return;}
     const nz=Math.sqrt(1-d2),t=latOf(atlas.cy),y2=ny*Math.cos(t)+nz*Math.sin(t),z2=-ny*Math.sin(t)+nz*Math.cos(t);
     wx=atlas.cx+Math.atan2(nx,z2)/(2*Math.PI)*C;wy=-Math.asin(clamp(y2,-1,1))/(Math.PI/2)*YT;}
-  else{wx=atlas.cx+(sx-vw()/2)/atlas.k;wy=atlas.cy+(sy-vh()/2)/atlas.k;}
+  else{wx=atlas.cx+(sx-vw()/2)/atlas.k;wy=atlas.cy+(sy-vh()/2)/atlas.k;if(atlasTap(wx,wy+9/atlas.k,12/atlas.k)){chip.hidden=true;return;}}
   say(wx,wy);}
 /** whose land a world point is, in the chip at the bottom */
 function say(wx:number,wy:number){if(!realms)return;const g=realmGrid(),i=Math.floor((wrapX(wx)+C/2)/realms.grid),j=Math.floor((wy-g.y0)/realms.grid),o=j>=0&&j<g.H?realms.owner[j*g.W+((i%g.W)+g.W)%g.W]:-2;
   chip.textContent=o>=0?`Kingdom of ${realms.kingdoms[o].name}`:o===-1?'Wild land: no kingdom claims it':'Open sea';chip.hidden=false;}
+onChange(w=>{if(w==='lairs'||w==='hero')dirty=true;}); // (the lair layer switched, or something found)
 $('atlasClose').addEventListener('click',()=>closeAtlas(false));
 $('atlasIn').addEventListener('click',()=>zoomTo(atlas.k*1.5));
 $('atlasOut').addEventListener('click',()=>zoomTo(atlas.k/1.5));

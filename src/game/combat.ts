@@ -15,6 +15,7 @@ import { hero, maxHp, maxStamina, strikeDamage, blockShare, armourShare, gainXp,
 import { changed, game } from './state';
 import { addContainer, containers, rolled, tickLoot } from './loot';
 import { burden } from './pack';
+import { hearRumours, tickLore } from './lore';
 
 /** what to call them: one, several */
 export const NAMES = { wolf: ['a wolf', 'wolves'] } as const;
@@ -35,13 +36,12 @@ export const WOLF = { HP: 30, SPEED: 5.4, PROWL: 1.6, SIGHT: 30, STANDOFF: 4.2, 
   FLEE_AT: .15, FLEE_SPEED: .8, XP_FLED: 8 };
 /** your actions: a cut (how long, its cost, reach, how wide), the shield (stamina a blocked bite costs), a dodge */
 export const MOVES = { STRIKE_T: .38, STRIKE_HIT: .16, STRIKE_COST: 12, STRIKE_REST: .5, REACH: 2.5, ARC: .9, BLOCK_COST: 8, DODGE_T: .26, DODGE_DIST: 3.8, DODGE_COST: 18 };
-/** the wild: no settlement this near; how often a pack may come (a chance per check, every CHECK seconds, none for
- *  AFTER seconds after the last), how many; wolves this far off are gone */
-export const WILD = { CLEAR: 240, CHECK: 10, CHANCE: .12, AFTER: 60, PACK: [2, 3] as [number, number], FAR: 90 };
+/** how often the dice are re-rolled (seconds); a pack's size when none is asked for; wolves this far off are gone */
+export const WILD = { CHECK: 10, PACK: [2, 3] as [number, number], FAR: 90 };
 
 /** what you're doing: swing (time left), cooldown, blocking, dodge (time left, which way), last time hurt */
 export const fight = { swing: 0, hit: false, cooldown: 0, blocking: false, dodge: 0, dx: 0, dy: 0, hurt: 0, since: 99 };
-let rng = mulberry32(1), nextCheck = 0, nextId = 1, nextLook = 0, packRest = 0, lastPack = -1e9;
+let rng = mulberry32(1), nextCheck = 0, nextId = 1, nextLook = 0, packRest = 0;
 
 const toPlayer = (c: Creature) => { const dx = dX(P.x - c.x), dy = P.y - c.y; return { dx, dy, d: Math.hypot(dx, dy) }; };
 const ground = (x: number, y: number) => { const g = walkAt(x, y); return g !== null && wadeAt(x, y) < .3 && !treeHit(x, y); };
@@ -122,13 +122,14 @@ export function updateCombat(dt: number, t: number) {
   if (fight.hurt > 0) fight.hurt -= dt;
   recover(dt, fight.since < 6 || creatures.some(c => c.state !== 'dead' && c.state !== 'flee'));
   if (waiting && (waiting.left -= dt) > 0) place(); else waiting = null;
-  // the wild: now and then a pack, far from any settlement
-  if (t >= nextCheck) { nextCheck = t + WILD.CHECK; rng = mulberry32((game.seed ^ Math.floor(t * 1000)) >>> 0);
-    if (!P.fly && !waiting && t - lastPack > WILD.AFTER && !creatures.some(c => c.state !== 'dead') && !nearSettlements(P.x - WILD.CLEAR, P.y - WILD.CLEAR, P.x + WILD.CLEAR, P.y + WILD.CLEAR).length && rng() < WILD.CHANCE) { spawnPack(); lastPack = t; } }
+  // (the dice for what happens next; wolves no longer come out of nowhere: they live in dens, world/lairs.ts)
+  if (t >= nextCheck) { nextCheck = t + WILD.CHECK; rng = mulberry32((game.seed ^ Math.floor(t * 1000)) >>> 0); }
   // places found: any settlement you walk into
   if (t >= nextLook) { nextLook = t + 1;
-    for (const st of nearSettlements(P.x - 60, P.y - 60, P.x + 60, P.y + 60)) if (Math.hypot(dX(st.x - P.x), st.y - P.y) < Math.max(40, (st.ext ?? 80) * .5))
-      discover(st.id, st.tier, !!st.city && st.city.type === 'capital', st.tier === 'city' ? (st.city?.type === 'capital' ? 'a capital city' : `a ${st.city?.type ?? 'walled'} city`) : `a ${st.tier}`); }
+    for (const st of nearSettlements(P.x - 60, P.y - 60, P.x + 60, P.y + 60)) if (Math.hypot(dX(st.x - P.x), st.y - P.y) < Math.max(40, (st.ext ?? 80) * .5)) {
+      const name = st.tier === 'city' ? (st.city?.type === 'capital' ? 'a capital city' : `a ${st.city?.type ?? 'walled'} city`) : `a ${st.tier}`;
+      if (discover(st.id, st.tier, !!st.city && st.city.type === 'capital', name)) hearRumours(st.x, st.y, st.tier, name.replace(/^a /, 'the ')); } }
+  tickLore(t);
   // the wolves
   for (let i = creatures.length - 1; i >= 0; i--) { const c = creatures[i]; if (!c) continue; // (a bite that beats you clears them all)
     const { dx, dy, d } = toPlayer(c);c.hurt += dt;c.t -= dt;

@@ -1,0 +1,138 @@
+// world/lairs.ts — where the dangerous things live (docs/DESIGN.md, lairs): wolf dens, bandit camps, goblin warrens,
+// cult shrines and barrows. Like settlements, a pure function of the world seed: the world is cut into cells, each
+// cell tries a few spots, each kind scores each spot by its own rules (the reasons are kept, for the map's lair
+// layer), the best kind that may live in the cell takes it if it scores well enough, and a lair gives way to a
+// stronger one of its kind too near (or to any too close). Only the land, the settlement anchors, the main-road
+// corridors between them (straight lines; the drawn roads wander from them a little) and the kingdoms' capitals go
+// in, so the map and the worker get the same answer without the water simulation.
+import { clamp } from '../core/math';
+import { h32 } from '../core/noise';
+import { gMM, height, moistAt } from './terrain';
+import { anchorAt, anchorGrid, TIERS } from './settlements';
+import type { Tier } from './settlements';
+import { linksOf } from './roads';
+import { cityIn, capitalOf, KINGDOM } from './kingdoms';
+import { gridOf, ringCell, nearX, dX } from './shape';
+
+export type LairKind = 'den' | 'camp' | 'warren' | 'shrine' | 'barrow';
+export const LAIR_KINDS: LairKind[] = ['den', 'camp', 'warren', 'shrine', 'barrow'];
+export const LAIR_NAMES: Record<LairKind, string> = { den: 'Wolf den', camp: 'Bandit camp', warren: 'Goblin warren', shrine: 'Cult shrine', barrow: 'Barrow' };
+export interface Lair { id: number; kind: LairKind; x: number; y: number; h: number; score: number;
+  /** 1 to 5: what it is, and how far it lies from a capital's peace */ danger: number;
+  /** how far its people roam (units) */ r: number; /** why it's here (the map's lair layer shows these) */ why: string[] }
+
+/** the cell size; spots tried per cell; for each kind: the share of cells it may try at all (how common it is), the
+ *  least score to settle, how far it keeps from a stronger one of its kind, how far its people roam, its danger */
+export const LAIR = {
+  CELL: 400, TRIES: 7, ANY_APART: 260,
+  share: { den: .12, camp: .35, warren: .06, shrine: .07, barrow: .08 } as Record<LairKind, number>,
+  min: { den: .3, camp: .25, warren: .3, shrine: .3, barrow: .3 } as Record<LairKind, number>,
+  apart: { den: 1100, camp: 1400, warren: 1600, shrine: 2200, barrow: 1500 } as Record<LairKind, number>,
+  roam: { den: 110, camp: 70, warren: 120, shrine: 60, barrow: 50 } as Record<LairKind, number>,
+  danger: { den: 1, camp: 2, warren: 3, shrine: 3, barrow: 4 } as Record<LairKind, number>,
+};
+const sm = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const R0 = (n: number) => Math.round(n / 10) * 10;
+
+/** what a spot is like: the land, how far from people and roads, how far from a capital */
+interface Spot { x: number; y: number; h: number; slope: number; rise: number; forest: number; mm: number;
+  dAny: number; dVillage: number; dTown: number; road: number; traffic: number; roadOf: string; dCap: number }
+const TIER_NAME: Record<Tier, string> = { farm: 'farmstead', hamlet: 'hamlet', village: 'village', town: 'town', city: 'city' };
+
+/** the people round a cell, worked out once per cell: anchors near, the main-road corridors, the nearest capital */
+function surroundings(cx: number, cy: number) {
+  const SG = anchorGrid(), R = 1400, anchors: { x: number; y: number; rank: number }[] = [], segs: { ax: number; ay: number; bx: number; by: number; sum: number; of: string }[] = [], seen = new Set<string>();
+  for (let gy = Math.floor((cy - R) / SG); gy <= Math.floor((cy + R) / SG); gy++) for (let gx = Math.floor((cx - R) / SG); gx <= Math.floor((cx + R) / SG); gx++) {
+    const a = anchorAt(gx, gy) as { x: number; y: number; tier: Tier } | null; if (!a) continue; const ax = nearX(a.x, cx);
+    anchors.push({ x: ax, y: a.y, rank: TIERS[a.tier].rank });
+    if (TIERS[a.tier].rank >= 2) for (const l of linksOf(a as Parameters<typeof linksOf>[0])) { const k = `${l.a.gx},${l.a.gy}|${l.b.gx},${l.b.gy}`; if (seen.has(k)) continue; seen.add(k);
+      segs.push({ ax: nearX(l.a.x, cx), ay: l.a.y, bx: nearX(l.b.x, cx), by: l.b.y, sum: l.sum, of: `${TIER_NAME[l.a.tier]} and ${TIER_NAME[l.b.tier]}` }); } }
+  let cap = Infinity;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = cityIn(cx + i * KINGDOM.CITY, cy + j * KINGDOM.CITY), k = c && capitalOf(c);
+    if (k) cap = Math.min(cap, Math.hypot(dX(k.x - cx), k.y - cy)); }
+  return { anchors, segs, cap };
+}
+function spot(x: number, y: number, S: ReturnType<typeof surroundings>): Spot | null {
+  const h = height(x, y), mm = gMM; if (h < 1.6) return null;
+  const e = 8, slope = (Math.abs(height(x + e, y) - height(x - e, y)) + Math.abs(height(x, y + e) - height(x, y - e))) / (4 * e);
+  let ring = 0; for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; ring += height(x + Math.cos(a) * 40, y + Math.sin(a) * 40); }
+  const forest = sm(.47, .53, moistAt(x, y));
+  let dAny = 1e9, dVillage = 1e9, dTown = 1e9;
+  for (const a of S.anchors) { const d = Math.hypot(a.x - x, a.y - y); dAny = Math.min(dAny, d); if (a.rank >= 2) dVillage = Math.min(dVillage, d); if (a.rank >= 3) dTown = Math.min(dTown, d); }
+  let road = 1e9, traffic = 0, roadOf = '';
+  for (const s of S.segs) { const vx = s.bx - s.ax, vy = s.by - s.ay, L2 = vx * vx + vy * vy || 1, t = clamp(((x - s.ax) * vx + (y - s.ay) * vy) / L2, 0, 1), d = Math.hypot(x - s.ax - vx * t, y - s.ay - vy * t);
+    if (d < road) { road = d; traffic = s.sum; roadOf = s.of; } }
+  return { x, y, h, slope, rise: h - ring / 6, forest, mm, dAny, dVillage, dTown, road, traffic, roadOf, dCap: S.cap };
+}
+
+/** each kind's rules: a score from 0 to 1, and the reasons */
+type Rule = (s: Spot) => [number, string[]];
+const far = (d: number) => d > 5e8 ? 'none near' : `${R0(d)} away`;
+export const RULES: Record<LairKind, Rule> = {
+  // wolves: wild country with cover, away from farms and roads
+  den: s => { if (s.h > 34 || s.mm > .5) return [0, []];
+    const wild = sm(140, 380, s.dAny), cover = Math.max(s.forest, sm(.1, .3, s.slope)), quiet = sm(50, 200, s.road);
+    return [wild * (.4 + .6 * cover) * (.55 + .45 * quiet), [`wild: the nearest farm ${far(s.dAny)}`, s.forest > .5 ? 'in forest' : s.slope > .2 ? 'rocky slope' : 'open ground, little cover', `${s.road > 200 ? 'far from' : 'near'} a road (${far(s.road)})`]]; },
+  // bandits: hidden in cover a short walk off a busy road, out of the towns' and the capital's reach
+  camp: s => { if (s.h > 30 || s.mm > .4) return [0, []];
+    const near = s.road < 50 ? 0 : 1 - sm(160, 360, s.road), busy = sm(3.5, 6.5, s.traffic), cover = Math.max(s.forest, sm(.1, .3, s.slope));
+    const unseen = sm(300, 600, s.dTown) * sm(120, 260, s.dVillage), lawless = .5 + .5 * sm(1200, 4500, s.dCap);
+    return [near * (.45 + .55 * busy) * (.35 + .65 * cover) * unseen * lawless, [`${R0(s.road)} off the road between a ${s.roadOf}${s.traffic >= 6 ? ' (busy)' : ''}`,
+      s.forest > .5 ? 'hidden in forest' : s.slope > .2 ? 'hidden among slopes' : 'in the open', `nearest town ${far(s.dTown)}`, `the capital ${s.dCap > 5e8 ? 'far off' : far(s.dCap)}`]]; },
+  // goblins: caves in steep hills, wild, but with farms in raiding reach
+  warren: s => { if (s.h < 7 || s.h > 60) return [0, []];
+    const rough = Math.max(sm(.18, .45, s.slope), sm(3, 8, s.rise) * .8), wild = sm(300, 600, s.dAny), raid = s.dAny < 1300 ? 1 : .4;
+    return [rough * wild * raid, [`steep hills (slope ${s.slope.toFixed(2)})`, `wild: the nearest farm ${far(s.dAny)}`, raid === 1 ? 'farms within raiding reach' : 'no farms to raid']]; },
+  // cultists: remote high open ground, an uneasy village within a walk, no town near
+  shrine: s => { if (s.h < 5 || s.h > 45) return [0, []];
+    const high = Math.max(sm(1, 5, s.rise), sm(14, 28, s.h)), open = 1 - s.forest * .7, uneasy = sm(250, 400, s.dVillage) * (1 - sm(900, 1400, s.dVillage)), quiet = sm(600, 1200, s.dTown);
+    return [high * open * uneasy * quiet, [s.rise > 2 ? 'a hilltop' : 'high ground', s.forest > .5 ? 'among trees' : 'open moor', `a village ${far(s.dVillage)} (uneasy)`, `nearest town ${far(s.dTown)}`]]; },
+  // the old dead: ridges and hilltops, open ground, far from the capital where wars were fought
+  barrow: s => { if (s.h < 3 || s.h > 40) return [0, []];
+    const crest = sm(1.5, 5, s.rise), open = 1 - s.forest * .8, frontier = .35 + .65 * sm(1800, 5000, s.dCap), alone = sm(150, 350, s.dAny);
+    return [crest * open * frontier * alone, [`on a crest (${s.rise.toFixed(1)} above its ground)`, s.forest > .5 ? 'among trees' : 'open ground', `the capital ${s.dCap > 5e8 ? 'far off (old wars)' : far(s.dCap)}`]]; },
+};
+
+const RAW = new Map<number, Lair | null>(), FINAL = new Map<number, Lair | null>();
+const lg = () => gridOf(LAIR.CELL);
+/** the lair a cell would hold from its own land, before neighbours have their say */
+function rawLair(gx: number, gy: number): Lair | null {
+  const key = gx * 100003 + gy; let L = RAW.get(key); if (L !== undefined) return L; L = null;
+  const G = lg(), hx = ringCell(gx, G), cx = (gx + .5) * G, cy = (gy + .5) * G;
+  const kinds = LAIR_KINDS.filter((k, i) => h32(hx, gy, 300 + i) < LAIR.share[k]);
+  if (kinds.length) {
+    const S = surroundings(cx, cy); let best = 0;
+    for (let t = 0; t < LAIR.TRIES; t++) { const x = (gx + .1 + .8 * h32(hx, gy, 310 + t)) * G, y = (gy + .1 + .8 * h32(hx, gy, 320 + t)) * G, s = spot(x, y, S); if (!s) continue;
+      for (const k of kinds) { const [sc, why] = RULES[k](s); if (sc < LAIR.min[k] || sc <= best) continue; best = sc;
+        const danger = clamp(Math.round(LAIR.danger[k] + 1.6 * sm(1500, 6000, s.dCap) + (s.dAny > 900 ? .6 : 0)), 1, 5);
+        L = { id: (hx * 7919 + gy * 104729 + 17) | 0, kind: k, x, y, h: s.h, score: sc, danger, r: LAIR.roam[k], why }; } } }
+  RAW.set(key, L); return L;
+}
+const stronger = (a: Lair, b: Lair) => a.score !== b.score ? a.score > b.score : a.id > b.id;
+/** the lair of cell (gx, gy), or null: a lair gives way to a stronger one of its kind within that kind's spacing, or
+ *  to any stronger lair right beside it */
+export function lairAt(gx: number, gy: number): Lair | null {
+  const key = gx * 100003 + gy; let L = FINAL.get(key); if (L !== undefined) return L; L = rawLair(gx, gy);
+  if (L) { const M = Math.ceil(LAIR.apart[L.kind] / lg());
+    search: for (let j = -M; j <= M; j++) for (let i = -M; i <= M; i++) { if (!i && !j) continue; const B = rawLair(gx + i, gy + j); if (!B || !stronger(B, L)) continue;
+      const d = Math.hypot(dX(B.x - L.x), B.y - L.y); if (d < LAIR.ANY_APART || (B.kind === L.kind && d < LAIR.apart[L.kind])) { L = null; break search; } } }
+  FINAL.set(key, L); return L;
+}
+/** the lairs in a rectangle (at their copies nearest it on a round world) */
+export function lairsNear(x0: number, y0: number, x1: number, y1: number): Lair[] {
+  const G = lg(), out: Lair[] = [], mx = (x0 + x1) / 2;
+  for (let gy = Math.floor(y0 / G); gy <= Math.floor(y1 / G); gy++) for (let gx = Math.floor(x0 / G); gx <= Math.floor(x1 / G); gx++) {
+    const L = lairAt(gx, gy); if (!L) continue; const x = nearX(L.x, mx); if (x >= x0 && x <= x1 && L.y >= y0 && L.y <= y1) out.push(x === L.x ? L : { ...L, x }); }
+  return out;
+}
+/** lairsNear, but working out at most `ms` milliseconds of new cells: the lairs (all of them once every cell is known,
+ *  else the ones known so far) and whether that's all of them. Call it again next frame to carry on */
+export function lairsNearBudget(x0: number, y0: number, x1: number, y1: number, ms: number): Lair[] | null { const r = lairsSoFar(x0, y0, x1, y1, ms); return r.done ? r.lairs : null; }
+export function lairsSoFar(x0: number, y0: number, x1: number, y1: number, ms: number): { lairs: Lair[]; done: boolean } {
+  const G = lg(), out: Lair[] = [], mx = (x0 + x1) / 2, t0 = performance.now(); let done = true;
+  for (let gy = Math.floor(y0 / G); gy <= Math.floor(y1 / G); gy++) for (let gx = Math.floor(x0 / G); gx <= Math.floor(x1 / G); gx++) {
+    const key = gx * 100003 + gy; let L: Lair | null | undefined = FINAL.get(key);
+    if (L === undefined) { if (performance.now() - t0 > ms) { done = false; continue; } L = lairAt(gx, gy); }
+    if (!L) continue; const x = nearX(L.x, mx); if (x >= x0 && x <= x1 && L.y >= y0 && L.y <= y1) out.push(x === L.x ? L : { ...L, x }); }
+  return { lairs: out, done };
+}

@@ -58,6 +58,7 @@ import {updateCombat,spawnPack,creatures,fight} from './game/combat';
 import {hero} from './game/hero';
 import {containers,rolled,addContainer} from './game/loot';
 import {initHeroUI,heroTick} from './ui/hero';
+import {initLairUI} from './ui/lairs';
 import {pollPad} from './input/gamepad';
 
 /** Debug flags read by the loop (set by tests): __pause freezes updates, __noAuto keeps the resolution fixed. */
@@ -144,7 +145,7 @@ async function boot(){
   startWorld(session.seed,session.shape);
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
-  if(__ADVENTURE__)initHeroUI();
+  if(__ADVENTURE__){initHeroUI();initLairUI();}
   changed('loaded'); // UI picks up the loaded state; also syncs the world edits // the player's buildings and roads, before any chunk is generated
   buildClouds();setRenderer(wantRenderer);atlasAvailable();zoomHooks.farther=openAtlas;
   // 2. where to start: the saved view, else above a stretch of coast

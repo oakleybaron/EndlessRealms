@@ -35,6 +35,8 @@ export interface GameState {
   playTime: number;
   /** the adventurer (game/hero.ts Hero), made the first time it's needed */
   hero?: unknown;
+  /** what you know of the lairs (game/lore.ts Lore) */
+  lairs?: unknown;
 }
 
 export function newGameState(seed: number): GameState {
