@@ -4,10 +4,11 @@
 // its radius, keeps to high ground where there is some, and stops short of water and steep ground (so along a shore
 // it runs by the water). Towers stand along it, and a gatehouse wherever a road comes in; the roads become the main
 // streets running in to the square (with streets walked out to more gates if fewer than three roads come). Inside:
-// the keep and its bailey on the highest ground, the cathedral, the guildhall and an inn on the square with stalls,
-// two ring streets and the street along the wall, lanes between them, and some 700–800 houses packed along every
-// street, two storeys high. Outside: houses along the roads beyond the gates, and farmsteads among the fields.
-// Planned once per city on each thread; a city has ~1000 buildings and ~150 streets, so overlap and clearance tests
+// the city's forts and church (world/districts.ts: a keep or a castle on the high ground, a parish church or the
+// cathedral; what makes one city unlike another), the guildhall and an inn on the square with stalls, three ring
+// streets and the street along the wall, lanes between them, and some 300–500 houses packed along every street, two
+// storeys high (as their district builds them). Outside: houses along the roads beyond the gates, and farmsteads.
+// Planned once per city on each thread; a city has ~500 buildings and ~150 streets, so overlap and clearance tests
 // go through grids of nearby buildings and street segments (the plain lists towns use would take seconds).
 import {TAU} from '../core/math';
 import {h32} from '../core/noise';
@@ -15,6 +16,7 @@ import {height} from './terrain';
 import {KIND} from './chunk';
 import {overlaps,dry,usable,walkStreet,lineDist,nearestOn,along,arcLen,rim,PAINT,EAVE,VERGE,ROOFS_V,ROOFS_F,WALLS} from './plan';
 import type {Bld,Plan,Site} from './plan';
+import {cityType,claimDistricts,sectorAt,houseStyle,laneOk} from './districts';
 
 export const CITY_PLAN={
   /** the wall: its radius (wobbling a little round it), how many rays it's traced along, half its thickness, a
@@ -28,8 +30,6 @@ export const CITY_PLAN={
   STREAM:9,
   /** the market square's radius; ring streets as shares of the wall's radius; lanes about LANE_GAP apart */
   SQUARE:20,RINGS:[.36,.58,.79],LANE_GAP:24,
-  /** the bailey round the keep (half its side) */
-  BAILEY:15,
   /** houses along the roads outside, at most this far beyond the wall; farmsteads among the fields */
   OUT:80,FARMS:8,
 };
@@ -101,6 +101,23 @@ function reachAlong(x:number,y:number,t:number,from:number,max:number,step:numbe
   return lim;}
 /** how much room a city centred at (x, y) would have inside its wall (settlements.ts sites a city where it's most) */
 export function cityRoom(x:number,y:number){let s=0;for(let k=0;k<24;k++)s+=Math.min(CITY_PLAN.WALL,reachAlong(x,y,k*TAU/24,CITY_PLAN.SQUARE,CITY_PLAN.WALL*1.1,6));return s/24;}
+
+/** a ground streets and houses keep out of (a castle's or bailey's ward): centre, its frame's U, half its side */
+export interface Zone { x:number; y:number; U:[number,number]; h:number }
+/** what world/districts.ts sees of a city being laid out */
+export interface CityCtx {
+  s:Site; x:number; y:number; id:number; sr:number; a0:number; out:Plan; mains:number[]; towerRoof:number;
+  /** the site's cues for the city's type: how high its high ground stands over the square, roads in, rays meeting
+   *  the sea outside the wall and crossing streams inside it, distance to the kingdom's capital */
+  cues:{high:number,roads:number,coast:number,wet:number,capDist:number};
+  /** the direction of the highest ground inside */
+  high:{t:number};
+  wallAt(t:number):number; dirOf(fi:number):number;
+  put(b:Bld):void; fits(b:Bld,inner?:boolean):boolean; street(p:number[],join:[number,number],paved?:boolean):number;
+  /** an invisible blocker: nothing is built on it, streets keep off it */
+  block(b:Bld):void;
+  keepOut(z:Zone):void;
+}
 
 /** lays out a walled city on a site (reach: how far its buildings may go) */
 export function planCity(s:Site,reach:number):Plan{
@@ -175,46 +192,24 @@ export function planCity(s:Site,reach:number):Plan{
     if((k%P.TOWER_EVERY===0||turn>.45)&&!gaps.some(g=>{const d=Math.abs(g.s-sw);return Math.min(d,wallLen-d)<g.half+4;})){const h0=height(ax,ay);if(h0>0&&dry(ax,ay,h0))put({x:ax,y:ay,a:2.5,b:2.5,rot:0,roof:towerRoof,wall:STONE,h:h0,kind:KIND.TOWER});}
     sw+=Lk;}
 
-  // ── the keep and its bailey on the highest ground inside, clear of the main streets, its gate toward the square
-  const BR=P.BAILEY;let castle:{x:number,y:number,U:[number,number]}|null=null;
-  {let bs=-1e9;for(let q=0;q<32;q++)for(const f of[.45,.55,.65,.75]){const t=a0+(q+.5)*TAU/32,w=wallAt(t),r=f*w,px=x+Math.cos(t)*r,py=y+Math.sin(t)*r;
-    if(r<sr+BR*1.42+10||w-r<BR*1.42+5)continue;
-    const hs=[[0,0],[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]].map(([u,v])=>{const qx=px+u*BR,qy=py+v*BR,h=height(qx,qy);return usable(h)&&dry(qx,qy,h)?h:NaN;});
-    if(hs.some(h=>h!==h)||Math.max(...hs)-Math.min(...hs)>4)continue;
-    if(mains.some(fi=>lineDist(out.fronts[fi],px,py)<BR*1.42+PAINT+3))continue;
-    const sc=hs[0]+2*f;if(sc>bs){bs=sc;const a=Math.atan2(y-py,x-px);castle={x:px,y:py,U:[Math.cos(a),Math.sin(a)]};}}}
-  const inBailey=(px:number,py:number,m:number)=>{if(!castle)return false;const dx=px-castle.x,dy=py-castle.y,u=dx*castle.U[0]+dy*castle.U[1],v=-dx*castle.U[1]+dy*castle.U[0];return Math.abs(u)<BR+m&&Math.abs(v)<BR+m;};
-  if(castle){const{x:cx,y:cy,U}=castle,V=[-U[1],U[0]],rot=Math.atan2(U[1],U[0]),pt=(u:number,v:number):[number,number]=>[cx+U[0]*u+V[0]*v,cy+U[1]*u+V[1]*v];
-    const at=(u:number,v:number,b:Omit<Bld,'x'|'y'|'h'>)=>{const[px,py]=pt(u,v);put({...b,x:px,y:py,h:height(px,py)} as Bld);};
-    at(-3,0,{a:4.8,b:4.8,rot,roof:SLATE,wall:STONE,kind:KIND.KEEP});
-    at(-1,BR-4,{a:4.2,b:2.4,rot:rot+Math.PI,roof:SLATE,wall:STONE,kind:KIND.HOUSE,storeys:2,door:1,role:'hall'}); // the great hall, its door to the yard
-    for(const[u,v]of[[1,1],[1,-1],[-1,1],[-1,-1]])at(u*BR,v*BR,{a:2.1,b:2.1,rot,roof:towerRoof,wall:STONE,kind:KIND.TOWER});
-    const gB=3.6,wb=.9;
-    at(BR,0,{a:2.4,b:gB,rot,roof:SLATE,wall:STONE,kind:KIND.GATE});
-    for(const sv of[1,-1])at(BR,sv*(gB+BR)/2,{a:(BR-gB)/2,b:wb,rot:rot+Math.PI/2,roof:0,wall:STONE,kind:KIND.WALL});
-    at(-BR,0,{a:BR,b:wb,rot:rot+Math.PI/2,roof:0,wall:STONE,kind:KIND.WALL});
-    for(const sv of[1,-1])at(0,sv*BR,{a:BR,b:wb,rot,roof:0,wall:STONE,kind:KIND.WALL});
-    // the way up: from the bailey gate toward the square until it meets a main street
-    const g=pt(BR+2.6,0),pts=[g[0],g[1]];let to=-1,ts=0;
-    for(let d=4;d<200;d+=4){const px=g[0]+U[0]*d,py=g[1]+U[1]*d;pts.push(px,py);
-      const m=mains.map(fi=>[fi,lineDist(out.fronts[fi],px,py)]).sort((a,b)=>a[1]-b[1])[0];if(m[1]<3){to=m[0];ts=nearestOn(out.fronts[to],px,py)[3];break;}
-      if(Math.hypot(px-x,py-y)<sr){to=mains[0];ts=nearestOn(out.fronts[to],x,y)[3];break;}}
-    if(to>=0)street(rev(pts),[to,ts]);}
-
-  // ── on the square: the cathedral across from the first way in, its bell tower at the far gable; the guildhall and
-  // an inn; stalls in rows
-  const inside=(b:Bld,m=P.WALL_B+.6)=>cornersOf(b).every(([px,py])=>inWall(px,py,m)&&!inBailey(px,py,1));
+  // ── the city's type and districts: forts, the church on the square, quarters (world/districts.ts)
+  const zones:Zone[]=[],inZone=(px:number,py:number,m:number)=>zones.some(z=>{const dx=px-z.x,dy=py-z.y,u=dx*z.U[0]+dy*z.U[1],v=-dx*z.U[1]+dy*z.U[0];return Math.abs(u)<z.h+m&&Math.abs(v)<z.h+m;});
+  const inside=(b:Bld,m=P.WALL_B+.6)=>cornersOf(b).every(([px,py])=>inWall(px,py,m)&&!inZone(px,py,1));
   const footOk=(b:Bld,step=2.2)=>{let lo=1e9,hi=-1e9;for(const[px,py]of[[b.x,b.y],...cornersOf(b)]){const h=height(px,py);if(!usable(h)||!dry(px,py,h)||Math.hypot(px-x,py-y)>R)return false;lo=Math.min(lo,h);hi=Math.max(hi,h);}return hi-lo<step;};
   const TV=-VERGE*.5,fits=(b:Bld,inner=true)=>footOk(b)&&(inner?inside(b):true)&&L.clear(b,TV)&&!B.hits(b);
   const place=(b:Bld,inner=true)=>{if(!fits(b,inner))return false;b.h=Math.max(1,height(b.x,b.y));put(b);return true;};
+  // the site's cues: the high ground, rays meeting the sea just outside the wall, rays crossing streams inside it
+  const h0=height(x,y),high={t:a0,h:-1e9};let coast=0,wet=0;
+  for(let k=0;k<N;k++){const t=a0+k*TAU/N,c=Math.cos(t),sn=Math.sin(t);
+    for(const f of[.5,.65,.8]){const hh=height(x+c*rw[k]*f,y+sn*rw[k]*f);if(hh>high.h){high.h=hh;high.t=t;}}
+    for(let r=rw[k]+4;r<rw[k]+50;r+=4)if(height(x+c*r,y+sn*r)<0){coast++;break;}
+    for(let r=sr+4;r<rw[k];r+=3){const px=x+c*r,py=y+sn*r,hh=height(px,py);if(hh>0&&!dry(px,py,hh)){wet++;break;}}}
+  const ctx:CityCtx={s,x,y,id,sr,a0,out,mains,towerRoof,high,wallAt,dirOf,put,fits,street,block:b=>B.add(b),keepOut:z=>zones.push(z),
+    cues:{high:high.h-h0,roads:s.roads.filter(r=>lineDist(r,x,y)<sr+10).length,coast:Math.round(coast*64/N),wet:Math.round(wet*64/N),capDist:s.capDist??Infinity}};
+  const{type,kinds}=cityType(ctx),districts=claimDistricts(ctx,kinds);
+  out.city={type,kinds,districts};out.wards=zones;
   const da0=dirOf(mains[0]);
-  cathedral:for(const extra of[0,6])for(const f of[1,.75,1.25,.5,1.5,.25,1.75,.625,1.375]){const ang=da0+f*Math.PI,d=sr+8.4+PAINT+extra,cx=x+Math.cos(ang)*d,cy=y+Math.sin(ang)*d;
-    const ch:Bld={x:cx,y:cy,a:8.4,b:4.2,rot:ang+Math.PI,roof:SLATE,wall:STONE,h:0,kind:KIND.CHURCH,role:'cathedral'};
-    const tw:Bld={x:cx+Math.cos(ang)*11.2,y:cy+Math.sin(ang)*11.2,a:2.6,b:2.6,rot:ang,roof:SLATE,wall:STONE,h:0,kind:KIND.BELL_TOWER,role:'cathedral'};
-    if(fits(ch)&&fits(tw)){ch.h=tw.h=height(cx,cy);put(ch);put(tw);
-      // its forecourt: nothing is built between the square and the cathedral's door (a blocker in the grid only)
-      const f0=sr-1,f1=d-8.4,fm=(f0+f1)/2;if(f1>f0)B.add({x:x+Math.cos(ang)*fm,y:y+Math.sin(ang)*fm,a:(f1-f0)/2,b:5,rot:ang,roof:0,wall:0,h:0,kind:-1});
-      break cathedral;}}
+  // ── also on the square: the guildhall and an inn; stalls in rows
   const onSquare=(ang:number,a:number,b:number,extra:number):Bld=>{const d=sr+b+PAINT+EAVE+VERGE+extra;return{x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a,b,rot:ang+Math.PI/2,roof:0,wall:0,h:0,kind:KIND.HOUSE,door:1};};
   for(const[role,ha,hb,roof,wall]of[['hall',5.2,3.4,SLATE,STONE],['inn',4.6,3.2,0x7c5a3e,0xdcd5c2]] as [string,number,number,number,number][])
     spot:for(const extra of[0,6])for(const f of[-.25,.25,-.5,.5,-.75,.75,0,-.125,.125,-.375,.375,-.625,.625])
@@ -224,10 +219,10 @@ export function planCity(s:Site,reach:number):Plan{
       roof:[0xb03a2e,0x3a6a9a,0x8a9a3a,0xc08a2a][(h32(id,k+20,Math.round(lat*8)+130)*4)|0],wall:0x8a6a48,h:0,kind:8,role:'stall'};
     if(Math.hypot(st.x-x,st.y-y)<sr-1.5)place(st);}
 
-  // ── ring streets: the two rings and the street along the wall, each in pieces on usable ground, split where the
+  // ── ring streets: the rings and the street along the wall, each in pieces on usable ground, split where the
   // main streets cross it (a piece starts on the main street it leaves)
   const ring=(rf:(t:number)=>number,inward:boolean)=>{const M=180,pts:[number,number,boolean][]=[];
-    for(let k=0;k<M;k++){const t=a0+k*TAU/M,r=rf(t),px=x+Math.cos(t)*r,py=y+Math.sin(t)*r;pts.push([px,py,r>sr+10&&ok(px,py)&&!inBailey(px,py,5.5)&&!B.near(px,py,PAINT+EAVE+VERGE)]);}
+    for(let k=0;k<M;k++){const t=a0+k*TAU/M,r=rf(t),px=x+Math.cos(t)*r,py=y+Math.sin(t)*r;pts.push([px,py,r>sr+10&&ok(px,py)&&!inZone(px,py,5.5)&&!B.near(px,py,PAINT+EAVE+VERGE)]);}
     // the loop as a sequence of points, with the crossings of main streets put in between: [x, y, usable, main, position on it]
     const seq:[number,number,boolean,number,number][]=[];
     for(let k=0;k<M;k++){const[ax,ay,aok]=pts[k],[bx,by]=pts[(k+1)%M];seq.push([ax,ay,aok,-1,0]);
@@ -260,8 +255,8 @@ export function planCity(s:Site,reach:number):Plan{
     lane:for(let m=0;m<count;m++){const t=a0+(m+.5+(h32(id,band*97+m,121)-.5)*.5)*TAU/count+band*.37,r0=rIn(t),r1=rOut(t);if(r1-r0<16)continue;
       const n=Math.ceil((r1-r0)/5),wob=(h32(id,band*97+m,123)-.5)*.06,pts:number[]=[];
       for(let i=0;i<=n;i++){const r=r0+(r1-r0)*i/n,tt=t+Math.sin(i/n*Math.PI)*wob,px=x+Math.cos(tt)*r,py=y+Math.sin(tt)*r;
-        if(B.near(px,py,PAINT+EAVE+VERGE)||i>0&&i<n&&(!ok(px,py)||inBailey(px,py,5.5)))continue lane;pts.push(px,py);}
-      const mx=pts[n&~1],my=pts[(n&~1)+1];
+        if(B.near(px,py,PAINT+EAVE+VERGE)||i>0&&i<n&&(!ok(px,py)||inZone(px,py,5.5)))continue lane;pts.push(px,py);}
+      const mx=pts[n&~1],my=pts[(n&~1)+1];if(!laneOk(sectorAt(ctx,districts,mx,my),m))continue; // (a rich quarter has bigger blocks)
       if(mains.some(fi=>lineDist(out.fronts[fi],mx,my)<14)||mids.some(([qx,qy])=>Math.hypot(qx-mx,qy-my)<12))continue;
       mids.push([mx,my]);
       let j:[number,number]=[mains[0],nearestOn(out.fronts[mains[0]],pts[0],pts[1])[3]],jd=Infinity;
@@ -279,14 +274,15 @@ export function planCity(s:Site,reach:number):Plan{
       if(inwardOnly.has(fi)){const q=along(p,Lf/2)!,nx=-Math.sin(q[2])*side,ny=Math.cos(q[2])*side;if(nx*(x-q[0])+ny*(y-q[1])<0)continue;}
       for(let sp=inner?2:4;sp<Lf-2&&got<max;){const p0=along(p,sp)!;
         if(inner&&!inWall(p0[0],p0[1],0)){sp+=2;continue;}
-        k++;const q=h32(k,id,40),b=inner?2.6+h32(k,id,42):2.5+h32(k,id,42)*.7,set=PAINT+EAVE+VERGE*.5+.05+h32(k,id,41)*.4;let done=false;
+        // a district's houses are built its way (world/districts.ts houseStyle)
+        k++;const q=h32(k,id,40),ds=inner?houseStyle(sectorAt(ctx,districts,p0[0],p0[1]),id,k):null,b=ds?ds.b:inner?2.6+h32(k,id,42):2.5+h32(k,id,42)*.7,set=PAINT+EAVE+VERGE*.5+.05+h32(k,id,41)*.4;let done=false;
         // the house's front follows the street from here to its far corner; a narrower one is tried if it doesn't fit
-        for(const a of inner?[1.7+q*.7,1.55]:[1.9+q*.8]){const p1=along(p,Math.min(Lf-.01,sp+2*a));if(!p1)break;const dir=Math.atan2(p1[1]-p0[1],p1[0]-p0[0]),nx=-Math.sin(dir)*side,ny=Math.cos(dir)*side;
-          const hs:Bld={x:(p0[0]+p1[0])/2+nx*(set+b),y:(p0[1]+p1[1])/2+ny*(set+b),a,b,rot:dir+(side>0?Math.PI:0),roof:ROOFS_V[(h32(k,id,44)*ROOFS_V.length)|0],wall:WALLS[(h32(k,id,45)*WALLS.length)|0],h:0,kind:KIND.HOUSE,door:1};
+        for(const a of ds?ds.a:inner?[1.7+q*.7,1.55]:[1.9+q*.8]){const p1=along(p,Math.min(Lf-.01,sp+2*a));if(!p1)break;const dir=Math.atan2(p1[1]-p0[1],p1[0]-p0[0]),nx=-Math.sin(dir)*side,ny=Math.cos(dir)*side;
+          const hs:Bld={x:(p0[0]+p1[0])/2+nx*(set+b),y:(p0[1]+p1[1])/2+ny*(set+b),a,b,rot:dir+(side>0?Math.PI:0),roof:ds?ds.roof:ROOFS_V[(h32(k,id,44)*ROOFS_V.length)|0],wall:ds?ds.wall:WALLS[(h32(k,id,45)*WALLS.length)|0],h:0,kind:KIND.HOUSE,door:1};
           if(storeys===2)hs.storeys=2;
           const q0=nearestOn(p,hs.x,hs.y);if((q0[0]-hs.x)*-Math.sin(hs.rot)+(q0[1]-hs.y)*Math.cos(hs.rot)<=0)continue; // (across a sharp bend the door could face away)
           const okHere=inner?true:cornersOf(hs).every(([px,py])=>!inWall(px,py,-(P.WALL_B+1.5))&&Math.hypot(px-x,py-y)<wallAt(Math.atan2(py-y,px-x))+P.OUT);
-          if(okHere&&place(hs,inner)){hs.on=fi;hs.at=sp+a;got++;sp+=2*a+.85;if(!inner)out.yards.push(hs.x+nx*1.2,hs.y+ny*1.2,a+1.6);done=true;break;}}
+          if(okHere&&place(hs,inner)){hs.on=fi;hs.at=sp+a;got++;sp+=2*a+(ds?ds.gap:.85);if(!inner)out.yards.push(hs.x+nx*1.2,hs.y+ny*1.2,a+1.6);done=true;break;}}
         if(!done)sp+=.9;}}
     return got;};
   for(const fi of order){if(n>=s.houses)break;n+=pack(fi,true,s.houses-n,2);}

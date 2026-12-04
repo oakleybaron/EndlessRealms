@@ -62,9 +62,11 @@ function siting(at:At){
   const apart=(a:{i:number,j:number},b:{i:number,j:number})=>{const dx=Math.abs(a.i-b.i)%W;return Math.hypot(Math.min(dx,W-dx),a.j-b.j)*GRID;};
   /** whether a outranks b: better ground, then the cell (a strict order) */
   const over=(a:Ground|City,b:Ground|City)=>a.s!==b.s?a.s>b.s:a.cy*NC+a.cx<b.cy*NC+b.cx;
-  /** lowland a city can be built on (world/plan.ts usable: no mountain or mesa) at the square and 40 units round it */
+  /** lowland a city can be built on (world/plan.ts usable: dry land, no mountain or mesa) at the square and in two
+   *  rings round it, 64 and 128 units out (a city's wall reaches about 140) */
+  const RING=[[0,0],...[64,128].flatMap(r=>Array.from({length:8},(_,k)=>[Math.cos(k*Math.PI/4)*r,Math.sin(k*Math.PI/4)*r]))];
   const buildable=(i:number,j:number)=>{const x=-C/2+(i+.5)*GRID,y=Y(j);
-    return[[0,0],[40,0],[-40,0],[0,40],[0,-40]].every(([dx,dy])=>{height(x+dx,y+dy);return gMM<.12&&gPM<.3;});};
+    return RING.every(([dx,dy])=>{const h=height(x+dx,y+dy);return h>1.2&&h<24&&gMM<.12&&gPM<.3;});};
   const GROUNDS=new Map<number,Ground|null>(),CITIES=new Map<number,City|null>(),SEATS=new Map<number,City|null>();
   /** the best city ground in city cell (cx, cy), every other square: low and flat, land round about (a kingdom needs
    *  some), the sea near (ports), not too cold */
@@ -104,8 +106,10 @@ const local=()=>LOCAL??=siting(hLocal);
 /** the city of the city cell holding (x, y), or null (always on a flat world, which has no kingdoms) */
 export function cityIn(x:number,y:number):City|null{if(!isGlobe())return null;const S=local();
   return S.city(Math.floor((wrapX(x)+GLOBE.C/2)/KINGDOM.CITY),Math.floor(y/KINGDOM.CITY));}
+/** the capital of the kingdom cell a city stands in (null in an empty cell, or where a stronger capital nearby won) */
+export function capitalOf(c:City):City|null{return local().capital(Math.floor(c.cx/2),Math.floor(c.cy/2));}
 /** whether a city is its kingdom's capital */
-export function isCapital(c:City){const S=local(),cap=S.capital(Math.floor(c.cx/2),Math.floor(c.cy/2));return!!cap&&cap.cx===c.cx&&cap.cy===c.cy;}
+export function isCapital(c:City){const cap=capitalOf(c);return!!cap&&cap.cx===c.cx&&cap.cy===c.cy;}
 
 /** the kingdoms of this thread's round world, from the land heights at the grid's square centres */
 export function worldRealms():Realms{const{W,H,y0}=realmGrid();return computeKingdoms(hLocal,W,H,y0);}

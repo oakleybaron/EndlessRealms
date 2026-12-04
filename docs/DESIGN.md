@@ -349,6 +349,22 @@ with an old lighthouse, and villages outside the walls).
   to a city and two or three villages to a town. Villages outnumbering hamlets would break the pyramid, so not
   further. Most people still live in towns and cities (they are much bigger).
 
+## Decisions: city types and districts (2026-12-03)
+
+- **Every city has a base:** walls and gates, a keep in its bailey, a market square with stalls, a parish church.
+- **A city's type adds one district:** military a castle, noble a rich quarter, religious the cathedral (its close
+  later), mercantile a market quarter, crafters a guild quarter; coastal cities a port as well. The type comes from
+  the site (high ground leans military, many roads in mercantile, streams crafters, being near the capital noble)
+  with chance weighing most. Capitals get the castle, the rich quarter and the cathedral, and a market or guild
+  quarter. Each city records its type and districts so culture or gameplay can change them later.
+- **Districts are planned together, built in steps:** the district map is laid out first (districts claim their
+  ground before the streets), then each district is filled. Built so far: the castle (curtain wall with towers, the
+  keep, great hall, barracks, chapel, stables, a cobbled yard) and the rich quarter (stone townhouses with gardens
+  between them, bigger blocks). Next: cathedral close, market quarter, guild quarter, port.
+- **Cities are 200+ houses** (a castle and a rich quarter take room); city ground must be buildable lowland some
+  130 units round, so fewer sites (24 on the showcase world, 19 of them cities, the rest cramped towns).
+- **Testing:** the full suite runs only before something moves from the showcase into the game.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

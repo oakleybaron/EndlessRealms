@@ -43,6 +43,11 @@ export interface Plan {
   paved?:number[][];
   /** a city's wall (world/city.ts): its centre, and its radius along RAYS rays evenly round from angle a0 */
   wall?:{x:number,y:number,a0:number,r:number[]};
+  /** a city's walled wards (its castle or the keep's bailey): centre, the frame's U, half the side; their yards are
+   *  cobbled (settlements.ts settledAt) */
+  wards?:{x:number,y:number,U:[number,number],h:number}[];
+  /** a city's type and the districts it got (world/districts.ts) */
+  city?:{type:string,kinds:string[],districts:{kind:string,x:number,y:number,t?:number,w?:number,r0?:number,r1?:number}[]};
 }
 export interface Site { x:number; y:number; h:number; id:number;
   /** laid out along streets (hamlets and villages) rather than round a farmyard */
@@ -55,7 +60,9 @@ export interface Site { x:number; y:number; h:number; id:number;
   /** roads between settlements passing nearby, polylines: the plan lines its houses along one that runs through it */
   roads:number[][];
   /** whether the anchor has roads to other settlements: then a spur joins the settlement to it */
-  linked:boolean }
+  linked:boolean;
+  /** a city: whether it's its kingdom's capital, and how far its capital is (world/kingdoms.ts) */
+  capital?:boolean; capDist?:number }
 
 /** keeps clear of each other by this much (units) */
 const FREE=.8;
@@ -324,4 +331,4 @@ export function placeMill(p:Plan,x:number,y:number,rf:number,id:number,gx:number
     if(wh>1.2&&gMM<.2&&dry(wx,wy,wh)&&!p.buildings.some(o=>overlaps(o,m))&&clearOf(m,lines,1.5)){p.buildings.push(m);return;}}
   void id;
 }
-export {lineDist,nearestOn,along,arcLen};
+export {lineDist,nearestOn,along,arcLen,reversed};

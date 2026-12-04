@@ -50,6 +50,10 @@ web/index.html page shell (CSS, buttons); the build injects the bundle at /*__BU
    live in JSON-like tables, which Godot reads natively.
 6. **TypeScript** for everything that ports (core, world, and new game rules). The CPU renderer, input and UI
    stay JavaScript modules for now because they are being replaced; new code in those folders can be TS.
+7. **Testing (the director's rule, 2026-12-03):** the full suite (`tests/run.py`, ~25 minutes) runs before anything
+   moves from the showcase into the game, and before the game is published. While iterating in the showcase, run
+   only quick checks: the type check, the prototype pictures (`tools/city-proto.ts`), and the showcase's layout
+   test (`tests/towns.py dist/showcase.html showcase`, a minute) when layouts change.
 
 ## Gotchas
 
@@ -134,6 +138,13 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   has most room (`cityRoom`, rays out to steep ground or water wider than a stream); one that finds too little
   room settles for a town. A city links to its four nearest by main road (`roads.ts linksOf`): each road in
   becomes a gate.
+- **City types and districts** (`world/districts.ts`): `cityType` picks the type from the site's cues
+  (`CityCtx.cues`) and chance; `claimDistricts` builds the forts (`ward`: a walled square with towers, a gate toward
+  the square and the way up; `keep` for every city, `castle` for military cities and capitals) and the church on
+  the square (cathedral or parish church) before the streets, and marks quarters as sectors (`sectorAt`: centre
+  angle, width, radii as shares of the wall's); `houseStyle` and `laneOk` let a quarter build its houses and lanes
+  its own way. Wards are keep-out zones (`CityCtx.keepOut`) that rings, lanes and houses respect; their yards are
+  cobbled (`Plan.wards`). `Plan.city` records the type, the districts wanted and those built.
 - **City layout** (`planCity`): the wall is traced along 64 rays from the square: out to `reachAlong` (the last
   usable dry ground before steep ground, the sea or water wider than `STREAM`; streams run through under it), on
   the highest ground near a wobbling radius, its radius limited in slope from ray to ray (water dents it instead of

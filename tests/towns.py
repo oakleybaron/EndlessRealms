@@ -8,7 +8,8 @@ showcase: 2,600 of the Elamark capital, app/showcase.ts):
 - houses face a street or road (long side along it, door towards it)
 - their people (world/people.ts) never stand in a building or in water, and nearly every house has someone
 - towns: 80+ houses, a church with its tower, an inn, market stalls, forges
-- cities (world/city.ts): 260+ houses, a keep, two or more gatehouses, the cathedral with its tower, walls and wall
+- cities (world/city.ts): 200+ houses, a keep (in a castle or bailey), two or more gatehouses, a church with its tower
+  (the cathedral in a capital or a religious city), walls and wall
   towers; a city's stonework may meet (wall pieces, towers and gatehouses join), a gatehouse stands over its road
   and people walk through it
 usage: python3 tests/towns.py <html> [showcase]"""
@@ -29,7 +30,7 @@ CHECK = """([R,cx,cy])=>{const r=window.__realm,W=r.water;if(cx===null){cx=r.MC.
   for(const st of sets){const H=st.houses,M=st.rf+12,sg=r.settlements.roads(st.x-M,st.y-M,st.x+M,st.y+M),nh=H.filter(h=>h.kind===0).length;n+=H.length;if(st.spur)spurs++;tiers[st.tier]=(tiers[st.tier]||0)+1;
     if(st.tier==='village'){villages++;if(nh<18||!H.some(h=>h.kind===1)||!H.some(h=>h.kind===2)||!H.some(h=>h.role==='smithy'))small++;}
     if(st.tier==='hamlet'&&(nh<4||H.some(h=>h.kind===1)))small++;
-    if(st.tier==='city'&&(nh<260||!H.some(h=>h.kind===15)||H.filter(h=>h.kind===14).length<3||!H.some(h=>h.kind===1&&h.role==='cathedral')||!H.some(h=>h.kind===12)||!H.some(h=>h.kind===13)))small++;
+    if(st.tier==='city'&&(nh<200||!H.some(h=>h.kind===15)||H.filter(h=>h.kind===14).length<3||!H.some(h=>h.kind===1&&(h.role==='cathedral')===(st.city.kinds.includes('cathedral')))||!H.some(h=>h.kind===12)||!H.some(h=>h.kind===13)))small++;
     if(st.tier==='town'&&(nh<80||!H.some(h=>h.kind===1)||!H.some(h=>h.kind===2)||!H.some(h=>h.role==='inn')||!H.some(h=>h.kind===8)||!H.some(h=>h.kind===9)))small++;
     for(let i=0;i<H.length;i++){const h=H[i];for(let j=i+1;j<H.length;j++){const o=H[j];if(h.kind+o.kind===3&&h.kind*o.kind===2)continue;if(h.kind>=12&&o.kind>=12)continue;if(ov(h,o))overlaps++;}
       if(h.kind===11||h.kind===14)continue; // a pier stands in the water at the end of its path, a gatehouse over its road

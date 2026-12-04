@@ -12,7 +12,7 @@ import {planCity,cityRoom,insideWall,CITY_PLAN} from './city';
 import {networkNear,drawnNear,anchorLinked,ROAD_WIDTH,ROAD,MAX_BRIDGE} from './roads';
 export {ROUTE,MAX_BRIDGE} from './roads';
 import {gridOf,ringCell,fq,nearX} from './shape';
-import {cityIn} from './kingdoms';
+import {cityIn,capitalOf} from './kingdoms';
 
 /** walled cities: in the showcase build only until they're approved for the game (build.mjs) */
 declare const __CITIES__:boolean;
@@ -39,7 +39,7 @@ export const TIERS:Record<Tier,{rank:number,above:number,houses:[number,number],
   hamlet:{rank:1,above:.5,houses:[5,10],min:4,reach:84,field:[38,1.8],apart:260},
   village:{rank:2,above:VILLAGE_ABOVE,houses:[25,45],min:18,reach:140,field:[50,1.45],apart:560},
   town:{rank:3,above:TOWN_ABOVE,houses:[140,220],min:80,reach:200,field:[95,.28],apart:950,room:380},
-  city:{rank:4,above:2,houses:[450,550],min:260,reach:SPREAD,field:[230,0],apart:1100,room:460},
+  city:{rank:4,above:2,houses:[450,550],min:200,reach:SPREAD,field:[230,0],apart:1100,room:460},
 };
 /** settlements stay this far from the nearest river or lake cell, and prefer to sit within REACH_W of it */
 const CLEAR_V=40,CLEAR_F=24,REACH_W=70;
@@ -51,7 +51,8 @@ function rawAnchor(gx,gy){
   const key=gx*100003+gy;if(RAW.has(key))return RAW.get(key);let a=null;
   const hx=ringCell(gx,sg()),cx=(gx+.5)*sg(),cy=(gy+.5)*sg(),c=__CITIES__?cityIn(cx,cy):null;
   if(c&&Math.floor(nearX(c.x,cx)/sg())===gx&&Math.floor(c.y/sg())===gy){const x=nearX(c.x,cx);
-    a={x,y:c.y,h:height(x,c.y),id:(hx*7919+gy*104729)|0,tier:'city',village:true,big:1+h32(hx,gy,34),gx,gy};}
+    const cap=capitalOf(c),capital=!!cap&&cap.cx===c.cx&&cap.cy===c.cy,capDist=cap?Math.hypot(nearX(cap.x,x)-x,cap.y-c.y):Infinity;
+    a={x,y:c.y,h:height(x,c.y),id:(hx*7919+gy*104729)|0,tier:'city',village:true,big:1+h32(hx,gy,34),gx,gy,capital,capDist};}
   else if(h32(hx,gy,31)<.66){const x=(gx+.2+.6*h32(hx,gy,32))*sg(),y=(gy+.2+.6*h32(hx,gy,33))*sg(),h=landOk(x,y);
     if(h!==null){const big=h32(hx,gy,34),tier:Tier=big>TIERS.town.above?'town':big>TIERS.village.above?'village':big>TIERS.hamlet.above?'hamlet':'farm';
       a={x,y,h,id:(hx*7919+gy*104729)|0,tier,village:tier!=='farm',big,gx,gy};}}
@@ -97,13 +98,13 @@ export function settlement(gx,gy){
     // a city that can't find room settles for a town (it tries two sites: a city takes a while to plan)
     tiers:for(const tier of(an.tier==='city'?['city','town','village']:an.tier==='town'?['town','village','hamlet']:an.tier==='village'?['village','hamlet']:[an.tier]) as Tier[])for(const[,x,y,h]of scored.slice(0,tier==='city'?2:4)){
       const T=TIERS[tier],houses=tier===an.tier?n:T.houses[1];
-      const site={x,y,h,id:an.id,village,tier,houses,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads,linked};
+      const site={x,y,h,id:an.id,village,tier,houses,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads,linked,capital:an.capital,capDist:an.capDist};
       const p=tier==='city'?planCity(site,T.reach):planSettlement(site,T.reach);if(p.buildings.filter(b=>b.kind===0).length<T.min)continue; // houses count, not the church, stalls or barns
       const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=T.field[0]+T.field[1]*p.buildings.length+h32(hx,gy,36)*12;
       if(tier!=='farm'||h32(hx,gy,37)<.3)placeMill(p,cx,cy,rf,an.id,hx,gy,roads);
       // how far it reaches: its fields, or its furthest building or street if those go further (chunks look this far)
       const ext=Math.max(rf*1.2,...p.buildings.map(b=>Math.hypot(b.x-cx,b.y-cy)+Math.hypot(b.a,b.b)),...p.streets.flatMap(l=>l.filter((_,i)=>!(i&1)).map((lx,i)=>Math.hypot(lx-cx,l[i*2+1]-cy))))+8;
-      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,tier,rf,ext,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,fronts:p.fronts,joins:p.joins,paved:p.paved,square:sq,yards:p.yards,wall:p.wall,n:p.buildings.length};
+      st={x:cx,y:cy,h,ax:an.x,ay:an.y,a:p.a,village,tier,rf,ext,id:an.id,houses:p.buildings,streets:p.streets,spur:p.spur,fronts:p.fronts,joins:p.joins,paved:p.paved,square:sq,yards:p.yards,wall:p.wall,city:p.city,wards:p.wards,n:p.buildings.length};
       break tiers;}
   }
   SETS.set(key,st);return st;
@@ -129,6 +130,7 @@ export function nearSettlements(x0,y0,x1,y1){const out=[],R=SPREAD+SITE_R+30;
 export function settledAt(list,x,y){
   for(const st of list){const d=Math.hypot(x-st.x,y-st.y);if(d>st.rf*1.2+8)continue;
     const sq=st.square;if(sq&&Math.hypot(x-sq.x,y-sq.y)<sq.r)return[2,st,false];
+    if(st.wards)for(const z of st.wards){const dx=x-z.x,dy=y-z.y;if(Math.abs(dx*z.U[0]+dy*z.U[1])<z.h&&Math.abs(-dx*z.U[1]+dy*z.U[0])<z.h)return[2,st,false];} // a ward's yard: cobbled like the square
     if(st.wall&&insideWall(st.wall,x,y))return[2,st,true]; // inside a city's wall: yards and gardens, no fields
     const Y=st.yards;for(let i=0;i<Y.length;i+=3)if(Math.hypot(x-Y[i],y-Y[i+1])<Y[i+2])return[2,st,true];
     if(d<st.rf*(.82+.36*vn(x*fq(.03)+st.id%97,y*.03)))return[1,st];}
