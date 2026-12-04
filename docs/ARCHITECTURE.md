@@ -447,17 +447,38 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   the current's lanes instead of specks. `ramp4` picks a band of the ramp and dithers only within a band's edge. A
   falls' lanes follow the world axis nearest the face: lanes across the bilinear slope turned to noise far from the
   origin (`fallColor` still has that speckle).
-- The sea (`SEAW` in render/gl/glsl.ts `seaRules`, render/cpu/water.ts `seaRules`; `BREAKERS`, `SEA_OPEN`,
-  `SEA_SHALLOW`, `SEA_FOAM`): near, depth and the wave phase `wn` (world/chunkgen.ts: it grows out to sea) are
-  interpolated across the square so crests are lines; the phase plus the clock's ring brings each crest shoreward.
+- The sea (`SEAW` in render/gl/glsl.ts `seaRules`, render/cpu/water.ts `seaRules`; `BREAKERS`, `SEA_FOAM`): in the
+  map's palette (`u_WC`, `u_WLINE`, `u_CALM`; render/cpu/palette.js), by the depth bands the map uses, dithered where
+  two meet. Near, depth, the wave phase `wn` (world/chunkgen.ts: it grows out to sea) and the swell's reach are
+  interpolated across the square so crests are lines (the reach only from sea neighbours, so the shore keeps the
+  sea's); `wavePh` = `wn`·`SPACE` + time·`RATE` brings each crest shoreward. `openK` turns the reach (the sea's
+  openness bits, `wf>>5`) into 0–1: none (calm colours, no waves) at `OPEN`, full at `OPEN_FULL`.
   Foam writes no mirror kind (`g_foam`, `foam.on`). The lace's dashes lie along the camera's sideways direction so
   they read level on screen. Far squares (box tops) use the square's own values and no lace.
+- The swell's reach (world/chunkgen.ts `EXPOSURE`, `exposure()`; showcase only: the game keeps plain openness in the
+  same bits): on the 8-unit grid the openness already uses, open water (openness `SEED`+) passes its openness on
+  through wet cells, `FADE` less a step (diagonals √2 more), for `REACH` steps, each step computed from the last; a
+  step is blocked where land lies at either centre or between them (the midpoint, or the shared corner for a
+  diagonal). The grid reaches `REACH`+2 cells past the chunk, so every path that reaches a cell a square reads lies
+  inside and neighbouring chunks agree with no seam. Each square takes the wet cells round it, weighted by nearness
+  (dry ones left out; a ring further where none of the four is wet). The map reads the same bits, so it agrees.
+  Costs about 0.8 ms a coastal chunk.
 - Waves have height: the near ground mesh's sea corners rise by `waveZ` (render/gl/glsl.ts `WAVEZ`, read in
   `GROUND_VS` from the wave phase in `u_fl`; render/cpu/water.ts `waveZ` per square in the CPU march), so a crest
-  hides the water behind it. Far box tops stay flat.
+  hides the water behind it. Far box tops stay flat. The sea writes its mirror at the wave's own height (`v_z`), so
+  reflections on a raised wave line up instead of breaking into the mesh's triangles.
 - The beach (`WET`): low land within `FIND` squares of the sea takes the nearest sea square's wave phase; its distance
   from that square stands for how far up the beach it is; the sheet, then wet and damp shades that dry over the wave.
-- `__SHOWCASE__` is defined for the worker build too (build.mjs), for world-generation trials such as `TREE_AGE`.
+- `__SHOWCASE__` is defined for the worker build too (build.mjs), for world-generation trials such as `TREE_AGE`
+  and `EXPOSURE`.
+- Trees drawn twice (render/cpu/trees.ts `treeRiver`, from the prototypes in tools/art-proto.ts, which now imports
+  them): `treeSprite` (render/cpu/sprites.js) returns them while `art.rules` is on, cached apart from the old ones,
+  each with `.far`, its half-size copy (`halve`: each 2×2 block its most common colour, the darker on a tie; clear
+  where most of it is). Both renderers draw `.far` once the tree is smaller on screen than `FAR_AT` of its own
+  height in pixels: render/cpu/fpv.js `farOf`; in GL the tree list carries a second atlas rect (render/gl/
+  nearchunk.ts `billboards`, 32-byte instances, attribute 2 `a_r2`; 0 wide for every other list, set each frame) and
+  `BB_VS` picks. Switching the rules rebuilds the near chunks (fpvgl.ts `sweepNear`). A sprite takes about 8 ms to
+  draw, the first time it's needed (some sixty in all).
 - `render/spray.ts`: finds falls' feet near you every half second from the loaded chunks (neighbouring fresh-water
   squares whose levels differ by more than `CLIFF_SLOPE`), and keeps a fixed pool of mist puffs (`mistSprite`,
   render/cpu/sprites.js, the smoke's dithered puff in the water's ramp) and droplets; render/people.ts draws them,

@@ -483,8 +483,10 @@ with an old lighthouse, and villages outside the walls).
   compare): a falls after the director's reference (six grey-teals; the sheet in two-pixel clumps that fall and
   stretch as they speed up, each its own tone, darker at the lip and paler as it falls; a white curl at the lip and a
   lumpy white churn at the foot; round lumps of foam carried off where it lands; mist and droplets); foam elsewhere as
-  dashes carried along the current; the sea after the director's beach reference (teal ramps for the open sea and
-  the shallows; waves rolling in along the wave phase, a light crest line and a dark trough out deep, breaking into a
+  dashes carried along the current; the sea after the director's beach reference (in the map's own muted grey-greens,
+  calm grey-blue where the sea is shut in; waves only where the open sea's swell reaches, carried in through the water
+  and fading into bays, so a pool or lagoon cut off by land stays calm, as on the map; slow, about eight seconds
+  apart; waves rolling in along the wave phase, a light crest line and a dark trough out deep, breaking into a
   lumpy band of foam over the shallows and leaving a lace of level dashes; the waves stand up off the water, a long
   back and a steep face that builds as they reach the shallows, dark below a white lip; a sheet of foam runs up the
   beach with each wave and the sand it covered stays dark, drying back before the next); a swell on the water: two layers
@@ -494,10 +496,12 @@ with an old lighthouse, and villages outside the walls).
   mirrored. Both renderers draw it. Next: the game build (after the full test suite and the director's word).
 - **Sprites by the rules** (review, not in the game yet; tools/art-proto.ts, tools/hires): trees and hedges shaded in
   leaf clusters lit from the upper left with one five-step ramp and sel-out; people and things outlined on their shadow
-  side; people, creatures and trees drawn at twice the resolution for near (the director prefers them), with today's
-  drawings kept for far so nothing shimmers. Trees after the director's river reference (tools/art-proto.ts treeRiver):
-  broad lumpy crowns of overlapping masses packed with small leaf clumps, six greens from blue-black to yellow-green,
-  dark grey-brown trunks forking into thick limbs; still a prototype.
+  side; people, creatures and trees drawn at twice the resolution for near (the director prefers them).
+- **Trees drawn twice** (the showcase's trees, with the art rules; render/cpu/trees.ts): after the director's river
+  reference, broad lumpy crowns of overlapping masses packed with small leaf clumps, six greens from blue-black to
+  yellow-green, dark grey-brown trunks forking into thick limbs; conifers in rows of needles. Each has a half-size
+  copy, drawn once the tree is smaller on screen than its own pixels, so distant woods keep the look without
+  shimmering. The Art rules button brings back the old ones to compare.
 - **Trees of every age** (showcase only for now, world/chunkgen.ts TREE_AGE): woods grow in stands of about the same
   age, and within a stand there are saplings, young trees, mature ones and the odd giant (about half to one and two
   thirds of today's heights), so the canopy isn't one flat line; field-edge trees vary a little too. The rules on detail: small by default, detail at least two pixels where

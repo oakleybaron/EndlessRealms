@@ -17,6 +17,9 @@ import {constructionSites} from '../models/construction';
 import {CALM,CEDGE,CLS,CLW,FOAM,FOAM2,FOGC,FOUND,GLINT,RIVC,SKYH,SKYT,WC,WLINE} from './palette';
 import {shipPolys} from './ships';
 import {hedgeSprite,plantSprite,treeSprite,tuftSprite} from './sprites';
+import {FAR_AT} from './trees';
+/** a tree drawn twice, at its half size when it's drawn small (render/cpu/trees.ts FAR_AT) */
+const farOf=(sp,hs)=>sp.far&&hs<sp.h*FAR_AT?sp.far:sp;
 import {peopleNear,PERSON_H,lairSights} from '../people';
 import {CM,CS,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
@@ -24,7 +27,7 @@ import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/str
 import {L3,LXY} from '../../world/sun';
 import {dX,ringCell} from '../../world/shape';
 import {art,SWELL,FALL_RAMP,FW} from '../artrules';
-import {fallLane,fallAt,fallRes,freshRules,swellRow,swellAt,pad,seaRules,foam,waveZ,wetSand} from './water';
+import {fallLane,fallAt,fallRes,freshRules,swellRow,swellAt,pad,seaRules,foam,waveZ,wetSand,wavePh,openK} from './water';
 import {WET} from '../artrules';
 
 // ════════════════════════════════ FIRST-PERSON VIEW
@@ -145,7 +148,7 @@ export function renderFPV(overlay=null){
       if(ch===null){tt+=step;continue;}
       const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx,tp=ch.top[ci],sdc=ch.side[ci],near=tt<TREE_R&&!(sdc===10&&tt>HEDGE_R),bld=sdc>=8&&sdc<10&&tp>=0;
       let z,p,water=false,steep=false,smooth=false,fall=false,fgx=0,fgy=0,flo=0,fhi=0; // (fall…fhi: a near falls, its slope, foot and lip)
-      if(tp<0||(near&&ch.gnd[ci]<0)){water=true;z=art.rules?waveZ((((ch.wn[ci]+ring)%1)+1)%1,-Math.min(tp,ch.gnd[ci])):0;} // (the art rules: the sea stands up in waves)
+      if(tp<0||(near&&ch.gnd[ci]<0)){water=true;if(art.rules){const ph=wavePh(ch.wn[ci],t);z=waveZ(ph-Math.floor(ph),-Math.min(tp,ch.gnd[ci]),openK(ch.wf[ci]>>5));}else z=0;} // (the art rules: the sea stands up in waves)
       else if(bld&&tt<BUILD_R){z=ch.gnd[ci];p=FOUND;}
       else if(!near||bld){z=tp;p=ch.col[ci];}
       else{ // close range: smooth ground (continuous across chunk borders), dithered sub-cell colour, fine texture
@@ -164,10 +167,10 @@ export function renderFPV(overlay=null){
         p=cc.gcol[cj];if(!p||cc.gnd[cj]<0||(cc.side[cj]>=8&&cc.side[cj]<10))p=ch.gcol[ci]||ch.col[ci];
         if(tt<55){const sub=tt<9?16:8,hq=h32((px*sub)|0,(py*sub)|0,5);const kf=.9+hq*.1;p=mulPix(p,kf,kf,kf);}
         if(art.rules&&z<WET.HIGH&&tt<70){ // the beach after each wave (render/cpu/water.ts wetSand): the nearest sea square's waves
-          let bd=99,wn=0;const F=WET.FIND,wx=ix-OFF,wy=iy-OFF;
+          let bd=99,wn=0,op=0;const F=WET.FIND,wx=ix-OFF,wy=iy-OFF;
           for(let dy=-F;dy<=F;dy++)for(let dx=-F;dx<=F;dx++){const q=chunkAt(wx+dx,wy+dy);if(!q)continue;const j=(((wy+dy)&CM)<<CSH)|((wx+dx)&CM);if(q.top[j]>=0)continue;
-            const ox=dx+.5-fxr,oy=dy+.5-fyr,dd=ox*ox+oy*oy;if(dd<bd){bd=dd;wn=q.wn[j];}}
-          if(bd<99)p=wetSand(p,px-OFF,py-OFF,Math.max(Math.sqrt(bd)-.5,0),wn,ring);}
+            const ox=dx+.5-fxr,oy=dy+.5-fyr,dd=ox*ox+oy*oy;if(dd<bd){bd=dd;wn=q.wn[j];op=q.wf[j]>>5;}}
+          if(bd<99)p=wetSand(p,px-OFF,py-OFF,Math.max(Math.sqrt(bd)-.5,0),wn,op,t);}
       }
       if(water){
         const fw=ch.wf[ci],b=fw&7,hh=ch.wh[ci],depth=-Math.min(tp,ch.gnd[ci]);
@@ -186,7 +189,8 @@ export function renderFPV(overlay=null){
           const c1=nb(1,0),c2=nb(0,1),c3=nb(1,1),J=(dx,dy)=>((((wy+dy)&CM)<<CSH)|((wx+dx)&CM));
           const w1=c1?c1.wn[J(1,0)]:W0,w2=c2?c2.wn[J(0,1)]:W0,w3=c3?c3.wn[J(1,1)]:W0,d1=c1?-c1.gnd[J(1,0)]:0,d2=c2?-c2.gnd[J(0,1)]:0,d3=c3?-c3.gnd[J(1,1)]:0;
           const dep=(D0+(d1-D0)*fx)+((d2+(d3-d2)*fx)-(D0+(d1-D0)*fx))*fy,wn=(W0+(w1-W0)*fx)+((w2+(w3-w2)*fx)-(W0+(w1-W0)*fx))*fy;
-          p=seaRules(px-OFF,py-OFF,Math.max(dep,0),wn,(w1-W0)+(W0-w1-w2+w3)*fy,(w2-W0)+(W0-w1-w2+w3)*fx,fallRes(tt),tt<30,RRX,RRY,ring);
+          const O0=ch.wf[ci]>>5,so=(q,j)=>q&&q.top[j]<0&&q.side[j]!==11?q.wf[j]>>5:O0,o1=so(c1,J(1,0)),o2=so(c2,J(0,1)),o3=so(c3,J(1,1)); // (the swell's reach, the land's left out)
+          p=seaRules(px-OFF,py-OFF,Math.max(dep,0),wn,(w1-W0)+(W0-w1-w2+w3)*fy,(w2-W0)+(W0-w1-w2+w3)*fx,(O0+(o1-O0)*fx)+((o2+(o3-o2)*fx)-(O0+(o1-O0)*fx))*fy,fallRes(tt),tt<30,RRX,RRY,t);
           const fr=clamp((tt-12)/180,0,.55);if(fr>0)p=mixPix(p,SKYHA,fr);}
         if(art.rules&&sdc===11&&!steep&&!water){p=freshRules(px-OFF,py-OFF,ch.wf[ci],ch.wh[ci],ch.wn[ci],BAY[((iy&3)<<2)|(ix&3)],fallRes(tt),t);
           const fr=clamp((tt-12)/180,0,.55);if(fr>0)p=mixPix(p,SKYHA,fr);}
@@ -281,7 +285,7 @@ export function renderFPV(overlay=null){
     PPL.push(p.tex);list.push(d,sx,hz+(cam.z-p.z)*sc,(p.h??1)*sc,500,0,PPL.length-1,p.x,p.y);}
   const n=list.length/9,ord=new Int32Array(n).map((_,i)=>i);ord.sort((a,b)=>list[b*9]-list[a*9]);
   for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
-    const sp=kind===500?PPL[list[q+6]]:kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
+    const sp=kind===500?PPL[list[q+6]]:kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):farOf(treeSprite(kind,col,vr),hs),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;
     const X0=Math.max(0,Math.ceil(x0)),X1=Math.min(W-1,Math.floor(x0+ws)),Y0=Math.max(0,Math.ceil(y0)),Y1=Math.min(H-1,Math.floor(by));if(X1<X0||Y1<Y0)continue;
     const fg=d>70?Math.pow((d-70)/(FAR-70),1.25):0,wx=(list[q+7]|0)+OFF,wy=(list[q+8]|0)+OFF,fade=(kind<100||kind===200)&&d<FADE1?clamp((d-FADE0)/(FADE1-FADE0),0,1):1;
     const cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;

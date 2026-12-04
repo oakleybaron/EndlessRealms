@@ -1,6 +1,7 @@
 // tools/art-sheet.ts — the world's sprites now and redrawn by the art rules (tools/art-proto.ts), as PNGs in a JSON
 // list for the review page. Run: npx esbuild tools/art-sheet.ts --bundle --platform=node --outfile=/tmp/as.js
-//   --define:__SHOWCASE__=true --define:__CITIES__=true --define:__ADVENTURE__=true && node /tmp/as.js > out/art.json
+//   --define:__SHOWCASE__=false --define:__CITIES__=true --define:__ADVENTURE__=true && node /tmp/as.js > out/art.json
+//   (__SHOWCASE__ false: the art rules off, so treeSprite gives today's trees to compare against)
 import { deflateSync } from 'zlib';
 import { initNoise } from '../src/core/noise';
 import { treeSprite, hedgeSprite, tuftSprite, plantSprite, personSprite, wolfSprite, banditSprite, lootSprite, propSprite, smokeSprite, mistSprite } from '../src/render/cpu/sprites';

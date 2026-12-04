@@ -30,6 +30,42 @@ function treeAge(tx:number,ty:number,hx:number,gy:number){
   const stand=vn(tx*TREE_AGE.STAND+31,ty*TREE_AGE.STAND-17),r=h32(hx,gy,14),q=h32(hx,gy,15),A=TREE_AGE,old=(stand-.5)*.2;
   const c=r<A.SAPLING[0]-old?A.SAPLING:r<A.SAPLING[0]+A.YOUNG[0]-old*1.5?A.YOUNG:r>1-A.GIANT[0]-old?A.GIANT:A.MATURE;
   return c[1]+(c[2]-c[1])*q;}
+/** (the showcase) how far the open sea's swell reaches in (render/artrules.ts BREAKERS draws the waves by it): open
+ *  water (openness SEED and up) passes its openness on through the water, FADE less for each step of 8 units, at
+ *  most REACH steps; land between two steps (at their centres or the point midway) stops it. A beach on the open
+ *  coast so takes the waves at full strength, a bay less the farther in, and a pool or lagoon cut off from the sea
+ *  by land stays calm, however much water is round it. */
+export const EXPOSURE={SEED:6,FADE:.25,REACH:7};
+/** the exposure of each square of the chunk at (x0, y0) (EXPOSURE), from the coarse grid of openness: XK cells round
+ *  the chunk (two more than the swell's steps, so that every path that reaches the cells a square reads lies inside,
+ *  and neighbouring chunks agree), the water flags WG8 and openness openG of the grid ON wide whose corner is OM cells out */
+function exposure(x0:number,y0:number,XK:number,OR:number,OM:number,ON:number,OG:number,WG8:Uint8Array,openG:(gi:number,gj:number)=>number){
+  const X=EXPOSURE,EN=CS/OG+XK*2,wet=(u:number,v:number)=>WG8[(v+OR)*ON+u+OR]===1,H=OG/2;
+  let e=new Float32Array(EN*EN).fill(-99),e2=new Float32Array(EN*EN);
+  // the steps open from each wet cell: right, down, down-right, down-left (the other four are their neighbours'),
+  // checked where they cross from cell to cell (midway, or the corner for a diagonal)
+  const D=[[1,0,H,0,1],[0,1,0,H,1],[1,1,H,H,1.414],[-1,1,-H,H,1.414]],pass=D.map(()=>new Uint8Array(EN*EN));
+  const cx=(u:number)=>x0+(u-XK)*OG+H,cy=(v:number)=>y0+(v-XK)*OG+H;
+  for(let v=0;v<EN;v++)for(let u=0;u<EN;u++){if(!wet(u,v))continue;const k=v*EN+u,op=openG(u+OR,v+OR);if(op>=X.SEED)e[k]=op;
+    D.forEach(([du,dv,mx,my],n)=>{const a=u+du,b=v+dv;if(a>=0&&a<EN&&b<EN&&wet(a,b)&&height(cx(u)+mx,cy(v)+my)<-.2)pass[n][k]=1;});}
+  // REACH steps, each from the last (so a square's exposure is the best path of at most REACH steps, the same in
+  // every chunk that holds it); a diagonal step fades more, so the swell spreads round rather than in a diamond
+  for(let s=0;s<X.REACH;s++){e2.set(e);
+    for(let v=0;v<EN;v++)for(let u=0;u<EN;u++){const k=v*EN+u;if(!wet(u,v))continue;let m=e[k];
+      for(let n=0;n<4;n++){const [du,dv,,,l]=D[n],f=X.FADE*l,o=dv*EN+du;
+        if(pass[n][k])m=Math.max(m,e[k+o]-f);
+        const a=u-du,b=v-dv;if(a>=0&&a<EN&&b>=0&&pass[n][k-o])m=Math.max(m,e[k-o]-f);}
+      e2[k]=m;}
+    const t=e;e=e2;e2=t;}
+  // each square: the wet cells round it, weighted by nearness (the dry ones left out, so the shore keeps the sea's);
+  // where none of the four is wet (a square of sea in a dry cell), the wet ones a ring further out
+  return (i:number,j:number)=>{const s=(i+.5-H)/OG+XK,t=(j+.5-H)/OG+XK,u0=Math.floor(s),v0=Math.floor(t);
+    for(let r=0;r<2;r++){let sw=0,se=0;
+      for(let v=v0-r;v<=v0+1+r;v++)for(let u=u0-r;u<=u0+1+r;u++){if(!wet(u,v))continue;const du=u-s,dv=v-t,w=r?1/(du*du+dv*dv+.5):Math.max(0,1-Math.abs(du))*Math.max(0,1-Math.abs(dv))+1e-4;
+        sw+=w;se+=w*Math.max(0,e[v*EN+u]);}
+      if(sw>0)return Math.min(7,Math.max(0,Math.round(se/sw)));}
+    return 0;};
+}
 export function genChunk(cx,cy):Chunk{
   cx=wrapI(cx,RING_CHUNKS); // a globe's chunk is made for its one copy (world/shape.ts)
   // east–west frequencies of detail noise: on a globe, ones that repeat round the world (no seam)
@@ -97,11 +133,15 @@ export function genChunk(cx,cy):Chunk{
     const a=WDI[q]/254*Math.PI*2,nx=-Math.sin(a),ny=Math.cos(a);
     for(let k=-4;k<=4;k++){const sx=px+nx*k*1.15,sy=py+ny*k*1.15,li=Math.floor(sx)-x0,lj=Math.floor(sy)-y0,qc=gq(sx,sy);if(li<0||lj<0||li>=CS||lj>=CS||qc<0||WL[qc]<=-99)continue;
       const c=lj*CS+li,z=WL[qc]+.12+h32(li,lj+hx,413)*.06;if(z>ROCK[c]){ROCK[c]=z;RCOL[c]=h32(hx,k,414)<.5?0x8e8b82:0x9d9a90;RLIT[c]=1;}}}}
-  // openness: share of open water within ~44 units, from a coarse grid with a summed-area table
+  // openness: share of open water within ~52 units, from a coarse grid with a summed-area table (in the showcase,
+  // reaching EXPOSURE.REACH cells further, for the exposure below)
   let hasW=false;for(let k=0;k<W1*W1;k++)if(Hm[k]<0){hasW=true;break;}
-  const OG=8,OR=6,ON=CS/OG+OR*2+1,SAT=new Int32Array((ON+1)*(ON+1));
-  if(hasW){for(let j=0;j<ON;j++)for(let i=0;i<ON;i++){const w=height(x0+(i-OR)*OG+4,y0+(j-OR)*OG+4)<-.2?1:0;SAT[(j+1)*(ON+1)+i+1]=w+SAT[j*(ON+1)+i+1]+SAT[(j+1)*(ON+1)+i]-SAT[j*(ON+1)+i];}}
-  const openAt=(i,j)=>{const gi=(i>>3)+OR,gj=(j>>3)+OR,a=gi-OR,b=gj-OR,c2=gi+OR+1,d=gj+OR+1;const n=SAT[d*(ON+1)+c2]-SAT[b*(ON+1)+c2]-SAT[d*(ON+1)+a]+SAT[b*(ON+1)+a];return Math.min(7,Math.floor(n/((OR*2+1)**2)*8));};
+  const OG=8,OR=6,XK=__SHOWCASE__?EXPOSURE.REACH+2:0,OM=OR+XK,ON=CS/OG+OM*2+1,SAT=new Int32Array((ON+1)*(ON+1)),WG8=new Uint8Array(ON*ON);
+  if(hasW){for(let j=0;j<ON;j++)for(let i=0;i<ON;i++){const w=height(x0+(i-OM)*OG+4,y0+(j-OM)*OG+4)<-.2?1:0;WG8[j*ON+i]=w;SAT[(j+1)*(ON+1)+i+1]=w+SAT[j*(ON+1)+i+1]+SAT[(j+1)*(ON+1)+i]-SAT[j*(ON+1)+i];}}
+  /** the openness (0–7) of the coarse cell at (gi, gj), counted from the grid's corner */
+  const openG=(gi:number,gj:number)=>{const a=gi-OR,b=gj-OR,c2=gi+OR+1,d=gj+OR+1;const n=SAT[d*(ON+1)+c2]-SAT[b*(ON+1)+c2]-SAT[d*(ON+1)+a]+SAT[b*(ON+1)+a];return Math.min(7,Math.floor(n/((OR*2+1)**2)*8));};
+  let openAt=(i:number,j:number)=>openG((i>>3)+OM,(j>>3)+OM);
+  if(__SHOWCASE__&&hasW)openAt=exposure(x0,y0,XK,OR,OM,ON,OG,WG8,openG);
   for(let j=0;j<CS;j++)for(let i=0;i<CS;i++){
     const c=j*CS+i,k=(j+1)*W1+i+1,x=x0+i,y=y0+j,h=Hm[k],q=(j+WB)*WW+i+WB;gnd[c]=h;top[c]=h;
     if(ROCK[c]>-99){gnd[c]=top[c]=ROCK[c];base[c]=RCOL[c];side[c]=1;lit[c]=RLIT[c];occ[c]=5;continue;}

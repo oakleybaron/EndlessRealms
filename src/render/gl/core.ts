@@ -1,5 +1,5 @@
 // render/gl/core.ts — WebGL2 context, low-res render targets, shared textures and the final upscale to the screen.
-import {art,FALL_RAMP,NT,waterNoise,SEA_OPEN,SEA_SHALLOW,SEA_FOAM} from '../artrules';
+import {art,FALL_RAMP,NT,waterNoise,SEA_FOAM} from '../artrules';
 import {program,emptyTex,nearest,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import {FRESH,BED} from '../../world/palette';
 import type {GL,Program} from './glutil';
@@ -70,7 +70,7 @@ export function commonUniforms(p:Program,t:number){
   set('u_WC',WC);set('u_WLINE',WLINE);set('u_CALM',CALM);set('u_RIVC',RIVC);set('u_RIVL',[RIVL]);set('u_CEDGE',[CEDGE]);
   set('u_FOAM',[FOAM]);set('u_FOAM2',[FOAM2]);set('u_GLINT',[GLINT]);
   const setH=(n:string,list:number[])=>{if(u[n])gl.uniform3fv(u[n],flatRGB(list.map(rgbOfHex)));};
-  setH('u_FR',FRESH);setH('u_BEDW',BED.map(b=>b[0]));setH('u_FRL',[0xd3e4e2]);setH('u_FRF',[0xeef3ee]);setH('u_FRF2',[0xc4d8d4]);setH('u_FALL',[0xdde9ea]);setH('u_FALL2',[0xaecbd1]);setH('u_FW',FALL_RAMP);setH('u_SEAO',SEA_OPEN);setH('u_SEAS',SEA_SHALLOW);setH('u_SEAF',SEA_FOAM);if(u.u_rules)gl.uniform1i(u.u_rules,art.rules?1:0);
+  setH('u_FR',FRESH);setH('u_BEDW',BED.map(b=>b[0]));setH('u_FRL',[0xd3e4e2]);setH('u_FRF',[0xeef3ee]);setH('u_FRF2',[0xc4d8d4]);setH('u_FALL',[0xdde9ea]);setH('u_FALL2',[0xaecbd1]);setH('u_FW',FALL_RAMP);setH('u_SEAF',SEA_FOAM);if(u.u_rules)gl.uniform1i(u.u_rules,art.rules?1:0);
 }
 
 // ── fullscreen passes

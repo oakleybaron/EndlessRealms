@@ -7,9 +7,10 @@ import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import type {Program} from './glutil';
 import {FRESHW,HEAD,COMMON,WATER,SEAW,WAVEZ} from './glsl';
-import {SWELL,FALLS,FW,WET} from '../artrules';
+import {SWELL,FALLS,FW,WET,art} from '../artrules';
 import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
+import {FAR_AT} from '../cpu/trees';
 import type {NearMesh} from './nearchunk';
 import {atlasTex,spriteRect} from './spriteatlas';
 import {peopleNear,PERSON_H,lairSights} from '../people';
@@ -78,7 +79,7 @@ void main(){int d=int(a_b.z);float t=float(gl_VertexID&1),hs=float(gl_VertexID>>
   v_dpx=(a_f.x-z)*u_pp.x/max(v_d,.1);}`;
 const BOX_FS_HEAD=FS_HEAD+WATER+SEAW+FRESHW+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;layout(location=0) out vec4 o;`;
 const BOXTOP_FS=BOX_FS_HEAD+WINFO+`void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);vec3 p;o_w=vec4(0.);
-  if(v_f.x<0.){p=u_rules==1?seaRules(vec2(v_c-${OFF})+.5,-v_f.x,v_f.y,vec2(1,0),2.,false,vec2(1,0)):waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));o_w=winfo(-v_f.x<.3||g_foam?0:${MIRROR.SEA},0.);}
+  if(v_f.x<0.){p=u_rules==1?seaRules(vec2(v_c-${OFF})+.5,-v_f.x,v_f.y,vec2(1,0),float(int(v_b.z)>>5),2.,false,vec2(1,0)):waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));o_w=winfo(-v_f.x<.3||g_foam?0:${MIRROR.SEA},0.);}
   else if((v_b.z&64u)!=0u){vec2 wp=vec2(v_c-${OFF})+.5;p=freshColor(wp,v_f.y,int(v_b.z),int(v_b.w),BAY[((v_c.y&3)<<2)|(v_c.x&3)],1.);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
     o_w=winfo(g_pad&&u_rules==1?0:freshKind(int(v_b.z),int(v_b.w)),v_f.x);}
   else p=v_col.rgb;
@@ -92,11 +93,13 @@ void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);float rise=v_f.x
 
 // ── smooth ground near the camera
 // (with the art rules the sea stands up in waves, render/artrules.ts BREAKERS: the sea's corners rise by the wave there)
-const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;uniform sampler2D u_fl;uniform float u_ring;uniform int u_rules;out vec2 v_l;out vec2 v_rel;out float v_d;out float v_z;`+WAVEZ+`
+const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;uniform sampler2D u_fl;uniform highp usampler2D u_inf;uniform float u_t;uniform int u_rules;out vec2 v_l;out vec2 v_rel;out float v_d;out float v_z;`+WAVEZ+`
 void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;float z=max(a_h,0.);
-  if(u_rules==1&&a_h<0.){float wn=texelFetch(u_fl,ivec2(l)+1,0).z;z=waveZ(fract(wn+u_ring),-a_h);}
+  if(u_rules==1&&a_h<0.){ivec2 tv=ivec2(l)+1;z=waveZ(fract(wavePh(texelFetch(u_fl,tv,0).z)),-a_h,openK(float(texelFetch(u_inf,tv,0).r>>5u)));}
   gl_Position=projF(rel,z);v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;v_z=z;}`;
 const GROUND_FS=FS_HEAD+WATER+SEAW+FRESHW+WINFO+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[12];
+// the swell's reach (world/chunkgen.ts EXPOSURE) of the square at texel q if it is sea, else o: the square's own
+float seaOp(ivec2 q,float o){uvec4 i=texelFetch(u_inf,q,0);return (i.a&2u)!=0u&&i.b!=11u?float(i.r>>5u):o;}
 in vec2 v_l;in vec2 v_rel;in float v_d;in float v_z;layout(location=0) out vec4 o;`+STRIPES+`
 // near rock face (render/cpu/fpv.js CLIFF_SLOPE, STRATA): strata fixed in the world, the same from any distance
 vec3 rock(vec3 q,int cl,float d,ivec2 c){float t=v_z/${STRATA.toFixed(2)}+float((c.x*7+c.y*3)&3)*.25,bnd=floor(t);
@@ -131,10 +134,11 @@ void main(){float d=v_d;if(d>FAR)discard;o_w=vec4(0.);
       vec4 q1=texelFetch(u_fl,t+ivec2(1,0),0),q2=texelFetch(u_fl,t+ivec2(0,1),0),q3=texelFetch(u_fl,t+ivec2(1,1),0);
       float dep=-mix(mix(fl.x,q1.x,fr.x),mix(q2.x,q3.x,fr.x),fr.y),wn=mix(mix(fl.z,q1.z,fr.x),mix(q2.z,q3.z,fr.x),fr.y);
       vec2 gw=vec2((q1.z-fl.z)+(fl.z-q1.z-q2.z+q3.z)*fr.y,(q2.z-fl.z)+(fl.z-q1.z-q2.z+q3.z)*fr.x);
-      p=seaRules(vec2(u_oc)+v_l,max(dep,0.),wn,gw,d<9.?12.:d<40.?8.:4.,d<30.,u_fr.zw);}
+      float o0=float(inf.r>>5u),o1=seaOp(t+ivec2(1,0),o0),o2=seaOp(t+ivec2(0,1),o0),o3=seaOp(t+ivec2(1,1),o0); // (the land's left out: the shore keeps the sea's)
+      p=seaRules(vec2(u_oc)+v_l,max(dep,0.),wn,gw,mix(mix(o0,o1,fr.x),mix(o2,o3,fr.x),fr.y),d<9.?12.:d<40.?8.:4.,d<30.,u_fr.zw);}
     else p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);
     p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
-    o_w=winfo(-min(fl.x,fl.y)<.3||g_foam?0:${MIRROR.SEA},0.);}
+    o_w=winfo(-min(fl.x,fl.y)<.3||g_foam?0:${MIRROR.SEA},v_z);} // (at the wave's own height, so the mirror lines up on a raised wave too)
   else if(inf.b>=8u&&inf.b<10u)p=u_FOUND;
   else{ivec2 tj=bank.x>=0?bank:t;
     if(bank.x<0&&d<40.){ivec2 s8=u_oc*6+ivec2(floor(v_l*6.));float of=BAY[((s8.y&3)<<2)|(s8.x&3)]-.5;vec2 j=fr+of*.9;
@@ -147,25 +151,28 @@ void main(){float d=v_d;if(d>FAR)discard;o_w=vec4(0.);
     if(u_rules==1&&v_z<${WET.HIGH}.&&d<70.){ // (render/artrules.ts WET) the beach: the waves' sheet runs up it, the sand it
       // covered dark and drying; the waves taken from the nearest sea square, the distance from it standing for how
       // far up the beach this is
-      float wn=0.,bd=99.;for(int dy=-${WET.FIND};dy<=${WET.FIND};dy++)for(int dx=-${WET.FIND};dx<=${WET.FIND};dx++){ivec2 s2=clamp(t+ivec2(dx,dy),ivec2(0),ivec2(65));
-        if((texelFetch(u_inf,s2,0).a&3u)!=0u){vec2 o2=vec2(dx,dy)+.5-fr;float dd=dot(o2,o2);if(dd<bd){bd=dd;wn=texelFetch(u_fl,s2,0).z;}}}
-      if(bd<99.){vec2 wp=vec2(u_oc)+v_l;ivec2 s8=ivec2(floor(wp*8.));float bay=BAY[((s8.y&3)<<2)|(s8.x&3)],up=max(sqrt(bd)-.5,0.);
-        float ph=wn+u_ring,f=fract(ph),R=${WET.REACH}*(.45+.55*h32(int(floor((wp.x+wp.y)/${WET.LUMP}.)),int(floor(ph)),95));
+      float wn=0.,bd=99.,opn=0.;for(int dy=-${WET.FIND};dy<=${WET.FIND};dy++)for(int dx=-${WET.FIND};dx<=${WET.FIND};dx++){ivec2 s2=clamp(t+ivec2(dx,dy),ivec2(0),ivec2(65));
+        uvec4 i2=texelFetch(u_inf,s2,0);if((i2.a&3u)!=0u){vec2 o2=vec2(dx,dy)+.5-fr;float dd=dot(o2,o2);if(dd<bd){bd=dd;wn=texelFetch(u_fl,s2,0).z;opn=openK(float(i2.r>>5u));}}}
+      if(bd<99.&&opn>0.){vec2 wp=vec2(u_oc)+v_l;ivec2 s8=ivec2(floor(wp*8.));float bay=BAY[((s8.y&3)<<2)|(s8.x&3)],up=max(sqrt(bd)-.5,0.);
+        float ph=wavePh(wn),f=fract(ph),R=${WET.REACH}*opn*(.45+.55*h32(int(floor((wp.x+wp.y)/${WET.LUMP}.)),int(floor(ph)),95));
         float run=f<${WET.RUN}?sin(f/${WET.RUN}*3.1416)*R:0.;
-        if(up<run)p=run-up<.18?u_SEAF[3]:mixPix(u_SEAS[4],u_SEAF[2],.35); // the sheet, a white line at its front
+        if(up<run)p=run-up<.18?u_SEAF[3]:mixPix(u_WC[0],u_SEAF[2],.35); // the sheet, a white line at its front
         else{float w=(up<R?1.-clamp((f-${WET.RUN}*.5)/(1.-${WET.RUN}*.5),0.,1.):0.)+clamp(1.-up/${WET.DAMP_D},0.,1.)*.8,wb=w*2.+(bay-.5)*.5;
           if(wb>1.25)p=mulPix(p,vec3(${WET.WET.join(',')}));else if(wb>.55)p=mulPix(p,vec3(${WET.DAMP.join(',')}));}}}}
   o=vec4(fog(cloudMul(p,cl),d),1.);}`;
 
 // ── billboards (trees, hedges, tufts): instance = chunk-local x,y, ground, height + atlas rect
-const BB_VS=HEAD+CAM+`layout(location=0) in vec4 a_i;layout(location=1) in vec4 a_r;uniform vec2 u_org;uniform ivec2 u_oc;uniform int u_flip;uniform float u_cut;
+// a_r2: a tree drawn twice has its half-size copy too, drawn once it's small (render/cpu/trees.ts FAR_AT); none
+// (0 wide, the attribute's default where a list has no such column) for everything else
+const BB_VS=HEAD+CAM+`layout(location=0) in vec4 a_i;layout(location=1) in vec4 a_r;layout(location=2) in vec4 a_r2;uniform vec2 u_org;uniform ivec2 u_oc;uniform int u_flip;uniform float u_cut;
 out vec2 v_uv;flat out vec4 v_r;flat out ivec2 v_c;flat out float v_d;
-void main(){vec2 rel=u_org+a_i.xy;float d=rel.x*u_fr.x+rel.y*u_fr.y;v_r=a_r;v_c=u_oc+ivec2(floor(a_i.xy))+${OFF};v_d=d;
+void main(){vec2 rel=u_org+a_i.xy;float d=rel.x*u_fr.x+rel.y*u_fr.y;v_c=u_oc+ivec2(floor(a_i.xy))+${OFF};v_d=d;
   if(d<max(.6,u_cut)){gl_Position=vec4(2.,2.,2.,1.);return;}
-  float lat=rel.x*u_fr.z+rel.y*u_fr.w,sc=u_pp.x/d,sx=u_pp.z*.5+lat*sc,by=u_pp.y+(u_cz.x-a_i.z)*sc,hs=a_i.w*sc,ws=hs*a_r.z/a_r.w;
+  float lat=rel.x*u_fr.z+rel.y*u_fr.w,sc=u_pp.x/d,sx=u_pp.z*.5+lat*sc,by=u_pp.y+(u_cz.x-a_i.z)*sc,hs=a_i.w*sc;
+  vec4 r=a_r2.z>0.&&hs<a_r.w*${FAR_AT.toFixed(2)}?a_r2:a_r;v_r=r;float ws=hs*r.z/r.w;
   float cx=float(gl_VertexID&1),cy=float(gl_VertexID>>1),x=sx-ws*.5+cx*ws,y=by-hs+cy*hs;
   gl_Position=vec4(x/u_pp.z*2.-1.,1.-y/u_pp.w*2.,zndc(d),1.);
-  v_uv=vec2((u_flip==1?1.-cx:cx)*a_r.z,cy*a_r.w);}`;
+  v_uv=vec2((u_flip==1?1.-cx:cx)*r.z,cy*r.w);}`;
 const BB_FS=FS_HEAD+`uniform sampler2D u_atlas;uniform int u_emit,u_fade;in vec2 v_uv;flat in vec4 v_r;flat in ivec2 v_c;flat in float v_d;out vec4 o;
 void main(){if(v_d>FAR)discard;
   if(u_fade==1&&v_d<${FADE1.toFixed(2)}){int yd=int(u_pp.w)-1-int(gl_FragCoord.y);if(BAY[((yd&3)<<2)|(int(gl_FragCoord.x)&3)]>=clamp((v_d-${FADE0.toFixed(2)})/${(FADE1-FADE0).toFixed(2)},0.,1.))discard;}ivec2 t=ivec2(v_r.xy)+clamp(ivec2(floor(v_uv)),ivec2(0),ivec2(v_r.zw)-1);vec4 c=texelFetch(u_atlas,t,0);if(c.a<.5)discard;
@@ -243,7 +250,11 @@ function init(){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
   gl.bindVertexArray(null);ready=true;
 }
-function sweepNear(){if(++sweepN%60)return;for(const[ch,m]of near)if(chunks.get(ck(ch.cx,ch.cy))!==ch){freeNear(m);near.delete(ch);}}
+let nearArt=art.rules;
+function sweepNear(){
+  // the art rules switched (the showcase's button): the near chunks' trees are drawn otherwise (render/cpu/trees.ts), so build them again
+  if(art.rules!==nearArt){nearArt=art.rules;for(const m of near.values())freeNear(m);near.clear();}
+  if(++sweepN%60)return;for(const[ch,m]of near)if(chunks.get(ck(ch.cx,ch.cy))!==ch){freeNear(m);near.delete(ch);}}
 
 /** draws the perspective view; overlay: map overlay pixels ([x, y, r, g, b, a] in low-res pixels) for the close view */
 export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:number[]|null=null){
@@ -336,7 +347,8 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
       for(const sd of[-1,1])for(let k=-1;k<=1;k++){const wx=dX(tp.x+px*spread*sd+Math.cos(tp.hd)*k*.6-cam.x),wy=tp.y+py*spread*sd+Math.sin(tp.hd)*k*.6-cam.y,dz=wx*fx+wy*fy;if(dz<.5)continue;
         const X=Math.round(W/2+(wx*rx+wy*ry)*f/dz),Y=Math.round(hz+cam.z*f/dz);if(X<0||Y<0||X>=W||Y>=H)continue;pts.push(X,Y,dz,foam[0],foam[1],foam[2],a);}}}
   // billboards: trees and hedges per near chunk, then tufts around the feet
-  camU(P_bb);gl.uniform1i(P_bb.u.u_atlas,0);gl.uniform1i(P_bb.u.u_emit,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex());
+  camU(P_bb);gl.vertexAttrib4f(2,0,0,0,0); // (a_r2 where a list has no half-size column: none)
+  gl.uniform1i(P_bb.u.u_atlas,0);gl.uniform1i(P_bb.u.u_emit,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex());
   gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);gl.uniform1f(P_bb.u.u_cut,cam.closeView?cam.closeView.cut:0);gl.uniform1i(P_bb.u.u_fade,1);
   for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_bb.u.u_org,dX(ch.cx*CS-cam.x),ch.cy*CS-cam.y);gl.uniform2i(P_bb.u.u_oc,ch.cx*CS,ch.cy*CS);
     if(m.trees){gl.bindVertexArray(m.trees);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTrees);}

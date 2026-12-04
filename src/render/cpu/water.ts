@@ -4,7 +4,8 @@
 import { BAY, abgr, mixPix, mulPix } from '../../core/color';
 import { h32 } from '../../core/noise';
 import { FRESH, FRESH_BED, BED, freshBand } from '../../world/palette';
-import { FALL_RAMP, FW as STEP, FALLS, FOAM_DASH, FOAM_LUMPS, SWELL, NT, waterNoise, SEA_OPEN, SEA_SHALLOW, SEA_FOAM, BREAKERS as BK, WET } from '../artrules';
+import { FALL_RAMP, FW as STEP, FALLS, FOAM_DASH, FOAM_LUMPS, SWELL, NT, waterNoise, SEA_FOAM, BREAKERS as BK, WET } from '../artrules';
+import { WC, WLINE, CALM } from './palette';
 
 const FW = FALL_RAMP.map(abgr), FR = FRESH.map(abgr), BEDW = BED.map(b => abgr(b[0]));
 const FRL = abgr(0xd3e4e2), WHITE = abgr(0xffffff), PEBBLE = abgr(0xdbd9cc);
@@ -106,45 +107,46 @@ export function swellAt(x: number, y: number, t: number, out: number[]) {
   return out;
 }
 
-// ── the sea by the art rules (the GL view's seaRules, render/gl/glsl.ts; render/artrules.ts BREAKERS): breakers rolling
-// in along the wave phase, foam and its lace, the shallows' own colours, a sheet of foam at the water's edge
-const SO = SEA_OPEN.map(abgr), SS = SEA_SHALLOW.map(abgr), SF = SEA_FOAM.map(abgr);
-function ramp5(R: number[], e: number, bay: number) {
-  e = e < 0 ? 0 : e > 4 ? 4 : e; let k = Math.floor(e + .5); const f = e + .5 - k;
-  if (f < .14 && bay < .5 - f * 3.5) k--; else if (f > .86 && bay > .5 + (1 - f) * 3.5) k++;
-  return R[k < 0 ? 0 : k > 4 ? 4 : k];
-}
+// ── the sea by the art rules (the GL view's seaRules and waveZ, render/gl/glsl.ts; render/artrules.ts BREAKERS) in the
+// map's own muted colours: breakers rolling in along the wave phase on open water, calm where it's shut in from the sea
+const SF = SEA_FOAM.map(abgr);
 /** whether the last seaRules drew foam (no mirror there) */
 export const foam = { on: false };
-/** the sea at (x, y): depth, the wave phase wn and its slope (gx, gy), res pixels a unit, near (the lace), the screen's
- *  sideways direction on the ground (ax, ay), the clock's ring (time × .3, as the map's crest lines) */
-export function seaRules(x: number, y: number, depth: number, wn: number, gx: number, gy: number, res: number, near: boolean, ax: number, ay: number, ring: number) {
-  foam.on = false; const bay = BAY[((Math.floor(y * res) & 3) << 2) | (Math.floor(x * res) & 3)];
-  const ph = wn + ring, f = ph - Math.floor(ph), wave = Math.floor(ph), l = Math.hypot(gx, gy), nx = l > 1e-4 ? gx / l : 1, ny = l > 1e-4 ? gy / l : 0, u = -x * ny + y * nx;
-  const lift = f < .035 ? 1 : f > .86 ? -.8 : 0;
-  const sh = 1 - depth / BK.SHALLOW, c = depth < BK.SHALLOW ? ramp5(SS, sh * sh * 4.2 + lift * .6, bay) : ramp5(SO, 2.6 - (depth - BK.SHALLOW) / BK.DEEP * 2.6 + lift, bay);
+/** the phase of the wave at a place with wave phase wn, at time t; how open the water is (0 calm, 1 the open sea) for
+ *  the openness op (world/chunkgen.ts, 0–7) */
+export const wavePh = (wn: number, t: number) => wn * BK.SPACE + t * BK.RATE;
+export const openK = (op: number) => clamp01((op - BK.OPEN) / (BK.OPEN_FULL - BK.OPEN));
+/** the sea at (x, y): depth, the wave phase wn and its slope (gx, gy), openness op, res pixels a unit, near (the lace),
+ *  the screen's sideways direction on the ground (ax, ay), time t */
+export function seaRules(x: number, y: number, depth: number, wn: number, gx: number, gy: number, op: number, res: number, near: boolean, ax: number, ay: number, t: number) {
+  foam.on = false; const bay = BAY[((Math.floor(y * res) & 3) << 2) | (Math.floor(x * res) & 3)], ok = openK(op);
+  const e = depth < .7 ? depth / .7 : depth < 1.8 ? 1 + (depth - .7) / 1.1 : depth < 3.8 ? 2 + (depth - 1.8) / 2 : depth < 8 ? 3 + (depth - 3.8) / 4.2 : depth < 16 ? 4 + (depth - 8) / 8 : 5;
+  let k = Math.floor(e); const fr = e - k; if (fr > .86 && bay > .5 + (1 - fr) * 3.5) k++; const b = Math.max(0, Math.min(5, k));
+  if (ok <= bay * .5) return CALM[b]; // shut in from the sea: calm (dithered where the swell starts)
+  const ph = wavePh(wn, t), f = ph - Math.floor(ph), wave = Math.floor(ph), l = Math.hypot(gx, gy), nx = l > 1e-4 ? gx / l : 1, ny = l > 1e-4 ? gy / l : 0, u = -x * ny + y * nx;
+  const c = f < .035 * ok ? WLINE[b] : f > 1 - .14 * ok ? WC[Math.min(b + 1, 5)] : WC[b];
   if (depth < BK.BREAK) {
-    const hl = h32(Math.floor(u / BK.LUMP), wave, 91), k = 1 - depth / BK.BREAK, wf = BK.FOAM * k * (.55 + .9 * hl) * (near ? 1 : .8);
-    const fc = 1 - f;
-    if (f < wf || fc < BK.FACE * .3 * k * (.6 + .8 * hl)) { foam.on = true; const q = (f < wf ? f / wf : 0) + (bay - .5) * .25; return q < .35 ? SF[3] : q < .7 ? SF[2] : SF[1]; }
-    if (fc < BK.FACE) { const q = fc / BK.FACE; return q < .55 ? SS[3] : q < .8 ? SS[1] : SS[0]; } // the face below the foam
-    if (near && f < wf + BK.LACE * k) { const a = (f - wf) / (BK.LACE * k), dr = Math.floor(f * res * 2.5), dl = Math.floor((x * ax + y * ay) * res * .16 + h32(dr, wave, 94) * 7);
+    const hl = h32(Math.floor(u / BK.LUMP), wave, 91), k2 = (1 - depth / BK.BREAK) * ok, wf = BK.FOAM * k2 * (.55 + .9 * hl) * (near ? 1 : .8), fc = 1 - f;
+    if (f < wf || fc < BK.FACE * .3 * k2 * (.6 + .8 * hl)) { foam.on = true; const q = (f < wf ? f / wf : 0) + (bay - .5) * .25; return q < .35 ? SF[3] : q < .7 ? SF[2] : SF[1]; }
+    if (fc < BK.FACE * ok) { const q = fc / BK.FACE; return q < .55 ? WC[Math.max(b - 1, 0)] : q < .8 ? WC[Math.min(b + 1, 5)] : WC[Math.min(b + 2, 5)]; }
+    if (near && f < wf + BK.LACE * k2) { const a = (f - wf) / (BK.LACE * k2), dr = Math.floor(f * res * 2.5), dl = Math.floor((x * ax + y * ay) * res * .16 + h32(dr, wave, 94) * 7);
       if (h32(dl, dr + wave * 97, 92) > .5 + a * .5) { foam.on = true; return h32(dl, dr, 93) > .5 ? SF[2] : SF[1]; } }
   }
-  if (depth < BK.SWASH && f < .12) { foam.on = true; return mixPix(SF[2], c, f / .12); }
+  if (depth < BK.SWASH && f < .12 * ok) { foam.on = true; return mixPix(SF[2], c, f / .12); }
   return c;
 }
-/** how high the sea stands (the GL view's waveZ): f the wave phase's fraction (0 at the crest), depth */
-export function waveZ(f: number, depth: number) {
+/** how high the sea stands: f the wave phase's fraction (0 at the crest), depth, ok how open */
+export function waveZ(f: number, depth: number, ok: number) {
   const A = depth > BK.BREAK ? BK.BUILD + (BK.SWELL - BK.BUILD) * Math.min(1, (depth - BK.BREAK) / 5) : BK.BUILD * Math.pow(depth / BK.BREAK, .8);
-  const k = f < BK.BACK ? 1 - f / BK.BACK : f > 1 - BK.FACE ? (f - 1 + BK.FACE) / BK.FACE : 0; return A * k * k;
+  const k = f < BK.BACK ? 1 - f / BK.BACK : f > 1 - BK.FACE ? (f - 1 + BK.FACE) / BK.FACE : 0; return A * k * k * ok;
 }
-const WETC = WET.WET, DAMPC = WET.DAMP, SHEET = mixPix(SS[4], SF[2], .35);
+const WETC = WET.WET, DAMPC = WET.DAMP, SHEET = mixPix(WC[0], SF[2], .35);
 /** the beach after each wave (the GL view's, render/artrules.ts WET): p the sand's colour at (x, y), up how far from
- *  the water, wn the nearest sea square's wave phase, ring the clock's (time × .3) */
-export function wetSand(p: number, x: number, y: number, up: number, wn: number, ring: number) {
-  const bay = BAY[((Math.floor(y * 8) & 3) << 2) | (Math.floor(x * 8) & 3)], ph = wn + ring, f = ph - Math.floor(ph);
-  const R = WET.REACH * (.45 + .55 * h32(Math.floor((x + y) / WET.LUMP), Math.floor(ph), 95)), run = f < WET.RUN ? Math.sin(f / WET.RUN * Math.PI) * R : 0;
+ *  the water, wn and op the nearest sea square's wave phase and openness, t the time */
+export function wetSand(p: number, x: number, y: number, up: number, wn: number, op: number, t: number) {
+  const ok = openK(op); if (ok <= 0) return p;
+  const bay = BAY[((Math.floor(y * 8) & 3) << 2) | (Math.floor(x * 8) & 3)], ph = wavePh(wn, t), f = ph - Math.floor(ph);
+  const R = WET.REACH * ok * (.45 + .55 * h32(Math.floor((x + y) / WET.LUMP), Math.floor(ph), 95)), run = f < WET.RUN ? Math.sin(f / WET.RUN * Math.PI) * R : 0;
   if (up < run) return run - up < .18 ? SF[3] : SHEET;
   const w = (up < R ? 1 - clamp01((f - WET.RUN * .5) / (1 - WET.RUN * .5)) : 0) + clamp01(1 - up / WET.DAMP_D) * .8, wb = w * 2 + (bay - .5) * .5;
   return wb > 1.25 ? mulPix(p, WETC[0], WETC[1], WETC[2]) : wb > .55 ? mulPix(p, DAMPC[0], DAMPC[1], DAMPC[2]) : p;

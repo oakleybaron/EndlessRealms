@@ -2,10 +2,14 @@
 import {abgr,mix} from '../../core/color';
 import {TAU,mulberry32} from '../../core/math';
 import {h32} from '../../core/noise';
+import {art} from '../artrules';
+import {treeRiver,halve} from './trees';
 
-// pixel-art tree sprites
-const SPR=new Map();
+// pixel-art tree sprites: by the art rules (render/artrules.ts; the showcase), the trees drawn twice (render/cpu/
+// trees.ts), each with its half-size copy as .far for drawing it small; otherwise the old ones
+const SPR=new Map(),TWICE=new Map();
 export function treeSprite(kind,color,variant){
+  if(art.rules){const key=kind*1e8+color*4+variant;let s=TWICE.get(key);if(s)return s;s=treeRiver(kind,color,variant);s.far=halve(s);TWICE.set(key,s);return s;}
   const key=kind*1e8+color*4+variant;let s=SPR.get(key);if(s)return s;
   const R=mulberry32(kind*977+variant*131+(color&0xffff)+7);const conif=(kind&1)===0,snowy=kind>=2;
   const BARK=0x553b27,BARKL=0x7a5a3c,BARKD=0x3c2a1c;
