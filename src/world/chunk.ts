@@ -39,7 +39,7 @@ export const LILIES=128;
 /** building kinds stored in bld[i+8] (5–11: world/edits.ts MODEL); a city's walls (world/city.ts): a straight piece
  *  of wall (a: half its length, b: half its thickness), a round wall tower (a: its radius), a gatehouse over a road
  *  (rot: along the road; a: half its depth, b: half its width), and the keep (a square tower, a = b) */
-export const KIND={HOUSE:0,CHURCH:1,BELL_TOWER:2,BARN:3,MILL:4,WALL:12,TOWER:13,GATE:14,KEEP:15} as const;
+export const KIND={HOUSE:0,CHURCH:1,BELL_TOWER:2,BARN:3,MILL:4,STALL:8,FORGE:9,PIER:11,WALL:12,TOWER:13,GATE:14,KEEP:15} as const;
 /** how tall a city's stonework stands over its ground: a wall's walkway and the parapet over it, a round tower's
  *  walls (its roof rises above), a gatehouse's towers and the top of its arch, the keep's walkway and its corner
  *  turrets above that (world/chunkgen.ts paints them, render/cpu/forts.js builds them) */

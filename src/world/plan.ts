@@ -43,9 +43,9 @@ export interface Plan {
   paved?:number[][];
   /** a city's wall (world/city.ts): its centre, and its radius along RAYS rays evenly round from angle a0 */
   wall?:{x:number,y:number,a0:number,r:number[]};
-  /** a city's walled wards (its castle or the keep's bailey): centre, the frame's U, half the side; their yards are
-   *  cobbled (settlements.ts settledAt) */
-  wards?:{x:number,y:number,U:[number,number],h:number}[];
+  /** a city's keep-out zones (its castle's or keep's ward, a market square, a cathedral close): centre, the frame's
+   *  U, half the side; cobbled, or a lawn (settlements.ts settledAt) */
+  wards?:{x:number,y:number,U:[number,number],h:number,lawn?:boolean}[];
   /** a city's type and the districts it got (world/districts.ts) */
   city?:{type:string,kinds:string[],districts:{kind:string,x:number,y:number,t?:number,w?:number,r0?:number,r1?:number}[]};
 }

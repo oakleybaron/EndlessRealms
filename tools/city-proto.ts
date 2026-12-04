@@ -27,7 +27,8 @@ if(process.env.RAW){const an:any=anchorAt(gx,gy),roads=networkNear(an.x-410,an.y
 else st=settlement(gx,gy);log('settlement',Date.now()-t,'ms (with roads and water)',st&&st.tier,st&&st.n,'buildings');
 if(!st)process.exit(1);
 const kinds:Record<number,number>={};for(const b of st.houses)kinds[b.kind]=(kinds[b.kind]||0)+1;log('by kind',JSON.stringify(kinds),'roles',JSON.stringify(st.houses.filter((b:any)=>b.role).reduce((o:any,b:any)=>(o[b.role]=(o[b.role]||0)+1,o),{})));
-for(const b of st.houses)if(b.kind===14||b.kind===15||b.role==='cathedral'&&b.kind===1)console.log('  at',b.kind===14?'gate':b.kind===15?'keep':'cathedral',b.x.toFixed(1),b.y.toFixed(1),'rot',b.rot.toFixed(3),'h',b.h.toFixed(1));
+for(const b of st.houses)if(b.kind===14||b.kind===15||b.kind===11||b.role==='cathedral'&&b.kind===1||b.role==='palace'||b.role==='market hall'||b.role==='guildhall')console.log('  at',b.kind===14?'gate':b.kind===15?'keep':b.kind===11?'pier':b.role,b.x.toFixed(1),b.y.toFixed(1),'rot',b.rot.toFixed(3),'h',b.h.toFixed(1));
+for(const d of st.city?.districts??[])console.log('  district',d.kind,d.x.toFixed(1),d.y.toFixed(1),d.t!==undefined?'t '+d.t.toFixed(2):'');
 log('type',JSON.stringify(st.city?{type:st.city.type,kinds:st.city.kinds,built:st.city.districts.map((d:any)=>d.kind)}:null));log('streets',st.streets.length,'fronts',st.fronts.length,'yards',st.yards.length/3);
 // ── picture: S units square round the centre, 2 px a unit
 const S=Math.ceil(st.ext*2+20),K=2,N=S*K,x0=st.x-S/2,y0=st.y-S/2,px=Buffer.alloc(N*N*3);

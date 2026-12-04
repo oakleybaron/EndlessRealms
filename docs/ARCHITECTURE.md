@@ -144,7 +144,10 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   the square (cathedral or parish church) before the streets, and marks quarters as sectors (`sectorAt`: centre
   angle, width, radii as shares of the wall's); `houseStyle` and `laneOk` let a quarter build its houses and lanes
   its own way. Wards are keep-out zones (`CityCtx.keepOut`) that rings, lanes and houses respect; their yards are
-  cobbled (`Plan.wards`). `Plan.city` records the type, the districts wanted and those built.
+  cobbled (`Plan.wards`; a close is lawn). `Plan.city` records the type, the districts wanted and those built.
+  Order: the type is chosen once the wall and main streets are laid, so a port's street (`harbourStreet`) becomes a
+  main street and gets a water gate; then gates and walls; then `claimDistricts` (forts, church and close, market
+  square, sectors); after the houses `finishDistricts` (guild workshops and guildhall, the port's quay and piers).
 - **City layout** (`planCity`): the wall is traced along 64 rays from the square: out to `reachAlong` (the last
   usable dry ground before steep ground, the sea or water wider than `STREAM`; streams run through under it), on
   the highest ground near a wobbling radius, its radius limited in slope from ray to ray (water dents it instead of

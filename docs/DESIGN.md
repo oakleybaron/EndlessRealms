@@ -360,7 +360,10 @@ with an old lighthouse, and villages outside the walls).
 - **Districts are planned together, built in steps:** the district map is laid out first (districts claim their
   ground before the streets), then each district is filled. Built so far: the castle (curtain wall with towers, the
   keep, great hall, barracks, chapel, stables, a cobbled yard) and the rich quarter (stone townhouses with gardens
-  between them, bigger blocks). Next: cathedral close, market quarter, guild quarter, port.
+  between them, bigger blocks), then the cathedral close (a lawn beside the cathedral with the cloister and the
+  bishop's palace), the market quarter (a second market inside the main gate with its hall and warehouses), the
+  guild quarter (workshops and forges toward the streams, a guildhall) and the port (a street down through a water
+  gate to a quay, piers, warehouses; only where the street can reach the sea).
 - **Cities are 200+ houses** (a castle and a rich quarter take room); city ground must be buildable lowland some
   130 units round, so fewer sites (24 on the showcase world, 19 of them cities, the rest cramped towns).
 - **Testing:** the full suite runs only before something moves from the showcase into the game.

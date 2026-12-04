@@ -130,7 +130,7 @@ export function nearSettlements(x0,y0,x1,y1){const out=[],R=SPREAD+SITE_R+30;
 export function settledAt(list,x,y){
   for(const st of list){const d=Math.hypot(x-st.x,y-st.y);if(d>st.rf*1.2+8)continue;
     const sq=st.square;if(sq&&Math.hypot(x-sq.x,y-sq.y)<sq.r)return[2,st,false];
-    if(st.wards)for(const z of st.wards){const dx=x-z.x,dy=y-z.y;if(Math.abs(dx*z.U[0]+dy*z.U[1])<z.h&&Math.abs(-dx*z.U[1]+dy*z.U[0])<z.h)return[2,st,false];} // a ward's yard: cobbled like the square
+    if(st.wards)for(const z of st.wards){const dx=x-z.x,dy=y-z.y;if(Math.abs(dx*z.U[0]+dy*z.U[1])<z.h&&Math.abs(-dx*z.U[1]+dy*z.U[0])<z.h)return[2,st,!!z.lawn];} // a ward's yard or a market square: cobbled like the square (a close: lawn)
     if(st.wall&&insideWall(st.wall,x,y))return[2,st,true]; // inside a city's wall: yards and gardens, no fields
     const Y=st.yards;for(let i=0;i<Y.length;i+=3)if(Math.hypot(x-Y[i],y-Y[i+1])<Y[i+2])return[2,st,true];
     if(d<st.rf*(.82+.36*vn(x*fq(.03)+st.id%97,y*.03)))return[1,st];}
