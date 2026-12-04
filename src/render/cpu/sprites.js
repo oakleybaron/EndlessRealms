@@ -196,11 +196,16 @@ export function propSprite(kind){
 // ── smoke from a camp's fire (render/people.ts lairSights), seen from afar: a grey puff in three tones thinning to
 // its edge by ordered dither, 10×10, three looks
 const BAY4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
-export function smokeSprite(k){
-  const key=-(4.2e9+k);let s=SPR.get(key);if(s)return s;const w=10,h=10,b=new Uint32Array(w*h),r=mulberry32(77+k);
-  const ox=(r()*3)|0,oy=(r()*3)|0; // (pixel-vfx-codex: thin out by ordered dither, not random grain)
+export function smokeSprite(k){return puffSprite(-(4.2e9+k),77+k,[0xd2cec6,0xb0aca4,0x9a968e,0x7e7a74]);}
+/** a puff of spray at the foot of a falls (render/spray.ts): the smoke's shape in the water's ramp, the lit side up */
+export function mistSprite(k){return puffSprite(-(4.25e9+k),131+k,[0xf8fbf3,0xc3e1e5,0xc3e1e5,0x82b3c3]);}
+// a round puff (10×10) thinned toward its edge by ordered dither (pixel-vfx-codex: not random grain), cols: the core's
+// top and bottom, the body, the rim
+function puffSprite(key,seed,cols){
+  let s=SPR.get(key);if(s)return s;const w=10,h=10,b=new Uint32Array(w*h),r=mulberry32(seed);
+  const ox=(r()*3)|0,oy=(r()*3)|0;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const d=Math.hypot(x-4.5,y-4.5+(x===ox?1:0))/4.8;if(d>1)continue;if(BAY4[((y+oy)&3)*4+((x+ox)&3)]/16>1.25-d*1.1)continue;
-    b[y*w+x]=abgr(d<.45?(y<5?0xd2cec6:0xb0aca4):d<.8?0x9a968e:0x7e7a74);}
+    b[y*w+x]=abgr(d<.45?(y<5?cols[0]:cols[1]):d<.8?cols[2]:cols[3]);}
   s={w,h,px:b};SPR.set(key,s);return s;
 }
 // ── a bandit: a person (look) in a dark hood with a cloth over the face and a sword. pose: 0 walking (frame 0/1),

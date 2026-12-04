@@ -42,7 +42,7 @@ export const fightEvents: ((e: FightEvent) => void)[] = [];
 const emit = (e: FightEvent) => { for (const f of fightEvents) f(e); };
 /** the player's quiet advantages (docs/DESIGN.md): your cut reaches a little further and wider than it looks, their
  *  bites a little less far; and the last part of your health (SLIVER of it) takes only SLIVER_K of the damage */
-export const FAVOUR = { REACH: .5, ARC: .2, HURTBOX: .25, SLIVER: .2, SLIVER_K: .5,
+export const FAVOUR = { REACH: .25, ARC: .1, HURTBOX: .25, SLIVER: .2, SLIVER_K: .5,
   /** a cut or dodge pressed too soon comes out as soon as it can, this long after (seconds) */ BUFFER: .25,
   /** hits in a row without being hurt, each within this long of the last, make a combo */ COMBO_GAP: 3 };
 /** a creature killed or gone for good (game/lairlife.ts counts a lair's people down with this) */
@@ -70,7 +70,9 @@ export const BANDIT: typeof WOLF = { HP: 45, SPEED: 5, PROWL: 1.4, SIGHT: 30, ST
   CLOSE: 1.4, REACH: 2.3, STAGGER: .55, STAGGER_BLOCKED: 1, WHIFF: .15, BITE: 12, XP: 35, TURN_REST: .5, FLEE_AT: .08, FLEE_SPEED: .9, XP_FLED: 15, NOTICE: 18, LOOT: 'bandit' };
 export const KINDS: Record<CreatureKind, typeof WOLF> = { wolf: WOLF, bandit: BANDIT };
 /** your actions: a cut (how long, its cost, reach, how wide), the shield (stamina a blocked bite costs), a dodge */
-export const MOVES = { STRIKE_T: .38, STRIKE_HIT: .16, STRIKE_COST: 12, STRIKE_REST: .5, REACH: 2.5, ARC: .9, BLOCK_COST: 8, DODGE_T: .26, DODGE_DIST: 3.8, DODGE_COST: 18 };
+/** a creature's half-width: your cut reaches its near side, not its middle */
+const BODY = .4;
+export const MOVES = { STRIKE_T: .38, STRIKE_HIT: .16, STRIKE_COST: 12, STRIKE_REST: .5, REACH: 2.2, ARC: .9, BLOCK_COST: 8, DODGE_T: .26, DODGE_DIST: 3.8, DODGE_COST: 18 };
 /** how often the dice are re-rolled (seconds); a pack's size when none is asked for; wolves this far off are gone */
 export const WILD = { CHECK: 10, PACK: [2, 3] as [number, number], FAR: 90 };
 
@@ -115,7 +117,7 @@ export function strike(fromQueue = false) {
 /** who a cut would land on: the nearest living creature within reach (and a little more) in front */
 function target(): Creature | null {
   const fx = Math.cos(P.yaw), fy = Math.sin(P.yaw);let best: Creature | null = null, bd = 1e9;
-  for (const c of creatures) { if (c.state === 'dead') continue; const { dx, dy, d } = toPlayer(c); if (d > MOVES.REACH + FAVOUR.REACH + .6) continue;
+  for (const c of creatures) { if (c.state === 'dead') continue; const { dx, dy, d } = toPlayer(c); if (d > MOVES.REACH + FAVOUR.REACH + BODY) continue;
     const cos = -(dx * fx + dy * fy) / (d || 1); if (cos < Math.cos(MOVES.ARC + FAVOUR.ARC)) continue; if (d < bd) { bd = d; best = c; } }
   return best;
 }

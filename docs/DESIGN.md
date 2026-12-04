@@ -471,7 +471,7 @@ with an old lighthouse, and villages outside the walls).
   honest (unleveled).
 - **Tension without stealing control:** no full-screen red flash: the edge of the screen on the side a blow came
   from flares red, and an amber edge brightens where something out of sight is about to strike; at low health the
-  world drains of colour. News (XP, levels, finds) goes in a small banner in the corner; nothing takes control.
+  world drains of colour (from two fifths of your health down). News (XP, levels, finds) goes in a small banner in the corner; nothing takes control.
   The weapon wheel (slow motion) waits for bows and a second weapon; stamina already works like an overheat bar.
 - **Steady frame rate:** the fight steps at a fixed 60 a second with creatures drawn between steps; sparks and
   numbers come from fixed pools with hard caps; three quality tiers chosen as you play (resolution, spark count,
@@ -479,6 +479,10 @@ with an old lighthouse, and villages outside the walls).
 - **Art rules** (from codixel and pixel-vfx-codex): one light direction; few colours in bands, dither only where
   bands meet and never random grain; outlines take their colour from the sprite; effects are a few big shapes and
   10–40 crisp particles; impacts are biggest in their first frames; things collapse rather than fade.
+  Tried first on running water (showcase only, the views marked "art rules", GL renderer): a falls' sheet in lanes
+  that keep their tone, white heads speeding up as they drop with tails breaking into dashes, a white churn at the
+  foot, all from one hue-shifted ramp of four colours; foam as dashes carried along the current; spray and droplets
+  at the foot of falls. Waiting on the director before it replaces the current water or spreads to other things.
 
 ## Open questions
 

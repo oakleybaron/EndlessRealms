@@ -88,12 +88,18 @@ function edgesTick() {
     edges[k].style.setProperty('--c', hurt >= warn[k] ? '#c8301ecc' : '#f0b030aa'); edges[k].style.opacity = v.toFixed(2); }
 }
 /** low health: the world drains of colour (and audio/sound.ts plays a heartbeat) */
+// (both canvases: the CPU view and, when the GL renderer is on, render/gl/core.ts's #glview drawn over it). Starts
+// below DRAIN.FROM of your health, down to DRAIN.LEAST colour at none
+const DRAIN = { FROM: .4, LEAST: .1 };
 let sat = 1;
-function lowHealth(k: number) { const want = k < .3 ? .25 + 2.5 * k : 1; if (Math.abs(want - sat) < .01) return; sat += (want - sat) * .15; view.style.filter = sat > .99 ? '' : `saturate(${sat.toFixed(2)})`; }
+function lowHealth(k: number) {
+  const want = k < DRAIN.FROM ? DRAIN.LEAST + (1 - DRAIN.LEAST) * k / DRAIN.FROM : 1; if (Math.abs(want - sat) < .005) return;
+  sat = Math.abs(want - sat) < .02 ? want : sat + (want - sat) * .15; const f = sat > .995 ? '' : `saturate(${sat.toFixed(3)})`;
+  view.style.filter = f; const gl = document.getElementById('glview'); if (gl) gl.style.filter = f; }
 // ── each frame: bars, the edges, the combo, the sword and shield
 let shown = 0, fills: Record<string, HTMLElement> = {};
 export function heroTick(dt: number) {
-  if (app.mode !== 'fpv') return;
+  if (app.mode !== 'fpv') { lowHealth(1); return; }
   const h = hero(), q = (n: string, v: number) => (fills[n] ??= bars.querySelector(n + ' i') as HTMLElement).style.width = Math.max(0, Math.min(100, v * 100)).toFixed(1) + '%';
   q('.hp', h.hp / maxHp(h)); q('.st', h.stamina / maxStamina(h)); q('.xp', h.xp / xpToLevel(h.level));
   lootTick(); edgesTick(); lowHealth(h.hp / maxHp(h));

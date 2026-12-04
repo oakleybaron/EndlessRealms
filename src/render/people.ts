@@ -13,8 +13,10 @@ import {nearX} from '../world/shape';
 import {builtNear} from '../world/lairs';
 import {cleared} from '../game/lore';
 import {fxShown,feel} from './fx';
+import {art} from './artrules';
+import {sprayShown} from './spray';
 
-declare const __ADVENTURE__:boolean;
+declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 /** how tall a person stands, units (a house wall is 2.6) */
 export const PERSON_H=1.75;
 /** a wolf at the shoulder, units */
@@ -41,6 +43,7 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
     const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:0,tex=wolfSprite(view,pose,Math.floor(c.anim*1.6)&1,hurt);
     out.push({x:cx,y:cy,z,tex,h:WOLF_H*tex.h/12});}
   if(__ADVENTURE__)for(const b of fxShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sparks, debris, numbers (render/fx.ts)
+  if(__SHOWCASE__&&art.rules)for(const b of sprayShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // spray at the foot of falls (render/spray.ts)
   // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels
   if(__ADVENTURE__)for(const{L}of builtNear(x-r,y-r,x+r,y+r))for(const p of L.props){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;
     out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});}

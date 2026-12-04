@@ -425,9 +425,26 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
   `render/warm.ts` makes the fight's and lairs' sprites ahead, about 2 ms a frame.
 - `game/player.js`: with `P.feel` (set by the adventure UI) movement eases (`MOVE`), and jumps go through
   `jumpPress`/`jumpRelease` (coyote time, buffer, short hop); without it, movement is as before (the game build).
-- `ui/hero.ts`: edge indicators (`edgesTick`), low-health desaturation (a CSS filter on the view), the combo, the
+- `ui/hero.ts`: edge indicators (`edgesTick`), low-health desaturation (`DRAIN`: a CSS filter on both canvases,
+  `#view` and the GL renderer's `#glview` over it), the combo, the
   corner banner, the ♪ button. Sprites (`wolfSprite`, `banditSprite`) take hurt 0/1/2 (none, pale, white) and get an
   outline from their own colours (`outlineIn`).
+
+## Art rules on water (showcase only, behind `__SHOWCASE__`)
+
+A before-and-after for the art rules (docs/DESIGN.md, combat feel) on running water, GL renderer only.
+- `render/artrules.ts`: the switch (`art.rules`, off by default) and the water's ramp (`FALL_RAMP`: dark edge, main,
+  light, white core). A showcase view with `rules: true` (app/showcase.ts) turns it on; any other view, off.
+- `render/gl/glsl.ts`: with the uniform `u_rules` set (render/gl/core.ts), a falls' face is drawn by `fallRules`
+  instead of `fallColor` (render/gl/fpvgl.ts passes the face's foot and lip), and foam in `freshFx` is dashes along
+  the current's lanes instead of specks. `ramp4` picks a band of the ramp and dithers only within a band's edge. A
+  falls' lanes follow the world axis nearest the face: lanes across the bilinear slope turned to noise far from the
+  origin (`fallColor` still has that speckle).
+- `render/spray.ts`: finds falls' feet near you every half second from the loaded chunks (neighbouring fresh-water
+  squares whose levels differ by more than `CLIFF_SLOPE`), and keeps a fixed pool of mist puffs (`mistSprite`,
+  render/cpu/sprites.js, the smoke's dithered puff in the water's ramp) and droplets; render/people.ts draws them,
+  main.ts ticks them while the rules are on.
+- The CPU renderer is unchanged. If the director takes it, it goes to both renderers and to the game build.
 
 ## Lairs (showcase only, behind `__ADVENTURE__`)
 

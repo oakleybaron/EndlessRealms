@@ -110,7 +110,7 @@ void main(){float d=v_d;if(d>FAR)discard;o_w=vec4(0.);
       vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x),wp=vec2(u_oc)+v_l;float rs=d<9.?12.:d<40.?8.:4.;
       if(length(g)>${CLIFF_SLOPE.toFixed(2)}){float hi=max(max(a,b),max(c,e)),lo=min(min(a,b),min(c,e));
         bool top=(w0&&a==hi)||(w1&&b==hi)||(w2&&c==hi)||(w3&&e==hi),foot=(w0&&a==lo)||(w1&&b==lo)||(w2&&c==lo)||(w3&&e==lo);
-        if(top&&foot){o=vec4(fog(cloudMul(fallColor(wp,v_z,g,rs),cl),d),1.);return;}
+        if(top&&foot){o=vec4(fog(cloudMul(u_rules==1?fallRules(wp,v_z,g,rs,lo,hi):fallColor(wp,v_z,g,rs),cl),d),1.);return;}
         if(w0){o=vec4(rock(u_FS[1],cl,d,wc),1.);return;}}
       else if(mix(mix(a,b,fr.x),mix(c,e,fr.x),fr.y)<lv-.02||(w0&&w1&&w2&&w3)){
         float dep=mix(mix(w0?fl.z:0.,w1?f1.z:0.,fr.x),mix(w2?f2.z:0.,w3?f3.z:0.,fr.x),fr.y);

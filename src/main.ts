@@ -64,6 +64,8 @@ import {initHeroUI,heroTick} from './ui/hero';
 import {initLairUI} from './ui/lairs';
 import {pollPad} from './input/gamepad';
 import {tickFx,feel,cameraNudge,clearFx} from './render/fx';
+import {art} from './render/artrules';
+import {tickSpray,sprayShown} from './render/spray';
 import {warmStep} from './render/warm';
 import {initSound,soundState} from './audio/sound';
 
@@ -121,6 +123,7 @@ function frame(now:number){
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   if(__ADVENTURE__)pollPad(dt);
   keepInLap();if(__ADVENTURE__)adventureFrame(dt,false);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);
+  if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);
   if(__ADVENTURE__){heroTick(dt);warmStep();}
   game.playTime+=dt;tickRules(dt);tickTool(dt);tickStock(dt);autosave(dt);
   pumpGen();const a=performance.now();
@@ -200,14 +203,14 @@ async function boot(){
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */
     get close(){return app.close?close.d:0},closeAt,zoomState:zoom,swoopClose,pickView,
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
-    step(dt:number){clock.time+=dt;keepInLap();if(__ADVENTURE__)adventureFrame(dt,true);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);},
+    step(dt:number){clock.time+=dt;keepInLap();if(__ADVENTURE__)adventureFrame(dt,true);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);},
     get quality(){return{tier,...TIERS[tier]};},get sound(){return soundState();},feel,
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
     adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,get lore(){return lore();}},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */
-    showcase:{views:SHOWCASE.views,go:goView},
+    showcase:{views:SHOWCASE.views,go:goView,art,get spray(){return sprayShown().length;}},
     /** settlements and their plans (tests/towns.py) */
     settlements:{near:nearSettlements,roads:roadsNear},
     /** the roads as drawn, with their ways round water (world/roads.ts; tests/roads.py) */

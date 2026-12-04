@@ -7,6 +7,8 @@ import {P,updateFPV} from '../game/player';
 import {enterFPV,enterMap} from './modes';
 import {closeAt,setZoomNow} from '../input/zoom';
 import {app} from './state';
+import {art} from '../render/artrules';
+import {clearSpray} from '../render/spray';
 import {scale} from '../render/cpu/display';
 import {clearCreatures,spawnPack,fight} from '../game/combat';
 import {addContainer,clearContainers,rolled} from '../game/loot';
@@ -23,6 +25,8 @@ export interface View {
   /** fpv: standing at (x, y) facing a (radians); close: the map's close view on (x, y) at distance d, turned to a;
    *  map: the overview on (x, y) at zoom, turned to a */
   mode: 'fpv'|'close'|'map'; x: number; y: number; a: number; pitch?: number; d?: number; zoom?: number;
+  /** draw by the pixel-art rules (render/artrules.ts) while on this view: the showcase's before-and-after */
+  rules?: boolean;
   /** fpv: a pack of this many wolves out ahead (the adventure; you're healed first) */
   wolves?: number;
   /** fpv: something to search a few steps ahead and to the left (game/loot.ts): its kind, name, loot table, seed */
@@ -35,8 +39,10 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "Reeds, closer", note: "A reed bed from the close view: clumps on the wet edge and in the shallows.", mode: 'close', x: -27586, y: 4355, a: 0.35, d: 20},
   {name: "Lily pond", note: "Lily pads on still water, now and then a white or pink flower.", mode: 'fpv', x: -27242, y: 1976.5, a: 3.142, pitch: -0.18},
   {name: "Rapids", note: "Fast water over boulders, foam trailing behind them; stones on the gravel banks.", mode: 'fpv', x: -27411, y: 765.9, a: -0.863, pitch: -0.1},
+  {name: "Rapids, art rules", note: "The same rapids by the pixel-art rules (GL renderer only): foam as dashes carried along the current's lanes, breaking up where the water calms, instead of scattered specks. Tap Rapids to compare.", mode: 'fpv', x: -27411, y: 765.9, a: -0.863, pitch: -0.1, rules: true},
   {name: "Rapids from above", note: "The rapids in the close view: boulders, foam wakes, cobble banks.", mode: 'close', x: -27406, y: 760, a: 0.35, d: 28},
   {name: "Waterfall", note: "A fall into its plunge pool, at the head of the gorge it has cut. You are wading in the stream.", mode: 'fpv', x: -27738.1, y: 226.4, a: -0.778, pitch: 0.25},
+  {name: "Waterfall, art rules", note: "The same falls drawn by the pixel-art rules (GL renderer only): each lane of the sheet keeps its tone, white heads speed up as they drop and their tails break into dashes, the foot churns white, one ramp of colour dithered only where bands meet; spray and droplets at the foot. Tap Waterfall to compare.", mode: 'fpv', x: -27738.1, y: 226.4, a: -0.778, pitch: 0.25, rules: true},
   {name: "Falls from above", note: "Falls and their pools in the gorge they have cut, from the close view.", mode: 'close', x: -28026, y: 2023, a: 0.5, d: 22},
   {name: "River mouth", note: "A river running out into open water.", mode: 'close', x: -28649, y: 600, a: 0.35, d: 26},
   {name: "Village", note: "A village of about thirty houses (some 150 people), one of several round the market towns: lanes, the square with its church and smithy, fields and a windmill beyond.", mode: 'close', x: -29920, y: 4535, a: 0.35, d: 70},
@@ -75,6 +81,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
 
 /** puts the camera on a view */
 export function go(v: View) {
+  art.rules = !!v.rules; clearSpray();
   if (v.mode === 'fpv') { enterFPV(v.x, v.y, false); P.yaw = v.a; P.pitch = v.pitch ?? 0; updateFPV(0);
     if (__ADVENTURE__) { sleepAll(); clearCreatures(); clearContainers(); clearFx(); fight.since = 99;
       if (v.find) { const [kind, name, table, seed] = v.find, a = v.a + .6; addContainer(kind, name, v.x + Math.cos(a) * 5, v.y + Math.sin(a) * 5, rolled(table, seed)); }

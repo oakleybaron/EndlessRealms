@@ -262,6 +262,36 @@ with sync_playwright() as p:
     check(v0 > 4 and v1 < v0 * .6, f"a jump let go early is a short hop ({v0:.1f} → {v1:.1f})")
     pg.locator("#soundBtn").click(); pg.locator("#soundBtn").click()
     check(J("()=>window.__realm.sound.started"), f"sound starts on a touch ({J('()=>window.__realm.sound')})")
+    # ... a cut reaches about its sword's length and a little more, no further
+    J("()=>{window.__realm.adventure.creatures.length=0}")
+    def reach(d):
+        J("""([d])=>{const r=window.__realm,P=r.P,A=r.adventure;A.creatures.length=0;A.spawnPack(1,6);for(let i=0;i<5&&!A.creatures.length;i++)r.step(1/30);const c=A.creatures[0];
+          c.x=P.x+Math.cos(P.yaw)*d;c.y=P.y+Math.sin(P.yaw)*d;c.state='stagger';c.t=3;c.hp=99;A.hero.stamina=100;A.fight.since=0}""", d)
+        for _ in range(12): J("()=>window.__realm.step(1/30)")
+        J("()=>{__T('pointerdown',300,400);__T('pointerup',300,400)}")
+        for _ in range(12): J("()=>window.__realm.step(1/30)")
+        return J("()=>window.__realm.adventure.creatures[0].hp") < 99
+    near_hit, far_hit = reach(2.4), reach(3.3)
+    check(near_hit and not far_hit, f"a cut reaches a wolf 2.4 away ({near_hit}) but not one 3.3 away ({far_hit})")
+    J("()=>{window.__realm.adventure.creatures.length=0}")
+    # ... and at low health the world drains of colour (both canvases: the GL one is drawn over the CPU one)
+    J("()=>{const h=window.__realm.adventure.hero;h.hp=h.hp*0+4;window.__pause=false}"); pg.wait_for_timeout(1200)
+    f = J("()=>[document.getElementById('view').style.filter,document.getElementById('glview')?.style.filter??'saturate']")
+    check(all('saturate' in x for x in f), f"low health drains the colour ({f})")
+    J("()=>{const h=window.__realm.adventure.hero;h.hp=999}"); pg.wait_for_timeout(1500)
+    f = J("()=>[document.getElementById('view').style.filter,document.getElementById('glview')?.style.filter??'']"); J("()=>{window.__pause=true}")
+    check(f == ['', ''], f"and comes back with health ({f})")
+
+    # 8. the art rules (render/artrules.ts, render/spray.ts): their views switch them on, any other view off; spray
+    #    rises at the foot of the falls
+    go("Waterfall, art rules")
+    for _ in range(40): J("()=>window.__realm.step(1/30)")
+    sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray]")
+    check(sp[0] and sp[1] > 5, f"the falls by the art rules spray at their foot ({sp})")
+    go("Waterfall")
+    for _ in range(5): J("()=>window.__realm.step(1/30)")
+    sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray]")
+    check(not sp[0] and sp[1] == 0, f"and the plain view is as it was ({sp})")
 
     check(not errors, f"no page errors {errors[:2]}")
     browser.close()
