@@ -3,13 +3,13 @@
 // render/cpu/sprites.js). CSS scales them up with crisp pixels.
 import { personSprite } from '../render/cpu/sprites';
 
-const PAL: Record<string, string> = {
+export const PAL: Record<string, string> = {
   S: '#b8bcc2', s: '#7d838a', W: '#eef0f2', G: '#e8c66a', g: '#a8803a', L: '#8a5a34', l: '#4c321e', B: '#9a6a3a', b: '#5a3e24',
   R: '#9a3e34', r: '#6a2a24', U: '#4a5a7a', u: '#34405a', F: '#7a7266', f: '#4e4840', H: '#b0a898', K: '#ece4cc', k: '#b8ae90',
   M: '#b04a3c', m: '#e0907c', D: '#c8964a', d: '#ecc47e', C: '#d08448', c: '#8a4e28', V: '#dde1e6', v: '#9aa0a8', P: '#a070e0',
   N: '#5a6a3a', n: '#3e4a28', E: '#3a3a3a',
 };
-const ART: Record<string, string[]> = {
+export const ART: Record<string, string[]> = {
   sword: ['..........WS', '.........WSs', '........WSs.', '.......WSs..', '......WSs...', '.....WSs....', '.G..WSs.....', '..GWSs......', '..lGG.......', '.l...G......', 'g...........', '............'],
   falchion: ['.........WWS', '........WSSs', '.......WSSs.', '......WSSs..', '.....WSSs...', '....WSs.....', '.G.WSs......', '..GSs.......', '..lGG.......', '.l...G......', 'g...........', '............'],
   hatchet: ['............', '..sSSSb.....', '.WSSSSbb....', '.WSSSSbb....', '..sSSSb.....', '.....bb.....', '.....bb.....', '.....bb.....', '.....bb.....', '.....bb.....', '.....ll.....', '............'],
