@@ -17,12 +17,19 @@ import { addContainer, containers, rolled, tickLoot } from './loot';
 import { burden } from './pack';
 import { hearRumours, tickLore } from './lore';
 
-/** what to call them: one, several */
-export const NAMES = { wolf: ['a wolf', 'wolves'] } as const;
-export type CreatureState = 'prowl' | 'chase' | 'windup' | 'lunge' | 'stagger' | 'recover' | 'flee' | 'dead';
-export interface Creature { id: number; kind: 'wolf'; x: number; y: number; yaw: number; hp: number; max: number; state: CreatureState;
+export type CreatureKind = 'wolf' | 'bandit';
+/** what to call them: one, several, and the body left behind */
+export const NAMES: Record<CreatureKind, [string, string, string]> = { wolf: ['a wolf', 'wolves', 'A dead wolf'], bandit: ['a bandit', 'bandits', 'A dead bandit'] };
+export type CreatureState = 'rest' | 'home' | 'prowl' | 'chase' | 'windup' | 'lunge' | 'stagger' | 'recover' | 'flee' | 'dead';
+export interface Creature { id: number; kind: CreatureKind; x: number; y: number; yaw: number; hp: number; max: number; state: CreatureState;
   /** time left in this state; walk cycle; time since last hurt; its side when circling (±1) */
-  t: number; anim: number; hurt: number; side: number }
+  t: number; anim: number; hurt: number; side: number;
+  /** where it lives (game/lairlife.ts): its lair, its spot there, how far from it it will follow you; a person's look */
+  home?: { lair: number; x: number; y: number; leash: number }; look?: number }
+/** a creature killed or gone for good (game/lairlife.ts counts a lair's people down with this) */
+export const creatureEvents: ((c: Creature, what: 'dead' | 'fled') => void)[] = [];
+/** you were beaten (game/lairlife.ts sends everyone home) */
+export const beatenHooks: (() => void)[] = [];
 export const creatures: Creature[] = [];
 
 /** a wolf: health, speeds (units a second), how far it sees; it holds off this far from you (STANDOFF; the others
@@ -33,7 +40,14 @@ export const WOLF = { HP: 30, SPEED: 5.4, PROWL: 1.6, SIGHT: 30, STANDOFF: 4.2, 
   /** after a bite the next wolf waits this long before its turn */
   TURN_REST: .6,
   /** it runs below this share of its health (slower, hurt), and you get this much XP when it gets away */
-  FLEE_AT: .15, FLEE_SPEED: .8, XP_FLED: 8 };
+  FLEE_AT: .15, FLEE_SPEED: .8, XP_FLED: 8,
+  /** resting at its lair, how near you must come before it notices; what it leaves when killed (game/items.ts LOOT) */
+  NOTICE: 22, LOOT: 'wolf' };
+/** a bandit fights like a wolf with a sword: a few strides off, the sword raised (the tell), a step in and a cut,
+ *  a stumble after (longer when you blocked it), back out. Tougher, harder hitting, rarely runs */
+export const BANDIT: typeof WOLF = { HP: 45, SPEED: 5, PROWL: 1.4, SIGHT: 30, STANDOFF: 3.4, CIRCLE: 5.5, WINDUP: .75, LUNGE: .25, LUNGE_SPEED: 9,
+  CLOSE: 1.4, REACH: 2.3, STAGGER: .55, STAGGER_BLOCKED: 1, BITE: 12, XP: 35, TURN_REST: .5, FLEE_AT: .08, FLEE_SPEED: .9, XP_FLED: 15, NOTICE: 18, LOOT: 'bandit' };
+export const KINDS: Record<CreatureKind, typeof WOLF> = { wolf: WOLF, bandit: BANDIT };
 /** your actions: a cut (how long, its cost, reach, how wide), the shield (stamina a blocked bite costs), a dodge */
 export const MOVES = { STRIKE_T: .38, STRIKE_HIT: .16, STRIKE_COST: 12, STRIKE_REST: .5, REACH: 2.5, ARC: .9, BLOCK_COST: 8, DODGE_T: .26, DODGE_DIST: 3.8, DODGE_COST: 18 };
 /** how often the dice are re-rolled (seconds); a pack's size when none is asked for; wolves this far off are gone */
@@ -59,6 +73,11 @@ function place() {
     if (!ok) return; }
   waiting = null;
 }
+/** a creature that lives somewhere (game/lairlife.ts): resting at home until it notices you */
+export function addCreature(kind: CreatureKind, x: number, y: number, yaw: number, home: Creature['home'], look?: number) {
+  const K = KINDS[kind], c: Creature = { id: nextId++, kind, x, y, yaw, hp: K.HP, max: K.HP, state: 'rest', t: 0, anim: rng() * 4, hurt: 9, side: rng() < .5 ? -1 : 1, home, look };
+  creatures.push(c); return c;
+}
 /** no wolves now, and none waiting to come */
 export function clearCreatures() { creatures.length = 0; waiting = null; }
 
@@ -75,23 +94,26 @@ export function dodge(dir: number) {
   const fx = Math.cos(P.yaw), fy = Math.sin(P.yaw); fight.dx = dir ? -fy * dir : -fx; fight.dy = dir ? fx * dir : -fy;
 }
 
-/** the cut lands: on the nearest living wolf within reach in front */
+/** the creatures of a lair turn on you together (one of them hurt, or you seen) */
+function alarm(c: Creature) { if (c.home) for (const o of creatures) if (o.home?.lair === c.home.lair && (o.state === 'rest' || o.state === 'home')) o.state = 'chase'; if (c.state === 'rest' || c.state === 'home') c.state = 'chase'; }
+/** the cut lands: on the nearest living creature within reach in front */
 function land(t: number) {
   const fx = Math.cos(P.yaw), fy = Math.sin(P.yaw);let best: Creature | null = null, bd = 1e9;
   for (const c of creatures) { if (c.state === 'dead') continue; const { dx, dy, d } = toPlayer(c); if (d > MOVES.REACH + .6) continue;
     const cos = -(dx * fx + dy * fy) / (d || 1); if (cos < Math.cos(MOVES.ARC)) continue; if (d < bd) { bd = d; best = c; } }
   if (!best) return;
-  const h = hero(), dmg = strikeDamage(h) * (.85 + rng() * .3); best.hp -= dmg; best.hurt = 0; useSkill('swordplay', t, 1.5);
+  const h = hero(), K = KINDS[best.kind], dmg = strikeDamage(h) * (.85 + rng() * .3); best.hp -= dmg; best.hurt = 0; useSkill('swordplay', t, 1.5); alarm(best);
   // knocked back a little (a crouching wolf still lunges: it's committed; block or dodge it, then cut while it recovers)
   const { dx, dy, d } = toPlayer(best); const nx = best.x - dx / (d || 1) * .7, ny = best.y - dy / (d || 1) * .7; if (ground(nx, ny)) { best.x = nx; best.y = ny; }
-  if (best.hp <= 0) { best.state = 'dead'; gainXp(WOLF.XP, 'a wolf'); addContainer('corpse', 'A dead wolf', best.x, best.y, rolled('wolf', best.id * 7919 + Math.floor(t)), best.id); }
-  else if (best.hp < best.max * WOLF.FLEE_AT && best.state !== 'flee') { best.state = 'flee'; best.t = 8; }
+  if (best.hp <= 0) { best.state = 'dead'; gainXp(K.XP, NAMES[best.kind][0]); addContainer('corpse', NAMES[best.kind][2], best.x, best.y, rolled(K.LOOT, best.id * 7919 + Math.floor(t)), best.id);
+    for (const f of creatureEvents) f(best, 'dead'); }
+  else if (best.hp < best.max * K.FLEE_AT && best.state !== 'flee') { best.state = 'flee'; best.t = 8; }
 }
 /** a bite reaches you: dodged, blocked (true) or taken */
 function bitten(c: Creature, t: number) {
   if (fight.dodge > 0 || P.fly) return false; // (out of the way; flying, out of reach)
   const h = hero(), fx = Math.cos(P.yaw), fy = Math.sin(P.yaw), { dx, dy, d } = toPlayer(c), facing = -(dx * fx + dy * fy) / (d || 1) > Math.cos(1.1);
-  let dmg = WOLF.BITE * (.8 + rng() * .4);
+  let dmg = KINDS[c.kind].BITE * (.8 + rng() * .4);
   const blocked = fight.blocking && facing && h.stamina >= MOVES.BLOCK_COST;
   if (blocked) { h.stamina -= MOVES.BLOCK_COST; dmg *= 1 - blockShare(h); useSkill('block', t, 1.5); }
   dmg *= 1 - armourShare(h); h.hp -= dmg; fight.hurt = .35; fight.since = 0;
@@ -102,7 +124,7 @@ function bitten(c: Creature, t: number) {
 /** beaten: you wake in the nearest settlement, at half health, a quarter of your gold gone */
 function beaten(by: Creature) {
   const h = hero(), lost = Math.floor(h.gold * .25); h.gold -= lost; h.hp = maxHp(h) * .5; h.stamina = maxStamina(h);
-  h.beaten.push({ at: game.playTime, by: by.kind, gold: lost }); clearCreatures();
+  h.beaten.push({ at: game.playTime, by: by.kind, gold: lost }); for (const f of beatenHooks) f(); clearCreatures();
   for (const r of [400, 1200, 3000]) { const sts = nearSettlements(P.x - r, P.y - r, P.x + r, P.y + r).filter(s => s.tier !== 'farm');
     if (!sts.length) continue; const st = sts.sort((a, b) => Math.hypot(dX(a.x - P.x), a.y - P.y) - Math.hypot(dX(b.x - P.x), b.y - P.y))[0];
     P.x = st.x + 3; P.y = st.y + 3; P.z = walkAt(P.x, P.y) ?? P.z; P.vz = 0; break; }
@@ -134,31 +156,36 @@ export function updateCombat(dt: number, t: number) {
   for (let i = creatures.length - 1; i >= 0; i--) { const c = creatures[i]; if (!c) continue; // (a bite that beats you clears them all)
     const { dx, dy, d } = toPlayer(c);c.hurt += dt;c.t -= dt;
     if (c.state === 'dead') { if (!containers.some(k => k.creature === c.id)) creatures.splice(i, 1); continue; } // (it lies there until searched)
-    if (d > WILD.FAR) { if (c.state === 'flee') gainXp(WOLF.XP_FLED, 'a wolf driven off'); creatures.splice(i, 1); continue; }
-    const face = Math.atan2(dy, dx);let speed = 0, dir = face;
+    const K = KINDS[c.kind];
+    if (d > WILD.FAR && !c.home) { if (c.state === 'flee') { gainXp(K.XP_FLED, `${NAMES[c.kind][0]} driven off`); for (const f of creatureEvents) f(c, 'fled'); } creatures.splice(i, 1); continue; }
+    const face = Math.atan2(dy, dx), hd = c.home ? Math.hypot(dX(c.home.x - c.x), c.home.y - c.y) : 0;let speed = 0, dir = face;
+    // a lair's creature won't follow you far from home: back it goes (and rests there until it sees you again)
+    if (c.home && hd > c.home.leash && d > 8 && c.state !== 'flee' && c.state !== 'home') c.state = 'home';
     switch (c.state) {
-      case 'prowl': speed = WOLF.PROWL; dir = face + Math.sin(t * .5 + c.id * 2.1) * 1.1; if (d < WOLF.SIGHT) c.state = 'chase'; break; // (drifting your way)
+      case 'rest': dir = c.yaw; if (d < K.NOTICE) alarm(c); break;
+      case 'home': { const hx = dX(c.home!.x - c.x), hy = c.home!.y - c.y; speed = K.SPEED * .6; dir = Math.atan2(hy, hx); if (Math.hypot(hx, hy) < 1.5) { c.state = 'rest'; c.yaw = face; } break; }
+      case 'prowl': speed = K.PROWL; dir = face + Math.sin(t * .5 + c.id * 2.1) * 1.1; if (d < K.SIGHT) c.state = 'chase'; break; // (drifting your way)
       case 'chase': { // closing in from a side to a few strides off; if another has its turn, circling further out
-        const wait = t < packRest || creatures.some(o => o !== c && (o.state === 'windup' || o.state === 'lunge' || o.state === 'stagger')), want = wait ? WOLF.CIRCLE : WOLF.STANDOFF;
-        if (d > want + .4) { speed = WOLF.SPEED; dir = face + c.side * Math.min(.5, 8 / Math.max(d, 1)); }
-        else if (d < want - 1) { speed = WOLF.PROWL * 2; dir = face + Math.PI + c.side * .5; } // (you came closer: it gives ground)
-        else if (wait) { speed = WOLF.PROWL * 1.2; dir = face + c.side * Math.PI * .5; }
-        if (!wait && d <= WOLF.STANDOFF + .4) { c.state = 'windup'; c.t = WOLF.WINDUP; } break; }
-      case 'windup': dir = face; if (c.t <= 0) { c.state = 'lunge'; c.t = WOLF.LUNGE; } break;
-      case 'lunge': speed = d > WOLF.CLOSE ? WOLF.LUNGE_SPEED : 0; dir = c.yaw;
-        if (c.t <= 0 || d <= WOLF.CLOSE) { const blocked = d < WOLF.REACH && bitten(c, t); if (!creatures.length) break;
-          c.state = 'stagger'; c.t = blocked ? WOLF.STAGGER_BLOCKED : WOLF.STAGGER; c.side = -c.side; } break;
-      case 'stagger': dir = face; if (c.t <= 0) { c.state = 'recover'; c.t = 1.5; packRest = t + WOLF.TURN_REST; } break; // (beside you: the moment to cut)
-      case 'recover': speed = WOLF.SPEED; dir = face + Math.PI + c.side * .5; if (d >= WOLF.STANDOFF || c.t <= 0) c.state = 'chase'; break; // (bounding back out)
-      case 'flee': speed = WOLF.SPEED * WOLF.FLEE_SPEED; dir = face + Math.PI; if (c.t <= 0) { gainXp(WOLF.XP_FLED, 'a wolf driven off'); creatures.splice(i, 1); continue; } break;
+        const wait = t < packRest || creatures.some(o => o !== c && (o.state === 'windup' || o.state === 'lunge' || o.state === 'stagger')), want = wait ? K.CIRCLE : K.STANDOFF;
+        if (d > want + .4) { speed = K.SPEED; dir = face + c.side * Math.min(.5, 8 / Math.max(d, 1)); }
+        else if (d < want - 1) { speed = K.PROWL * 2; dir = face + Math.PI + c.side * .5; } // (you came closer: it gives ground)
+        else if (wait) { speed = K.PROWL * 1.2; dir = face + c.side * Math.PI * .5; }
+        if (!wait && d <= K.STANDOFF + .4) { c.state = 'windup'; c.t = K.WINDUP; } break; }
+      case 'windup': dir = face; if (c.t <= 0) { c.state = 'lunge'; c.t = K.LUNGE; } break;
+      case 'lunge': speed = d > K.CLOSE ? K.LUNGE_SPEED : 0; dir = c.yaw;
+        if (c.t <= 0 || d <= K.CLOSE) { const blocked = d < K.REACH && bitten(c, t); if (!creatures.length) break;
+          c.state = 'stagger'; c.t = blocked ? K.STAGGER_BLOCKED : K.STAGGER; c.side = -c.side; } break;
+      case 'stagger': dir = face; if (c.t <= 0) { c.state = 'recover'; c.t = 1.5; packRest = t + K.TURN_REST; } break; // (beside you: the moment to cut)
+      case 'recover': speed = K.SPEED; dir = face + Math.PI + c.side * .5; if (d >= K.STANDOFF || c.t <= 0) c.state = 'chase'; break; // (bounding back out)
+      case 'flee': speed = K.SPEED * K.FLEE_SPEED; dir = face + Math.PI; if (c.t <= 0) { gainXp(K.XP_FLED, `${NAMES[c.kind][0]} driven off`); for (const f of creatureEvents) f(c, 'fled'); creatures.splice(i, 1); continue; } break;
     }
-    c.yaw = c.state === 'lunge' ? c.yaw : dir;
+    c.yaw = c.state === 'lunge' || c.state === 'rest' ? c.yaw : dir;
     // a step that way, or round a tree or a rock (turning a little, then more); not into you, not through each other
     if (speed > 0) for (const turn of [0, .7, -.7, 1.4, -1.4]) { const a = dir + turn * c.side, nx = c.x + Math.cos(a) * speed * dt, ny = c.y + Math.sin(a) * speed * dt;
-      if (Math.hypot(dX(P.x - nx), P.y - ny) < WOLF.CLOSE - .2) break;
+      if (Math.hypot(dX(P.x - nx), P.y - ny) < K.CLOSE - .2) break;
       if (creatures.some(o => o !== c && o.state !== 'dead' && Math.hypot(o.x - nx, o.y - ny) < .9 && Math.hypot(o.x - c.x, o.y - c.y) > Math.hypot(o.x - nx, o.y - ny))) continue;
       if (ground(nx, ny)) { c.x = nx; c.y = ny; c.anim += speed * dt; if (turn && c.state !== 'lunge') c.yaw = a; break; } }
   }
 }
 /** whether there's a fight on (the UI shows the sword) */
-export const inFight = () => creatures.some(c => c.state !== 'dead' && c.state !== 'flee' && c.state !== 'prowl') || fight.since < 4;
+export const inFight = () => creatures.some(c => c.state !== 'dead' && c.state !== 'flee' && c.state !== 'prowl' && c.state !== 'rest' && c.state !== 'home') || fight.since < 4;

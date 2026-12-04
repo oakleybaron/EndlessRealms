@@ -423,6 +423,28 @@ with an old lighthouse, and villages outside the walls).
 - **Not yet:** selling (merchants in towns), crafting from pelts and fangs, chests placed with locations, saving
   what's lying in the world.
 
+## Decisions: lairs (2026-12-04)
+
+- **Every danger has a home, placed for a reason** (world/lairs.ts): wolf dens in wild country with cover, away from
+  farms and roads; bandit camps hidden in cover a short walk off a busy road, out of the towns' and the capital's
+  reach; goblin warrens in steep hills with farms in raiding reach; cult shrines on remote high ground with an
+  uneasy village within a walk; barrows on crests far from the capital (old wars). Danger 1–5 by kind and by
+  distance from a capital (unleveled: the place decides, not you). Roughly, per 100 km² of land: 35 dens, 12 camps,
+  8 warrens, 3 shrines, 4 barrows.
+- **First built: wolf dens and bandit camps.** Others show only on the lair layer for now.
+- **Plain signs, because the world is unleveled:** a den sits in a clearing, boulders round a dark hollow, bones and
+  a carcass about; a camp's smoke rises in a column above the trees, seen from far off, and a wrecked cart lies on
+  the road nearest it. A cleared camp's fire is out.
+- **What you know:** places you find tell of dangers near them (question marks: a village a short way, a city a wide
+  country); scouting (skill and wits) adds question marks as you travel; coming within sight finds a lair (its icon).
+  The lair layer (showcase) shows every lair with the reasons it's there.
+- **Lairs have people:** they rest at home until you come close (or one is hurt), then turn on you together; they
+  won't follow you far from home. Bandits fight like wolves with swords: a raised sword is the tell. Kill or drive
+  off the last of them and the lair is cleared: **cleared stays cleared**, for now (a proof of concept).
+- **No more wolves out of nowhere:** wolves live in dens.
+- **Not yet:** goblins, cultists and the dead; lairs refilling; the nemesis (a camp's ranks); saving how many are
+  left in a half-cleared lair.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

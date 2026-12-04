@@ -1,4 +1,4 @@
-// Run: npx esbuild tools/city-proto.ts --bundle --platform=node --outfile=/tmp/cp.js --define:__SHOWCASE__=false --define:__CITIES__=true && node /tmp/cp.js [list | X Y [SEED]]
+// Run: npx esbuild tools/city-proto.ts --bundle --platform=node --outfile=/tmp/cp.js --define:__SHOWCASE__=false --define:__CITIES__=true --define:__ADVENTURE__=false && node /tmp/cp.js [list | X Y [SEED]]
 // Walled cities without the browser: `list` prints the cities of a round world (capitals marked); X Y plans the city
 // nearest that point and writes out/city/city_X_Y.png (one pixel a unit, 2× scale): terrain and water, roads, the
 // city's streets (cobbled ones lighter), its buildings by kind, and its wall line, with timings. RAW=1 (SITE=x,y)

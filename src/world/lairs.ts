@@ -8,9 +8,10 @@
 import { clamp } from '../core/math';
 import { h32 } from '../core/noise';
 import { gMM, height, moistAt } from './terrain';
+import { groundInfo } from './water';
 import { anchorAt, anchorGrid, TIERS } from './settlements';
 import type { Tier } from './settlements';
-import { linksOf } from './roads';
+import { linksOf, drawnNear } from './roads';
 import { cityIn, capitalOf, KINGDOM } from './kingdoms';
 import { gridOf, ringCell, nearX, dX } from './shape';
 
@@ -135,4 +136,60 @@ export function lairsSoFar(x0: number, y0: number, x1: number, y1: number, ms: n
     if (L === undefined) { if (performance.now() - t0 > ms) { done = false; continue; } L = lairAt(gx, gy); }
     if (!L) continue; const x = nearX(L.x, mx); if (x >= x0 && x <= x1 && L.y >= y0 && L.y <= y1) out.push(x === L.x ? L : { ...L, x }); }
   return { lairs: out, done };
+}
+
+// ── what a den or a camp is made of (the others aren't built yet): its buildings (world/chunk.ts KIND: tents, the
+// den's boulders, the fire pit), where its fire burns, its stash or the remains of what it ate, the litter round it
+// (bones, a carcass, logs to sit on, barrels), the ground trodden bare and the trees cleared, and where its people
+// stand. Worked out the same on every thread from the lair and the land (a spot under water is skipped).
+export interface LairHouse { x: number; y: number; a: number; b: number; rot: number; roof: number; wall: number; h: number; kind: number }
+export type PropKind = 'bones' | 'skull' | 'carcass' | 'log' | 'barrel' | 'crate';
+export interface Layout { houses: LairHouse[]; fire: [number, number, number] | null; stash: [number, number] | null;
+  props: { x: number; y: number; kind: PropKind }[]; clear: number; ground: number; spawn: [number, number][] }
+const LAYOUTS = new Map<number, Layout | null>();
+const TENTS = [0xb8a880, 0x9a8a68, 0x7a4a3a, 0x8a8470, 0x6e6a5a];
+export function lairLayout(l: Lair): Layout | null {
+  let L = LAYOUTS.get(l.id); if (L !== undefined) return L; L = null;
+  if (l.kind === 'den' || l.kind === 'camp') {
+    const g0 = groundInfo(l.x, l.y);
+    if (!g0.wet && Math.abs(g0.h - l.h) < .5) {
+      const r = (k: number) => h32(l.id, k, 401), out: Layout = { houses: [], fire: null, stash: null, props: [], clear: 0, ground: 0, spawn: [] };
+      const dry = (x: number, y: number) => { const g = groundInfo(x, y); return g.wet || Math.abs(g.h - height(x, y)) > .4 ? null : g.h; };
+      const at = (a: number, d: number) => [l.x + Math.cos(a) * d, l.y + Math.sin(a) * d] as [number, number];
+      if (l.kind === 'den') {
+        const face = r(1) * Math.PI * 2; out.clear = 13; out.ground = 6;
+        out.houses.push({ x: l.x, y: l.y, a: 2.2, b: 1.8, rot: face - Math.PI / 2, roof: 0x7a776e, wall: 0x5a5650, h: g0.h, kind: 17 });
+        out.stash = at(face, 2.6); // the remains in its mouth
+        for (let i = 0; i < 9; i++) { const [x, y] = at(r(10 + i) * Math.PI * 2, 3 + r(20 + i) * 5); if (dry(x, y) !== null) out.props.push({ x, y, kind: i < 2 ? 'skull' : 'bones' }); }
+        { const [x, y] = at(r(2) * Math.PI * 2, 10 + r(3) * 5); if (dry(x, y) !== null) out.props.push({ x, y, kind: 'carcass' }); }
+        for (let i = 0; i < 6; i++) out.spawn.push(at(face + (r(30 + i) - .5) * 2.4, 3.2 + r(40 + i) * 3));
+      } else {
+        out.clear = 18; out.ground = 11; out.fire = [l.x, l.y, g0.h];
+        out.houses.push({ x: l.x, y: l.y, a: .85, b: .85, rot: 0, roof: 0x3a3430, wall: 0x3a3430, h: g0.h, kind: 19 });
+        const n = 3 + (l.danger >= 3 ? 1 : 0), a0 = r(1) * Math.PI * 2;
+        for (let i = 0; i < n; i++) { const a = a0 + i / n * Math.PI * 2 + (r(50 + i) - .5) * .5, [x, y] = at(a, 5.6 + r(60 + i)), h = dry(x, y); if (h === null) continue;
+          out.houses.push({ x, y, a: 1.4 + r(70 + i) * .3, b: 1.1, rot: a + Math.PI, roof: TENTS[Math.floor(r(80 + i) * TENTS.length)], wall: 0, h, kind: 16 });
+          if (!out.stash) { const s = at(a + .42, 6.6); if (dry(s[0], s[1]) !== null) out.stash = s; } }
+        for (let i = 0; i < 2; i++) { const [x, y] = at(a0 + Math.PI / n + i * Math.PI, 2.1); out.props.push({ x, y, kind: 'log' }); }
+        for (let i = 0; i < 3; i++) { const [x, y] = at(a0 + (i + .5) * 2.1, 8.3); if (dry(x, y) !== null) out.props.push({ x, y, kind: i ? 'barrel' : 'crate' }); }
+        for (let i = 0; i < 6; i++) out.spawn.push(at(a0 + (i + .5) / 6 * Math.PI * 2, 2.8 + r(90 + i) * .8));
+        // the road it preys on: a wrecked cart by the nearest stretch (and no camp where a road runs through it)
+        let best = 1e9, bx = 0, by = 0, ba = 0;
+        for (const q of drawnNear(l.x - 380, l.y - 380, l.x + 380, l.y + 380)) for (let i = 0; i + 3 < q.pts.length; i += 2) {
+          const ax = nearX(q.pts[i], l.x), ay = q.pts[i + 1], vx = nearX(q.pts[i + 2], l.x) - ax, vy = q.pts[i + 3] - ay, L2 = vx * vx + vy * vy || 1, t = clamp(((l.x - ax) * vx + (l.y - ay) * vy) / L2, 0, 1);
+          const px = ax + vx * t, py = ay + vy * t, d = Math.hypot(l.x - px, l.y - py); if (d < best) { best = d; bx = px; by = py; ba = Math.atan2(vy, vx); } }
+        if (best < out.clear + 3) { LAYOUTS.set(l.id, null); return null; }
+        if (best < 380) { const nx = (l.x - bx) / best, ny = (l.y - by) / best, cx = bx + nx * 3.2, cy = by + ny * 3.2, h = dry(cx, cy);
+          if (h !== null) { out.houses.push({ x: cx, y: cy, a: 1.3, b: .8, rot: ba, roof: 0, wall: 0, h, kind: 18 });
+            for (const [k, du, dv] of [['barrel', 2.4, 1.6], ['crate', -2.2, 2.1], ['crate', 1.1, 2.9]] as [PropKind, number, number][])
+              out.props.push({ x: cx + Math.cos(ba) * du + nx * dv, y: cy + Math.sin(ba) * du + ny * dv, kind: k }); } }
+      }
+      L = out; } }
+  LAYOUTS.set(l.id, L); return L;
+}
+/** built lairs near a rectangle with their layouts (further than 16 off, only camps: their wrecked cart lies up to
+ *  380 off by the road) */
+export function builtNear(x0: number, y0: number, x1: number, y1: number, m = 16): { l: Lair; L: Layout }[] {
+  const out: { l: Lair; L: Layout }[] = [];
+  for (const l of lairsNear(x0 - m, y0 - m, x1 + m, y1 + m)) { if (l.kind !== 'camp' && (l.kind !== 'den' || m > 16)) continue; const L = lairLayout(l); if (L) out.push({ l, L }); } return out;
 }

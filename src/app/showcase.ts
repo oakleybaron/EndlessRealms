@@ -10,6 +10,7 @@ import {app} from './state';
 import {scale} from '../render/cpu/display';
 import {clearCreatures,spawnPack,fight} from '../game/combat';
 import {addContainer,clearContainers,rolled} from '../game/loot';
+import {sleepAll} from '../game/lairlife';
 import type {ContainerKind} from '../game/loot';
 import {hero,maxHp,maxStamina} from '../game/hero';
 declare const __ADVENTURE__:boolean;
@@ -60,6 +61,10 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "Harbour", note: "A coastal city's port: a street down through a water gate to a quay along the shore, piers out into the sea.", mode: 'close', x: -6444.5, y: 5829.9, a: 1.0, d: 50},
   {name: "A city's keep", note: "Every city without a castle has a keep: a square keep with corner turrets in a small walled bailey, with its great hall. This is the crafters' city east of the capital (its guild quarter comes next).", mode: 'close', x: -24951, y: 2175, a: 0.6, d: 40},
   {name: "A first fight", note: "Out in the wild, a pair of wolves coming. A wolf crouches before it lunges: block or dodge, then cut while it staggers. Touch: tap to cut, hold to block, flick to dodge. Keys: click or F cuts, right button or V blocks, Q E C dodge. Controller: RT cuts, LT blocks, B dodges, Y your sheet. The village east of here counts as a place found.", mode: 'fpv', x: -28579, y: -601, a: -0.07, pitch: 0, wolves: 2, find: ['pack', 'A torn travelling pack', 'traveller', 155]},
+  {name: "A wolf den", note: "A den in the woods west of the capital, seen from its mouth: boulders round a dark hollow, bones scattered about, a carcass nearby. The pack rests there; come within about twenty strides and they'll notice you. The bones in the den hold what's left of their last meal. Kill them all and the den is cleared (it stays cleared).", mode: 'fpv', x: -30966.4, y: 2004.6, a: 1.76, pitch: -0.06},
+  {name: "A bandit camp", note: "Tents round a fire in the forest off the road, bandits about it, their stash beside a tent. They'll come for you when they see you: watch for a raised sword. Clear the camp and its fire goes out.", mode: 'fpv', x: -27404.2, y: 2457.5, a: 1.62, pitch: -0.08},
+  {name: "Smoke over the trees", note: "The plain sign of a camp: its smoke, seen across the river over the trees.", mode: 'fpv', x: -27454, y: 2598, a: -1.17, pitch: 0.12},
+  {name: "A wrecked cart", note: "On the road nearest a bandit camp: a cart turned over, a wheel off. The camp is a short walk into the trees.", mode: 'fpv', x: -27396, y: 2562.5, a: -2.6, pitch: -0.12},
   {name: "Lanes meet", note: "Roads prefer roads: a hamlet's lane runs into another lane instead of beside it all the way to the main road. Lanes are narrower than main roads.", mode: 'close', x: -30607, y: 592, a: 0.35, d: 40},
   {name: "Farm track", note: "A farm's track: narrower still, two ruts with grass between, over a stream on a plank bridge.", mode: 'close', x: -29166, y: -518, a: 0.35, d: 34},
   {name: "Hamlet", note: "A hamlet: half a dozen houses along a lane, no church (too few people to keep one).", mode: 'close', x: -29595, y: 5420, a: 0.4, d: 55},
@@ -70,7 +75,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
 /** puts the camera on a view */
 export function go(v: View) {
   if (v.mode === 'fpv') { enterFPV(v.x, v.y, false); P.yaw = v.a; P.pitch = v.pitch ?? 0; updateFPV(0);
-    if (__ADVENTURE__) { clearCreatures(); clearContainers(); fight.since = 99;
+    if (__ADVENTURE__) { sleepAll(); clearCreatures(); clearContainers(); fight.since = 99;
       if (v.find) { const [kind, name, table, seed] = v.find, a = v.a + .6; addContainer(kind, name, v.x + Math.cos(a) * 5, v.y + Math.sin(a) * 5, rolled(table, seed)); }
       if (v.wolves) { const h = hero(); h.hp = maxHp(h); h.stamina = maxStamina(h); spawnPack(v.wolves, 38); } }
     return; }

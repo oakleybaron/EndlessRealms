@@ -17,7 +17,7 @@ import {constructionSites} from '../models/construction';
 import {CALM,CEDGE,CLS,CLW,FOAM,FOAM2,FOGC,FOUND,GLINT,RIVC,SKYH,SKYT,WC,WLINE} from './palette';
 import {shipPolys} from './ships';
 import {hedgeSprite,plantSprite,treeSprite,tuftSprite} from './sprites';
-import {peopleNear,PERSON_H} from '../people';
+import {peopleNear,PERSON_H,lairSights} from '../people';
 import {CM,CS,CSH} from '../../world/chunk';
 import {SIDEPAL} from '../../world/palette';
 import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/stream';
@@ -233,7 +233,11 @@ export function renderFPV(overlay=null){
   // people (render/people.ts), each with its own sprite (kind 500: index into PPL)
   PPL.length=0;{const det=cam.closeView;for(const p of peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry)){const ox=dX(p.x-cam.x),oy=p.y-cam.y,d=ox*fx+oy*fy;if(d<cut)continue;
     const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;PPL.push(p.tex);list.push(d,sx,hz+(cam.z-p.z)*sc,(p.h??PERSON_H)*sc,500,0,PPL.length-1,p.x,p.y);}}
-  if(fire){const ox=dX(fire[0]-cam.x),oy=fire[1]-cam.y,d=ox*fx+oy*fy;if(d>.6){const sc=f/d;list.push(d,W/2+(ox*rx+oy*ry)*sc,hz+(cam.z-fire[2]-.05)*sc,.95*sc,300,0,Math.floor(clock.time*8)%3,fire[0],fire[1]);}}
+  // fires: your settlement's, and the lairs' (render/people.ts lairSights) with their smoke, seen from afar
+  const sights=lairSights(cam.x,cam.y,clock.time),fires=fire?[fire,...sights.fires]:sights.fires;
+  for(const fr of fires){const ox=dX(fr[0]-cam.x),oy=fr[1]-cam.y,d=ox*fx+oy*fy;if(d>.6){const sc=f/d;list.push(d,W/2+(ox*rx+oy*ry)*sc,hz+(cam.z-fr[2]-.05)*sc,.95*sc,300,0,Math.floor(clock.time*8)%3,fr[0],fr[1]);}}
+  for(const p of sights.puffs){const ox=dX(p.x-cam.x),oy=p.y-cam.y,d=ox*fx+oy*fy;if(d<1)continue;const sc=f/d,sx=W/2+(ox*rx+oy*ry)*sc;if(sx<-60||sx>W+60)continue;
+    PPL.push(p.tex);list.push(d,sx,hz+(cam.z-p.z)*sc,(p.h??1)*sc,500,0,PPL.length-1,p.x,p.y);}
   const n=list.length/9,ord=new Int32Array(n).map((_,i)=>i);ord.sort((a,b)=>list[b*9]-list[a*9]);
   for(const o of ord){const q=o*9,d=list[q],sx=list[q+1],by=list[q+2],hs=list[q+3],kind=list[q+4],col=list[q+5],vr=list[q+6]%3;
     const sp=kind===500?PPL[list[q+6]]:kind===400?plantSprite(list[q+6]>>2,list[q+6]&3):kind===300?FLAME[list[q+6]]:kind===200?hedgeSprite(list[q+6]):kind>=100?tuftSprite(kind-100,vr):treeSprite(kind,col,vr),ws=hs*sp.w/sp.h,x0=sx-ws/2,y0=by-hs;

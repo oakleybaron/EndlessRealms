@@ -157,11 +157,59 @@ export function wolfSprite(view,pose,frame,hurt){
 // bands, a lock). Billboards like the people.
 const LEATHER=0x6e4a2c,LEATHER_D=0x4c321e,BLANKET=0x8a3a32,BLANKET_L=0xa85a48,CLOTH=0xb8a880,CLOTH_D=0x8e7f5c,PLANK=0x7a5634,PLANK_D=0x5a3e24,BAND=0x55585c,BRASS=0xc8a24a;
 export function lootSprite(kind){
+  if(kind==='remains')return propSprite('remains');
   const key=-(4e9+(kind==='pack'?1:kind==='bundle'?2:3));let s=SPR.get(key);if(s)return s;
   const w=kind==='bundle'?8:12,h=kind==='bundle'?6:kind==='pack'?8:9,b=new Uint32Array(w*h);
   const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};
   if(kind==='pack'){R(1,3,10,5,LEATHER);R(1,7,10,1,LEATHER_D);R(2,3,8,1,LEATHER_D);R(0,1,12,2,BLANKET);R(0,1,12,1,BLANKET_L);R(3,1,1,2,LEATHER_D);R(8,1,1,2,LEATHER_D);R(5,4,2,2,LEATHER_D);R(5,5,2,1,BRASS);R(10,4,2,1,LEATHER_D);}
   else if(kind==='bundle'){R(1,2,6,4,CLOTH);R(1,5,6,1,CLOTH_D);R(2,1,4,1,CLOTH_D);R(3,0,2,1,CLOTH);R(0,3,1,2,CLOTH_D);R(7,3,1,2,CLOTH_D);}
   else{R(0,2,12,7,PLANK);R(0,2,12,1,PLANK_D);R(0,5,12,1,PLANK_D);R(0,8,12,1,PLANK_D);R(1,1,10,1,PLANK);R(2,0,8,1,PLANK_D);R(2,0,1,9,BAND);R(9,0,1,9,BAND);R(5,4,2,2,BRASS);}
+  s={w,h,px:b};SPR.set(key,s);return s;
+}
+
+// ── the litter round a lair (world/lairs.ts Layout props) and a den's remains: bones (8×3), a skull (5×4), a deer
+// carcass picked half clean (16×6), a log to sit on (10×3), a barrel (5×7), a crate (6×6), a heap of bones (9×5)
+const BONE=0xe6dcc0,BONE_D=0xa89e84,HIDE=0x8a6440,HIDE_D=0x5e4430,RIB=0xd8ccb0,FLESH=0x8a3a30;
+export const PROP_H={bones:.22,skull:.28,carcass:.6,log:.32,barrel:.95,crate:.72,remains:.42};
+export function propSprite(kind){
+  const K=['bones','skull','carcass','log','barrel','crate','remains'].indexOf(kind),key=-(4.1e9+K);let s=SPR.get(key);if(s)return s;
+  const dims=[[8,3],[5,4],[16,6],[10,3],[5,7],[6,6],[9,5]][K],w=dims[0],h=dims[1],b=new Uint32Array(w*h);
+  const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};
+  if(kind==='bones'){R(0,0,1,1,BONE);R(1,1,6,1,BONE);R(7,2,1,1,BONE);R(0,2,1,1,BONE_D);R(7,0,1,1,BONE_D);R(2,2,3,1,BONE_D);}
+  else if(kind==='skull'){R(1,0,3,1,BONE);R(0,1,5,2,BONE);R(1,1,1,1,0x2a2622);R(3,1,1,1,0x2a2622);R(1,3,3,1,BONE_D);}
+  else if(kind==='carcass'){R(2,2,10,3,HIDE);R(2,2,10,1,HIDE_D);R(5,3,5,2,FLESH);for(const x of[5,7,9])R(x,2,1,3,RIB);R(12,1,3,2,HIDE);R(14,0,1,1,HIDE_D);R(12,0,1,1,HIDE_D);
+    for(const x of[3,5,9,11])R(x,5,1,1,HIDE_D);R(0,3,2,1,HIDE_D);}
+  else if(kind==='log'){R(0,0,10,3,0x6b4a2c);R(0,0,10,1,0x8a6440);R(0,2,10,1,0x3e2a19);R(9,0,1,3,0xb58c55);}
+  else if(kind==='barrel'){R(0,0,5,7,0x7a5634);R(1,0,3,7,0x8a6644);R(0,1,5,1,0x55585c);R(0,5,5,1,0x55585c);}
+  else if(kind==='crate'){R(0,0,6,6,0x8a6644);R(0,0,6,1,0x5a3e24);R(0,5,6,1,0x5a3e24);R(0,0,1,6,0x5a3e24);R(5,0,1,6,0x5a3e24);for(let i=1;i<5;i++)R(i,i,1,1,0x5a3e24);}
+  else{R(1,2,7,3,BONE_D);R(0,3,9,2,BONE_D);R(1,1,3,2,BONE);R(5,2,3,1,BONE);R(2,3,1,1,0x2a2622);R(6,0,2,2,BONE);R(4,4,4,1,BONE);}
+  s={w,h,px:b};SPR.set(key,s);return s;
+}
+// ── smoke from a camp's fire (render/people.ts farSights), seen from afar: a dithered grey puff, 10×10, three looks
+export function smokeSprite(k){
+  const key=-(4.2e9+k);let s=SPR.get(key);if(s)return s;const w=10,h=10,b=new Uint32Array(w*h),r=mulberry32(77+k);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const d=Math.hypot(x-4.5+(r()-.5),y-4.5+(r()-.5))/4.8;if(d>1)continue;const v=r();if(v>1.15-d)continue;
+    b[y*w+x]=abgr(mix(0x7e7a74,0xc4c0b8,Math.max(0,.9-d)*(y<5?1:.6)));}
+  s={w,h,px:b};SPR.set(key,s);return s;
+}
+// ── a bandit: a person (look) in a dark hood with a cloth over the face and a sword. pose: 0 walking (frame 0/1),
+// 1 sword raised (about to strike: the tell), 2 striking, 3 lying dead (24×7), 4 standing about; hurt: a pale flash
+const STEEL=0xc4c8ce,STEEL_D=0x8a9098,MASK=0x2e2a26;
+export function banditSprite(look,view,pose,frame,hurt){
+  const key=-(4.3e9+((look%512)*64+view*16+pose*4+frame*2+(hurt?1:0)));let s=SPR.get(key);if(s)return s;
+  if(view===3){const r=banditSprite(look,2,pose,frame,hurt),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
+  const q=k=>h32(look,k,97),tint=c=>hurt?mix(c,0xffe0d0,.55):c;
+  if(pose===3){const w=24,h=7,b=new Uint32Array(w*h),R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(tint(c));};
+    const sk=SKIN[(q(1)*4)|0],tu=TUNIC[(q(3)*8)|0],lg=LEGS[(q(4)*4)|0],cl=CLOAK[(q(6)*4)|0];
+    R(2,3,7,2,lg);R(0,3,2,2,SHOE);R(9,2,8,4,tu);R(10,2,7,2,cl);R(17,2,4,4,sk);R(17,2,4,1,cl);R(18,4,2,1,MASK);R(4,6,9,1,STEEL);R(13,6,2,1,0x4e3520);
+    s={w,h,px:b};SPR.set(key,s);return s;}
+  const base=personSprite(look,true,view,pose===1||pose===2?3:pose===4?1:0,pose===2?1:pose===1?0:frame),w=base.w,h=base.h,b=new Uint32Array(base.px);
+  const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};
+  const wood=abgr(WOOD),iron=abgr(IRON);for(let i=0;i<b.length;i++)if(b[i]===wood||b[i]===iron)b[i]=0; // (no hammer)
+  if(view===0)R(4,5,4,2,MASK);else if(view===2)R(7,5,3,2,MASK);
+  if(view===2){if(pose===1){R(9,0,1,5,STEEL);R(10,1,1,3,STEEL_D);R(8,5,3,1,0xc8a24a);}else if(pose===2){R(9,13,1,1,0xc8a24a);for(let k=0;k<6;k++)R(10+(k>>1),13+k,1,1,STEEL);}else{R(8,13,1,1,0xc8a24a);R(9,14,1,6,STEEL);}}
+  else if(view===0){if(pose===1){R(9,0,1,8,STEEL);R(8,8,3,1,0xc8a24a);R(9,9,1,4,TUNIC[(q(3)*8)|0]);}else if(pose===2){R(9,10,1,1,0xc8a24a);R(8,11,1,1,STEEL);R(7,12,1,1,STEEL);R(6,13,1,2,STEEL);}else{R(9,14,1,6,STEEL);R(8,13,3,1,0xc8a24a);}}
+  else{if(pose===1)R(9,0,1,6,STEEL_D);else R(9,13,1,5,STEEL_D);}
+  if(hurt)for(let i=0;i<b.length;i++)if(b[i]){const c=b[i],r=c&255,g=(c>>8)&255,bb=(c>>16)&255;b[i]=abgr(mix((r<<16)|(g<<8)|bb,0xffe0d0,.55));}
   s={w,h,px:b};SPR.set(key,s);return s;
 }

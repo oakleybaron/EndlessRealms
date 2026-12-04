@@ -409,6 +409,29 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
   `updateCombat` or `initHeroUI`. Tests: `__realm.adventure` {hero, creatures, fight, spawnPack};
   `tests/adventure.py` plays a fight with touch gestures on a stepped clock.
 
+## Lairs (showcase only, behind `__ADVENTURE__`)
+
+- **Placement** (`world/lairs.ts`, pure, both threads): cells of `LAIR.CELL`; each cell tries `TRIES` spots, each kind
+  allowed there (`LAIR.share`) scores each spot with its rule in `RULES` (land, cover, distances to settlement
+  anchors, to main-road corridors (straight lines between linked anchors: `linksOf`), to the nearest capital), and
+  keeps its reasons; the best scoring above `LAIR.min` takes the cell (`rawLair`); `lairAt` lets it give way to a
+  stronger one of its kind within `LAIR.apart` (or any within `ANY_APART`). `lairsNear`, and `lairsSoFar` /
+  `lairsNearBudget` for working them out a few milliseconds at a time. `tools/lairs-proto.ts` counts and pictures
+  them.
+- **Built lairs** (dens and camps): `lairLayout(l)` (cached per lair; skipped if its spot is wet, or a road runs
+  through a camp) gives the buildings (world/chunk.ts `KIND.TENT`, `DEN`, `CART`, `FIREPIT`: models in
+  render/cpu/models.js `buildLairKind`, stamped from above in world/chunkgen.ts), the fire, the stash spot, litter
+  (render/people.ts draws it as billboards, `propSprite`), the clearing (no trees) and trodden ground, and where its
+  people stand. A camp's wrecked cart goes by the nearest drawn road (`drawnNear`), so chunkgen looks for camps up to
+  390 off (`builtNear(…, 390)`).
+- **Far sights:** `render/people.ts lairSights` gives each live camp's fire and its smoke puffs (`smokeSprite`) up to
+  `SIGHTS.REACH`; both renderers draw them with their own fires and billboards.
+- **People and knowledge:** `game/lairlife.ts` wakes a lair within `LIFE.WAKE` (its members as creatures with a
+  `home`, resting) and sends them home past `LIFE.SLEEP`; counts them down on `creatureEvents` and clears the lair
+  (`game/lore.ts`, saved) at zero. `game/combat.ts` has the creature kinds (`KINDS`: wolf, bandit), the 'rest' and
+  'home' states and the leash. `game/lore.ts` keeps rumours and finds; `ui/lairs.ts` draws the marks (map overlay in
+  render/overlays.ts, the atlas in ui/atlas.ts) and the lair layer's switch and info.
+
 ## People
 
 - **Puppets, not agents** (`world/people.ts`): a person is a route (door → destination, flat x,y pairs), what

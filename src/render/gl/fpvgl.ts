@@ -11,7 +11,7 @@ import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
 import type {NearMesh} from './nearchunk';
 import {atlasTex,spriteRect} from './spriteatlas';
-import {peopleNear,PERSON_H} from '../people';
+import {peopleNear,PERSON_H,lairSights} from '../people';
 import {buildMesh,freeMesh,makeAtlas,pushFaces,vaoFor,STRIDE} from './models';
 import type {Mesh,Atlas} from './models';
 import {bladeFaces,MODEL_FS_BODY,siteAtlas} from './mapextras';
@@ -308,15 +308,17 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   if(tufts.length){gl.uniform2f(P_bb.u.u_org,-cam.x+Math.floor(cam.x),-cam.y+Math.floor(cam.y));gl.uniform2i(P_bb.u.u_oc,Math.floor(cam.x),Math.floor(cam.y));
     gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tufts),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,tufts.length/8);}
   // people (render/people.ts): billboards like the tufts, each turned to its own view and never mirrored for the sun
-  {const det=cam.closeView,ppl=peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry);
+  const sights=cam.closeView?{fires:[],puffs:[]}:lairSights(cam.x,cam.y,t);
+  {const det=cam.closeView,ppl=[...peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry),...sights.puffs];
     if(ppl.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),xs:number[]=[];for(const p of ppl)xs.push(p.x-bx,p.y-by,p.z,p.h??PERSON_H,...spriteRect(p.tex));
       gl.uniform1f(P_bb.u.u_cut,det?det.cut:0);gl.uniform1i(P_bb.u.u_flip,0);gl.uniform2f(P_bb.u.u_org,bx-cam.x,by-cam.y);gl.uniform2i(P_bb.u.u_oc,bx,by);
       gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(xs),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,ppl.length);
       gl.uniform1f(P_bb.u.u_cut,0);}}
-  if(fire){const bx=Math.floor(cam.x),by=Math.floor(cam.y),r=spriteRect(FLAME[Math.floor(t*8)%3]);
+  const fires=fire?[fire,...sights.fires]:sights.fires;
+  if(fires.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),r=spriteRect(FLAME[Math.floor(t*8)%3]),xs:number[]=[];for(const fr of fires)xs.push(dX(fr[0]-bx),fr[1]-by,fr[2]+.05,.95,...r);
     gl.uniform1i(P_bb.u.u_emit,1);gl.uniform1i(P_bb.u.u_flip,0);gl.uniform2f(P_bb.u.u_org,bx-cam.x,by-cam.y);gl.uniform2i(P_bb.u.u_oc,bx,by);
-    gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([dX(fire[0]-bx),fire[1]-by,fire[2]+.05,.95,...r]),gl.DYNAMIC_DRAW);
-    gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,1);gl.uniform1i(P_bb.u.u_emit,0);}
+    gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(xs),gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,fires.length);gl.uniform1i(P_bb.u.u_emit,0);}
   // wake foam last, blended, depth-tested
   if(pts.length){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);camU(P_pts);
     gl.bindBuffer(gl.ARRAY_BUFFER,ptsBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pts),gl.DYNAMIC_DRAW);gl.bindVertexArray(ptsVao);gl.drawArrays(gl.POINTS,0,pts.length/7);

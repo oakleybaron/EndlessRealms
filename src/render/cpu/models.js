@@ -102,6 +102,7 @@ export function buildHouse(B){
   if(kind===8||kind===9)return buildTownKind(B,rs);
   if(kind===10||kind===11)return buildBridge(B,kind===11);
   if(kind>=12&&kind<=15)return buildFort(B); // a city's walls, towers, gatehouses and keep
+  if(kind>=16&&kind<=19)return buildLairKind(B); // what lairs are made of (world/lairs.ts)
   const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
   const faces=[],R=mulberry32(id),shutter=player?0x3a5a9a:[0x4c6b4a,0x5a6f8c,0x8c4a3a,0x6e5a3a][(R()*4)|0];
   const face=(pts,uv,tex,n)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n});
@@ -290,4 +291,49 @@ function buildBridge(B,pier){
     if(pier?i>0:i>0&&i<n&&i%2===0)for(const sv of[1,-1])box(lu-.12,sv*(b-.25)-.12,lu+.12,sv*(b-.25)+.12,z-3,pier&&i%3===0?z+.5:z-.3,POST,POST);}
   if(!pier)for(const sv of[1,-1])beam(face,Pt(-a+.2,sv*(b-.12),z+.9),Pt(a-.2,sv*(b-.12),z+.9),.06,POST);
   void id;return faces;
+}
+
+// ── lairs (world/lairs.ts): a tent (16: an A-frame of patched canvas to the ground, its ridge along U, the open end
+// at +U with a dark doorway), a wolf den (17: a heap of boulders with a dark hollow facing +V), a wrecked cart (18:
+// a plank bed on its side, a wheel off, the shaft broken) and a fire pit (19: a ring of stones, ash, crossed logs)
+const ROCKT=rgbTex(8,8,(x,y)=>(x+y*3)%7===0?0x5e5a52:(x*7+y)%9===0?0x8e8a80:0x76726a),HOLLOW=rgbTex(4,4,()=>0x14100c),ASHT=rgbTex(8,8,(x,y)=>(x*7+y*3)%4===0?0x5a4a3c:0x3a3430);
+const PLANKT=rgbTex(12,6,(x,y)=>y===5?0x4e3520:(x%6===0?0x5a3e24:mix(0x8a6644,0x7a5636,h32(x>>2,y,63)))),WHEEL=rgbTex(6,6,(x,y)=>{const d=Math.hypot(x-2.5,y-2.5);return d>2.9?-1:d>2.1||Math.abs(x-y)<.8||Math.abs(x+y-5)<.8?0x4e3520:-1;});
+function buildLairKind(B){
+  const[x,y,a,b,rot,roof,wall,h,kind,flags,id]=B,faces=[],R=mulberry32(id),seed=id&65535;
+  const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
+  const face=(pts,uv,tex,n,dbl)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n,dbl});
+  const N=(nu,nv,nz)=>{const l=Math.hypot(nu,nv,nz);return[(U[0]*nu+V[0]*nv)/l,(U[1]*nu+V[1]*nv)/l,nz/l];};
+  const box=(lu0,lv0,lu1,lv1,z0,z1,side,top)=>{const c=[[lu0,lv0],[lu1,lv0],[lu1,lv1],[lu0,lv1]];
+    for(let i=0;i<4;i++){const A=c[i],B2=c[(i+1)%4],du=B2[0]-A[0],dv=B2[1]-A[1],L=Math.hypot(du,dv),nu=dv/L,nv=-du/L;
+      face([Pt(A[0],A[1],z1),Pt(B2[0],B2[1],z1),Pt(B2[0],B2[1],z0),Pt(A[0],A[1],z0)],[[0,0],[side.w,0],[side.w,side.h],[0,side.h]],side,N(nu,nv,0));}
+    if(top)face([Pt(lu0,lv0,z1),Pt(lu1,lv0,z1),Pt(lu1,lv1,z1),Pt(lu0,lv1,z1)],[[0,0],[top.w,0],[top.w,top.h],[0,top.h]],top,[0,0,1]);};
+  if(kind===16){ // tent
+    const zr=h+Math.min(2,b*1.45),cv=CANVAS(roof,seed),sl=Math.hypot(b,zr-h);
+    for(const sv of[1,-1]){const q=[Pt(-a,0,zr),Pt(a,0,zr),Pt(a,sv*b,h+.02),Pt(-a,sv*b,h+.02)];
+      face(sv>0?q:[q[1],q[0],q[3],q[2]],[[0,0],[cv.w,0],[cv.w,cv.h],[0,cv.h]],cv,N(0,sv*(zr-h),b),1);}
+    const end=rgbTex(8,8,(px,py)=>mix(roof,0,.18));
+    face([Pt(-a,-b,h),Pt(-a,b,h),Pt(-a,0,zr)],[[0,8],[8,8],[4,0]],end,N(-1,0,0),1);
+    face([Pt(a,b,h),Pt(a,-b,h),Pt(a,0,zr)],[[0,8],[8,8],[4,0]],end,N(1,0,0),1);
+    face([Pt(a+.01,.45,h),Pt(a+.01,-.45,h),Pt(a+.01,0,h+(zr-h)*.62)],[[0,4],[4,4],[2,0]],HOLLOW,N(1,0,0),1); // the doorway
+    box(-a-.08,-.05,-a+.02,.05,h,zr+.25,POST,POST);box(a-.02,-.05,a+.08,.05,h,zr+.25,POST,POST);
+    return faces;}
+  if(kind===17){ // den: boulders round a hollow
+    const st=[[0,-.3,a*.9,b*.75,1.5],[-a*.55,.2,a*.5,b*.6,1.1],[a*.55,.25,a*.45,b*.55,1.0],[.1,-b*.5,a*.55,b*.45,1.9],[-a*.7,-b*.45,a*.35,b*.4,.8]];
+    for(const[cu,cv0,hu,hv,ht]of st)box(cu-hu,cv0-hv,cu+hu,cv0+hv,h-.1,h+ht+R()*.2,ROCKT,ROCKT);
+    face([Pt(-.6,b*.9+.02,h),Pt(.6,b*.9+.02,h),Pt(.45,b*.9+.02,h+.95),Pt(-.45,b*.9+.02,h+.95)],[[0,4],[4,4],[4,0],[0,0]],HOLLOW,N(0,1,0));
+    box(-.75,b*.55,.75,b*.9,h-.1,h+.05,ASHT,ASHT); // trodden earth at the mouth
+    return faces;}
+  if(kind===18){ // a wrecked cart: the bed on its wheels, one side broken out, the far wheel off and lying in the grass, the shaft snapped
+    const zb=h+.55;box(-a,-b,a,b,zb,zb+.12,PLANKT,PLANKT);box(-a,-b,a,-b+.08,zb+.12,zb+.55,PLANKT,PLANKT);box(-a,b-.08,-a*.2,b,zb+.12,zb+.55,PLANKT,PLANKT);
+    box(-a,-b,-a+.08,b,zb+.12,zb+.45,PLANKT,PLANKT);
+    const wheel=(cu,sv,z)=>{const r=.55,v=sv*(b+.05);face([Pt(cu-r,v,z+2*r),Pt(cu+r,v,z+2*r),Pt(cu+r,v,z),Pt(cu-r,v,z)],[[0,0],[6,0],[6,6],[0,6]],WHEEL,N(0,sv,0),1);};
+    wheel(-a*.3,-1,h);wheel(-a*.3,1,h);
+    const r=.55,cu=a*.9,cv0=b+1.4;face([Pt(cu-r,cv0-r,h+.04),Pt(cu+r,cv0-r,h+.04),Pt(cu+r,cv0+r,h+.04),Pt(cu-r,cv0+r,h+.04)],[[0,0],[6,0],[6,6],[0,6]],WHEEL,[0,0,1],1);
+    box(a*.35-.05,b,a*.35+.05,b+.1,h,zb,POST,POST); // the near corner propped on a stub (its wheel gone)
+    beam(face,Pt(a,0,zb+.05),Pt(a+1.5,.5,h+.05),.06,POST);return faces;}
+  // fire pit
+  for(let i=0;i<9;i++){const g=i/9*Math.PI*2,su=Math.cos(g)*a*.85,sv=Math.sin(g)*a*.85;box(su-.13,sv-.13,su+.13,sv+.13,h-.05,h+.2,STONEB,STONEB);}
+  face([Pt(-a*.6,-a*.6,h+.03),Pt(a*.6,-a*.6,h+.03),Pt(a*.6,a*.6,h+.03),Pt(-a*.6,a*.6,h+.03)],[[0,0],[8,0],[8,8],[0,8]],ASHT,[0,0,1]);
+  box(-a*.55,-.06,a*.55,.06,h+.05,h+.17,LOGSIDE,LOGSIDE);box(-.06,-a*.55,.06,a*.55,h+.12,h+.24,LOGSIDE,LOGSIDE);
+  return faces;
 }

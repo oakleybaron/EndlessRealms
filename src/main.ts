@@ -55,8 +55,11 @@ import {initMapGL,renderMapGL} from './render/gl/mapgl';
 import {renderFPVGL,bldStats} from './render/gl/fpvgl';
 import {W,H} from './render/cpu/display';
 import {updateCombat,spawnPack,creatures,fight} from './game/combat';
+import {tickLairs} from './game/lairlife';
 import {hero} from './game/hero';
 import {containers,rolled,addContainer} from './game/loot';
+import {lairsNear,lairLayout} from './world/lairs';
+import {lore} from './game/lore';
 import {initHeroUI,heroTick} from './ui/hero';
 import {initLairUI} from './ui/lairs';
 import {pollPad} from './input/gamepad';
@@ -114,7 +117,7 @@ function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   if(__ADVENTURE__)pollPad(dt);
-  keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__)updateCombat(dt,clock.time);}
+  keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__){updateCombat(dt,clock.time);tickLairs(clock.time);}}
   if(__ADVENTURE__)heroTick(dt);
   game.playTime+=dt;tickRules(dt);tickTool(dt);tickStock(dt);autosave(dt);
   pumpGen();const a=performance.now();if(atlas.open)drawAtlas();else draw();rt=rt*.9+(performance.now()-a)*.1;
@@ -167,9 +170,9 @@ async function boot(){
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */
     get close(){return app.close?close.d:0},closeAt,zoomState:zoom,swoopClose,pickView,
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
-    step(dt:number){clock.time+=dt;if(__ADVENTURE__)pollPad(dt);keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__)updateCombat(dt,clock.time);}},
+    step(dt:number){clock.time+=dt;if(__ADVENTURE__)pollPad(dt);keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__){updateCombat(dt,clock.time);tickLairs(clock.time);}}},
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
-    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer},gen:genChunk,height,
+    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,get lore(){return lore();}},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */

@@ -12,7 +12,7 @@ import { rollLoot } from './items';
 import type { Item } from './items';
 import { changed, game } from './state';
 
-export type ContainerKind = 'corpse' | 'pack' | 'bundle' | 'chest';
+export type ContainerKind = 'corpse' | 'pack' | 'bundle' | 'chest' | 'remains';
 export interface Container { id: number; kind: ContainerKind; name: string; x: number; y: number; items: Item[];
   /** the creature lying there (game/combat.ts keeps it until this goes) */ creature?: number; /** you've looked inside */ searched: boolean }
 export const containers: Container[] = [];

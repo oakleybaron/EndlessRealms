@@ -9,6 +9,8 @@ python3 tests/adventure.py dist/showcase.html
   it, coins go to the purse; emptied finds go once you walk off
 - wearing a find swaps it with what you wore; a pack full of pelts is too heavy to run
 - stat points from a level are spent from the sheet; walking into a settlement finds it once (XP by its size)
+- lairs: finding the capital brings rumours; a den's wolves rest until you come near, and killing them clears the den
+  (saved); a camp's bandits likewise, with their stash
 - a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
   sheet, View the map, A on the map drops in
 The clock is stepped by hand (window.__pause, __realm.step) so it doesn't depend on the machine's speed."""
@@ -181,6 +183,52 @@ with sync_playwright() as p:
     check(J("()=>window.__realm.mode") == "map", "View goes to the map")
     padset(press=[0]); steps(1); padset(); steps(1)
     check(J("()=>window.__realm.mode") == "fpv", "A on the map drops in")
+    # 6. lairs (world/lairs.ts, game/lairlife.ts, game/lore.ts): a place found tells of dangers near; a den's wolves rest
+    #    until you come close; killing them all clears it (saved, and said); a camp's bandits likewise
+    def go(name):
+        J("()=>{window.__pause=false}"); pg.locator("#views button").nth(J("([n])=>window.__realm.showcase.views.findIndex(v=>v.name===n)", name)).click()
+        pg.wait_for_timeout(800); pg.wait_for_function("window.__realm.queue===0", timeout=200000); J("()=>{window.__pause=true}")
+        for _ in range(45): J("()=>window.__realm.step(1/30)")
+    def bot(steps):
+        holding = False
+        for k in range(steps):
+            w = J(near)
+            if w is None and k > 30: break
+            if w:
+                if w["crouch"] and not holding: J("()=>__T('pointerdown',300,400)"); holding = True; pg.wait_for_timeout(300)
+                elif holding and not w["crouch"]: J("()=>__T('pointerup',300,400)"); holding = False
+                elif not holding and w["d"] < 2.8 and w["s"] == "stagger": J("()=>{__T('pointerdown',300,400);__T('pointerup',300,400)}")
+                elif not holding and w["s"] in ("rest", "home"): J("()=>{const r=window.__realm,P=r.P;P.x+=Math.cos(P.yaw)*.12;P.y+=Math.sin(P.yaw)*.12}")  # (walk up to them)
+            J("()=>window.__realm.step(1/30)")
+        if holding: J("()=>__T('pointerup',300,400)")
+        return k
+    J("()=>{const h=window.__realm.adventure.hero;h.stats.grit=40;h.stats.might=14;h.hp=40+h.stats.grit*10+h.level*4;h.stamina=200}")  # (a strong hero: this tests the lairs, not the fighting)
+    k0 = len(J("()=>Object.keys(window.__realm.adventure.lore.known)"))
+    J("()=>{const P=window.__realm.P;P.x=-29963;P.y=2290}")
+    for _ in range(150): J("()=>window.__realm.step(1/30)")
+    k1 = len(J("()=>Object.keys(window.__realm.adventure.lore.known)"))
+    check(k1 > k0, f"the capital tells of dangers near ({k1 - k0} rumours)")
+    go("A wolf den")
+    den = J("()=>window.__realm.adventure.creatures.filter(c=>c.home).map(c=>c.kind+':'+c.state)")
+    check(len(den) >= 2 and all(x == "wolf:rest" for x in den), f"the den's wolves rest at home ({den})")
+    lair = J("()=>window.__realm.adventure.creatures.find(c=>c.home).home.lair")
+    check(J("()=>window.__realm.adventure.containers.some(c=>c.name==='Bones in the den')"), "the den holds bones to search")
+    bot(2500)
+    for _ in range(300): J("()=>window.__realm.step(1/30)")  # (one may have run: it's gone once it's well away)
+    check(lair in J("()=>window.__realm.adventure.lore.cleared"), "killing the pack clears the den (saved with the lore)")
+    check("quiet now" in J("()=>[...document.querySelectorAll('#heroFeed div')].map(d=>d.textContent).join(' | ')"), "and you're told")
+    go("A bandit camp")
+    camp = J("()=>window.__realm.adventure.creatures.filter(c=>c.home).map(c=>c.kind+':'+c.state)")
+    check(len(camp) >= 3 and all(x == "bandit:rest" for x in camp), f"the camp's bandits stand about the fire ({camp})")
+    check(J("()=>window.__realm.adventure.containers.some(c=>c.name.includes('stash'))"), "their stash is there to take")
+    J("()=>{const h=window.__realm.adventure.hero;h.hp=40+h.stats.grit*10+h.level*4}")
+    lair = J("()=>window.__realm.adventure.creatures.find(c=>c.home).home.lair")
+    bot(4000)
+    for _ in range(300): J("()=>window.__realm.step(1/30)")
+    check(lair in J("()=>window.__realm.adventure.lore.cleared"), "killing the bandits breaks the camp")
+    pg.locator("#views button").nth(J("([n])=>window.__realm.showcase.views.findIndex(v=>v.name===n)", "A first fight")).click()
+    J("()=>{window.__pause=false}"); J("()=>{window.__realm.enterMap && 0}")
+
     check(not errors, f"no page errors {errors[:2]}")
     browser.close()
 print("ADVENTURE OK" if not fails else f"ADVENTURE FAILED: {len(fails)}")

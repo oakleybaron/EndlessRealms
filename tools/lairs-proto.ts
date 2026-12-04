@@ -1,4 +1,4 @@
-// Run: npx esbuild tools/lairs-proto.ts --bundle --platform=node --outfile=/tmp/lp.js --define:__SHOWCASE__=false --define:__CITIES__=true && node /tmp/lp.js [X Y R [SEED]]
+// Run: npx esbuild tools/lairs-proto.ts --bundle --platform=node --outfile=/tmp/lp.js --define:__SHOWCASE__=false --define:__CITIES__=true --define:__ADVENTURE__=false && node /tmp/lp.js [X Y R [SEED]]
 // Where the lairs fall (world/lairs.ts), without the browser: counts by kind per 100 km² of land round (X, Y), and a
 // picture out/lairs/lairs_X_Y.png (one pixel per 8 units): land by height, settlement anchors by size (white), main
 // road corridors (grey), lairs by kind (den brown, camp red, warren green, shrine purple, barrow bone).

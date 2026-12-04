@@ -90,6 +90,16 @@ export const LOOT: Record<string, LootLine[]> = {
     { chance: .75, pick: ['leather-cap', 'leather-gloves', 'hatchet', 'buckler', 'riding-boots', 'copper-ring', 'iron-helm', 'boots', 'padded-jack'] },
     { chance: .25, pick: ['mail-shirt', 'falchion', 'rucksack', 'silver-pendant'] },
     { chance: .05, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],
+  // a bandit: a purse, the weapon in hand, a bit of armour, a crust
+  bandit: [{ chance: .9, id: 'gold', n: [2, 14] }, { chance: .6, pick: ['hatchet', 'arming-sword', 'hatchet', 'falchion'] },
+    { chance: .35, pick: ['leather-cap', 'padded-jack', 'leather-gloves', 'boots', 'buckler'] }, { chance: .4, id: 'bread', n: [1, 2] }],
+  // a camp's stash: what they took off the road
+  stash: [{ chance: 1, id: 'gold', n: [15, 60] }, { chance: .9, pick: ['silver-pendant', 'copper-ring', 'rucksack', 'riding-boots', 'mail-shirt', 'iron-helm', 'falchion'] },
+    { chance: .5, pick: ['leather-gloves', 'leather-cap', 'buckler', 'padded-jack'] }, { chance: .7, id: 'bread', n: [2, 5] },
+    { chance: .08, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],
+  // the bones in a den: fangs, and what's left of whoever the wolves caught
+  den: [{ chance: .7, id: 'wolf-fang', n: [1, 4] }, { chance: .5, id: 'gold', n: [1, 9] },
+    { chance: .45, pick: ['leather-cap', 'boots', 'leather-gloves', 'buckler', 'copper-ring', 'hatchet'] }, { chance: .03, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],
 };
 export function rollLoot(table: string, rng: () => number, luck = 0): Item[] {
   const out: Item[] = [];

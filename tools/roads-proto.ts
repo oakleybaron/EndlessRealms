@@ -1,4 +1,4 @@
-// Run: npx esbuild tools/roads-proto.ts --bundle --platform=node --outfile=/tmp/rp.js --define:__SHOWCASE__=false --define:__CITIES__=false && mkdir -p out/roads && node /tmp/rp.js X0 Y0 ABC
+// Run: npx esbuild tools/roads-proto.ts --bundle --platform=node --outfile=/tmp/rp.js --define:__SHOWCASE__=false --define:__CITIES__=false --define:__ADVENTURE__=false && mkdir -p out/roads && node /tmp/rp.js X0 Y0 ABC
 // Road network prototypes on one patch of a round world: today's roads (A), roads that prefer roads (B), and a
 // Physarum (Tero) network (C). Writes terrain.png and nets.json for the comparison page.
 import {initWorld} from '../src/world/generator';
