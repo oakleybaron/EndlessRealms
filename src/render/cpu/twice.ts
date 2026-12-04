@@ -6,6 +6,7 @@
 // each lit as a solid by its own ramp, the nearer drawn over the farther with a shadow line where one crosses another.
 // One rig, so every view, act and frame of a figure comes out of the same shapes rather than being drawn apart.
 import { mix } from '../../core/color';
+declare const __SHOWCASE__: boolean;
 import { mulberry32 } from '../../core/math';
 import { h32 } from '../../core/noise';
 import { band, bayAt, ramp5, ramp6, pack, selOut, STEPS, STEPS6, crowded, NB } from './trees';
@@ -345,9 +346,15 @@ export function flameTwice(k: number): Spr {
 // doors of planks on iron hinges; roofs in courses that shade the one below (thatch in strands, slates, shingles,
 // curved clay tiles). Colours as RGB numbers, -1 clear, as the originals.
 export const TX2 = 24;
+/** (the showcase) how many windows are lit at night; marks a window's glass (its rect, less the bars of colour bar)
+ *  in glass: 1 lit, 2 dark (render/cpu/models.js litTex carries it into the texture) */
+export const WIN_LIT = .72;
+export function markGlass(glass: Uint8Array | null, w: number, h: number, x0: number, y0: number, ww: number, hh: number, px: Int32Array, bar: number, lit: boolean) {
+  if (!glass) return;
+  for (let y = Math.max(0, y0); y < Math.min(h, y0 + hh); y++) for (let x = Math.max(0, x0); x < Math.min(w, x0 + ww); x++) { const k = y * w + x; if (px[k] !== bar && px[k] >= 0) glass[k] = lit ? 1 : 2; } }
 const lit = (c: number, k: number) => k >= 0 ? mix(c, 0xfff3d0, Math.min(.6, k)) : mix(c, 0x1b2346, Math.min(.8, -k));
 export function wallTwice(ws: string, lenU: number, hTop: number, hWall: number, o: { door?: number; windows?: number; gable?: number; church?: number; tower?: number; seed: number; shutter?: number; storeys?: number; bigdoor?: number; red?: boolean }) {
-  const T = TX2, w = Math.max(8, Math.round(lenU * T)), h = Math.max(8, Math.round(hTop * T)), px = new Int32Array(w * h), sd = o.seed;
+  const T = TX2, w = Math.max(8, Math.round(lenU * T)), h = Math.max(8, Math.round(hTop * T)), px = new Int32Array(w * h), sd = o.seed, glass = __SHOWCASE__ ? new Uint8Array(w * h) : null;
   const gTop = Math.round((hTop - hWall) * T), plinth = Math.round(.35 * T);
   const set = (x: number, y: number, c: number) => { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < w && y < h) px[y * w + x] = c; };
   const rect = (x0: number, y0: number, x1: number, y1: number, c: number) => { for (let y = Math.max(0, y0 | 0); y < Math.min(h, y1 | 0); y++) for (let x = Math.max(0, x0 | 0); x < Math.min(w, x1 | 0); x++) px[y * w + x] = c; };
@@ -379,17 +386,19 @@ export function wallTwice(ws: string, lenU: number, hTop: number, hWall: number,
   if (ws === 'barn') { const W = 0xe6dfd0, Wd = 0xb8b2a4; rect(0, gTop, w, gTop + 4, W); rect(0, gTop + 3, w, gTop + 4, Wd); rect(0, 0, 4, h, W); rect(w - 4, 0, w, h, W); rect(3, 0, 4, h, Wd); rect(w - 1, 0, w, h, Wd);
     if (o.bigdoor) { const dw = Math.round(T * 2.4), dh = Math.round(T * 2.4), x0 = Math.round(w / 2 - dw / 2), y1 = h; rect(x0 - 2, y1 - dh - 2, x0 + dw + 2, y1, W); rect(x0 + 2, y1 - dh + 2, x0 + dw - 2, y1, o.red ? 0x6e2c20 : 0x6e5638);
       for (let k = 0; k < dw - 4; k++) for (let e = 0; e < 3; e++) { set(x0 + 2 + k, y1 - dh + 2 + k * (dh - 4) / (dw - 4) + e, W); set(x0 + dw - 3 - k, y1 - dh + 2 + k * (dh - 4) / (dw - 4) + e, W); } rect(x0 + (dw >> 1) - 1, y1 - dh, x0 + (dw >> 1) + 1, y1, W); }
-    return { w, h, px }; }
+    return { w, h, px, glass }; }
   // windows: a frame lit on its upper left, glass that catches the sky in a diagonal, a cross of glazing bars, a sill, shutters of boards
   const win = (cx: number, y0: number, ww: number, hh: number) => { const x0 = Math.round(cx - ww / 2);
     rect(x0 - 2, y0 - 2, x0 + ww + 2, y0 + hh + 2, 0x3e2c1e); rect(x0 - 2, y0 - 2, x0 + ww + 2, y0 - 1, 0x5e4430); rect(x0 - 2, y0 - 2, x0 - 1, y0 + hh + 2, 0x5e4430);
     for (let y = 0; y < hh; y++) for (let x = 0; x < ww; x++) { const d = (x + (hh - y)) / (ww + hh); set(x0 + x, y0 + y, d > .55 && d < .68 ? 0x7e94a6 : d > .5 && d < .72 ? 0x4a5e70 : y < 2 ? 0x24303c : 0x2f3d4b); }
     for (let k = 0; k < hh; k++) set(x0 + (ww >> 1), y0 + k, 0x3e2c1e); for (let k = 0; k < ww; k++) set(x0 + k, y0 + (hh >> 1), 0x3e2c1e);
+    markGlass(glass, w, h, x0, y0, ww, hh, px, 0x3e2c1e, h32(sd, cx | 0, 81) < WIN_LIT);
     if (o.shutter && !o.church && !o.tower) for (const sx of [x0 - 8, x0 + ww + 2]) for (let y = 0; y < hh; y++) for (let x = 0; x < 6; x++) set(sx + x, y0 + y, x === 0 || x === 3 ? mix(o.shutter, 0, .35) : x === 1 || x === 4 ? lit(o.shutter, .12) : (y === 3 || y === hh - 4) ? mix(o.shutter, 0, .25) : o.shutter);
     rect(x0 - 4, y0 + hh + 2, x0 + ww + 4, y0 + hh + 5, 0x6a5038); rect(x0 - 4, y0 + hh + 2, x0 + ww + 4, y0 + hh + 3, 0x8a6c4c); rect(x0 - 4, y0 + hh + 5, x0 + ww + 4, y0 + hh + 6, 0x4a3828); };
   const lancet = (cx: number, y0: number, ww: number, hh: number) => { const x0 = Math.round(cx - ww / 2);
     for (let y = 0; y < hh; y++) { const t = y < ww ? Math.sqrt(1 - ((ww - y) / ww) ** 2) : 1, half = ww / 2 * t; for (let x = 0; x < ww; x++) { const ax = Math.abs(x + .5 - ww / 2); if (ax > half + 1) continue;
-      set(x0 + x, y0 + y, ax > half ? 0x5c5952 : (x === (ww >> 1) || y % 10 === 9) ? 0x46525e : (x + y) % 7 === 0 ? 0x4a5a6e : 0x2c3846); } } };
+      set(x0 + x, y0 + y, ax > half ? 0x5c5952 : (x === (ww >> 1) || y % 10 === 9) ? 0x46525e : (x + y) % 7 === 0 ? 0x4a5a6e : 0x2c3846); } }
+    if (glass) { const lit = h32(sd, cx | 0, 82) < .5; for (let y = 0; y < hh; y++) for (let x = 0; x < ww; x++) { const X = x0 + x, Y = y0 + y; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const c = px[Y * w + X]; if (c === 0x2c3846 || c === 0x4a5a6e) glass[Y * w + X] = lit ? 1 : 2; } } };
   const wallTopRow = gTop, winY = wallTopRow + Math.round(hWall * T * .28), WW = Math.round(T * .7), WH = Math.round(T * .85);
   if (o.tower) { const bellY = Math.round(T * 1.2); lancet(w * .3, bellY, 8, 24); lancet(w * .7, bellY, 8, 24); lancet(w / 2, Math.round(h * .55), 6, 18); }
   else if (o.church) { const n = Math.max(2, Math.round(lenU / 2.2)); for (let i = 0; i < n; i++) lancet((i + .5) * w / n, winY - 4, 10, Math.round(hWall * T * .5)); }
@@ -404,7 +413,7 @@ export function wallTwice(ws: string, lenU: number, hTop: number, hWall: number,
       const bx = (x - x0) % 5; set(x, y, bx === 0 ? 0x3e2818 : bx === 1 ? 0x7e5430 : h32(x, y >> 2, 9) > .8 ? 0x5a3920 : 0x6b4527); }
     for (const hy of [.22, .72]) { const yy = y1 - dh + Math.round(dh * hy); rect(x0, yy, x0 + dw - 4, yy + 2, 0x2b2b2b); rect(x0, yy, x0 + dw - 4, yy + 1, 0x4a4a4a); for (let x = x0 + 2; x < x0 + dw - 4; x += 5) set(x, yy, 0x6a6a6a); }
     const ry = y1 - Math.round(dh * .45); set(x0 + dw - 5, ry, 0xc9a24a); set(x0 + dw - 6, ry + 1, 0xc9a24a); set(x0 + dw - 4, ry + 1, 0x8a6c2a); set(x0 + dw - 5, ry + 2, 0x8a6c2a); }
-  return { w, h, px };
+  return { w, h, px, glass };
 }
 export function roofTwice(rs: string, col: number, lenU: number, slope: number, seed: number, snow: number | boolean = 0) {
   const T = TX2, w = Math.max(8, Math.round(lenU * T)), h = Math.max(8, Math.round(slope * T)), px = new Int32Array(w * h);

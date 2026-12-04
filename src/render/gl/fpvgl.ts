@@ -24,6 +24,7 @@ import {CLOUD} from '../cpu/clouds';
 import {h32} from '../../core/noise';
 import {SIDEPAL} from '../../world/palette';
 import {L3,LXY} from '../../world/sun';
+import {daylight,WINDOW} from '../daylight';
 import {CS,CSH,CM,BLD_STRIDE} from '../../world/chunk';
 import type {Chunk} from '../../world/chunk';
 import {chunks,chunkAt,ck,focus,qset,queue} from '../../world/stream';
@@ -38,7 +39,7 @@ import {tuftSprite,flameSprite,twiceFrame} from '../cpu/sprites';
 import {game} from '../../game/state';
 import {dX,ringCell} from '../../world/shape';
 import {settlementFaces,SETTLEMENT_TEXTURES,FIRE_OFFSET} from '../models/settlement';
-import {FOGC,SKYT,SKYH,CLW,CLS,FOUND,FOAM} from '../cpu/palette';
+import {FOGC,SKYH,FOUND,FOAM} from '../cpu/palette';
 
 const FAR=420,TREE_R=150,NEAR=.1,FARCLIP=600;
 /** building models kept at least (more while more are in view) */
@@ -49,8 +50,13 @@ vec4 projF(vec2 rel,float z){float d=rel.x*u_fr.x+rel.y*u_fr.y,lat=rel.x*u_fr.z+
   return vec4(lat*u_pp.x/(u_pp.z*.5),d*(1.-2.*(u_pp.y-.5)/u_pp.w)+(z-u_cz.x)*2.*u_pp.x/u_pp.w,d*(fa+n)/(fa-n)-2.*fa*n/(fa-n),d);}
 float zndc(float d){float n=u_cz.y,fa=u_cz.z;return (fa+n)/(fa-n)-2.*fa*n/((fa-n)*d);}
 `;
-const FOG=`uniform vec3 u_FOGC,u_SKYH;const float FAR=${FAR}.;
-vec3 fog(vec3 c,float d){if(d<=70.)return c;return mixPix(c,u_FOGC,min(1.,pow((d-70.)/(FAR-70.),1.25)));}`;
+// the hour's light (render/daylight.ts): everything lit is graded (dayc) after its fog; what glows (fires, lit windows)
+// isn't (fogE). u_desat < 0: no day and night (the game build), colours untouched
+const DAYC=`uniform vec3 u_tint;uniform float u_desat;
+vec3 dayc(vec3 c){if(u_desat<0.)return c;float y=dot(c,vec3(.3,.59,.11));return floor(min(mix(c,vec3(y),u_desat)*u_tint,1.)*255.+.001)/255.;}`;
+const FOG=`uniform vec3 u_FOGC,u_SKYH;const float FAR=${FAR}.;`+DAYC+`
+vec3 fogE(vec3 c,float d){if(d<=70.)return c;return mixPix(c,dayc(u_FOGC),min(1.,pow((d-70.)/(FAR-70.),1.25)));}
+vec3 fog(vec3 c,float d){return dayc(d<=70.?c:mixPix(c,u_FOGC,min(1.,pow((d-70.)/(FAR-70.),1.25))));}`;
 const FS_HEAD=HEAD+COMMON+FOG+CAM;
 /** the water info a water pass writes beside its colour (render/perspcam.ts MIRROR): kind, and level in 1/256ths */
 const WINFO=`layout(location=1) out vec4 o_w;
@@ -59,13 +65,19 @@ int freshKind(int f,int dir){return dir>=255?${MIRROR.STILL}:${MIRROR.FLOW};}
 `;
 
 // ── sky
-const SKY_FS=FS_HEAD+`uniform vec2 u_cxy;uniform vec3 u_SKYT,u_CLW,u_CLS;out vec4 o;
+// (by the hour, render/daylight.ts: the horizon graded and warmed at dawn and dusk; the clouds and the top come as
+// they are; the sun by day and the moon and stars by night where the light comes from, u_LD)
+const SKY_FS=FS_HEAD+`uniform vec2 u_cxy;uniform vec3 u_SKYT,u_CLW,u_CLS,u_GLOW,u_LD;uniform float u_glowK,u_stars,u_sun;out vec4 o;
 void main(){int x=int(gl_FragCoord.x),yd=int(u_pp.w)-1-int(gl_FragCoord.y);float hz=u_pp.y;
-  if(float(yd)>=hz){o=vec4(u_FOGC,1.);return;}
-  float dyp=hz-float(yd),f=u_pp.x;vec3 skyc=floor(mix(u_SKYH,u_SKYT,clamp(dyp/(u_pp.w*.5),0.,1.))*255.+.5)/255.;
+  if(float(yd)>=hz){o=vec4(dayc(u_FOGC),1.);return;}
+  float dyp=hz-float(yd),f=u_pp.x,el=clamp(dyp/(u_pp.w*.5),0.,1.);vec3 hor=dayc(u_SKYH);if(u_glowK>0.)hor=mix(hor,u_GLOW,u_glowK*clamp(1.-el*2.5,0.,1.));
+  vec3 skyc=floor(mix(hor,u_SKYT,el)*255.+.5)/255.;
   float tc=(260.-u_cz.x)*f/dyp,haze=clamp(tc/2600.,0.,1.),k=(float(x)+.5-u_pp.z*.5)/f;
   ivec2 c=ivec2(floor(u_cxy+(u_fr.xy+u_fr.zw*k)*tc))+${OFF};
   vec3 p=skyc;float cv=cloudCV(c);if(cv>114.){p=cv>140.?u_CLW:u_CLS;if(haze>0.)p=mixPix(p,skyc,haze);}
+  else if(u_desat>=0.){vec3 dv=vec3(u_fr.xy+u_fr.zw*k,dyp/f);float l=length(dv),a=dot(dv,u_LD)/l;
+    if(a>.99935)p=u_stars>.5?(a>.99975?vec3(.933,.941,.949):vec3(.784,.8,.847)):mixPix(p,vec3(1.,.973,.878),max(0.,u_sun));
+    else if(u_stars>0.&&dv.z/l>.04){float h=h32(int(floor(atan(dv.y,dv.x)*160.)),int(floor(asin(dv.z/l)*160.)),77);if(h>1.-.0035*u_stars)p=mixPix(p,h>1.-.0012?vec3(1.):vec3(.722,.769,.863),u_stars);}}
   o=vec4(p,1.);}`;
 
 // ── distant terrain (box instances shared with the map view)
@@ -177,15 +189,18 @@ void main(){vec2 rel=u_org+a_i.xy;float d=rel.x*u_fr.x+rel.y*u_fr.y;v_c=u_oc+ive
 const BB_FS=FS_HEAD+`uniform sampler2D u_atlas;uniform int u_emit,u_fade;in vec2 v_uv;flat in vec4 v_r;flat in ivec2 v_c;flat in float v_d;out vec4 o;
 void main(){if(v_d>FAR)discard;
   if(u_fade==1&&v_d<${FADE1.toFixed(2)}){int yd=int(u_pp.w)-1-int(gl_FragCoord.y);if(BAY[((yd&3)<<2)|(int(gl_FragCoord.x)&3)]>=clamp((v_d-${FADE0.toFixed(2)})/${(FADE1-FADE0).toFixed(2)},0.,1.))discard;}ivec2 t=ivec2(v_r.xy)+clamp(ivec2(floor(v_uv)),ivec2(0),ivec2(v_r.zw)-1);vec4 c=texelFetch(u_atlas,t,0);if(c.a<.5)discard;
-  o=vec4(fog(u_emit==1?c.rgb:cloudMul(c.rgb,cloudLevel(v_c)),v_d),1.);}`;
+  o=vec4(u_emit==1?fogE(c.rgb,v_d):fog(cloudMul(c.rgb,cloudLevel(v_c)),v_d),1.);}`;
 
 // ── textured models (buildings, sails, ships)
 const MODEL_VS=HEAD+CAM+`layout(location=0) in vec3 a_p;layout(location=1) in vec2 a_uv;layout(location=2) in vec4 a_rect;layout(location=3) in vec3 a_n;layout(location=4) in float a_dbl;
 uniform mat4 u_m;uniform vec2 u_nrot;out vec2 v_uv;flat out vec4 v_rect;flat out vec3 v_n;flat out float v_dbl;out float v_d;out vec3 v_w;
 void main(){vec4 w=u_m*vec4(a_p,1.);v_w=w.xyz;v_dbl=a_dbl;gl_Position=projF(w.xy,w.z);v_d=w.x*u_fr.x+w.y*u_fr.y;v_uv=a_uv;v_rect=a_rect;
   v_n=vec3(a_n.x*u_nrot.x-a_n.y*u_nrot.y,a_n.x*u_nrot.y+a_n.y*u_nrot.x,a_n.z);}`;
-const MODEL_FS=FS_HEAD+MODEL_FS_BODY+`in float v_d;in vec3 v_w;uniform int u_cl;out vec4 o;
-void main(){if(v_dbl<.5&&dot(v_n,vec3(-v_w.xy,u_cz.x-v_w.z))<=0.)discard;vec4 c=modelTexel();if(c.a<.5)discard;o=vec4(fog(cloudMul(modelLight(c.rgb),u_cl),v_d),1.);}`;
+// a window's glass (alpha 254, render/cpu/models.js) glows by the hour (u_win, render/daylight.ts WINDOW)
+const MODEL_FS=FS_HEAD+MODEL_FS_BODY+`in float v_d;in vec3 v_w;uniform int u_cl;uniform float u_win;uniform vec3 u_WINDOW;out vec4 o;
+void main(){if(v_dbl<.5&&dot(v_n,vec3(-v_w.xy,u_cz.x-v_w.z))<=0.)discard;vec4 c=modelTexel();if(c.a<.5)discard;
+  if(u_win>0.&&c.a>.994&&c.a<.998){o=vec4(fogE(mixPix(c.rgb,u_WINDOW,u_win),v_d),1.);return;}
+  o=vec4(fog(cloudMul(modelLight(c.rgb),u_cl),v_d),1.);}`;
 
 // ── wake foam: screen pixels with a depth
 const PTS_VS=HEAD+CAM+`layout(location=0) in vec3 a_p;layout(location=1) in vec4 a_c;out vec4 v_c;
@@ -201,7 +216,7 @@ const gf=(v:number)=>v.toFixed(4);
 // far off they even out to calm). Their sum is cut into three bands, dithered only where bands meet: troughs darker
 // and less of a mirror, crests lit by the water's light colour, the rest a little less of a mirror than before. The
 // reflection wobbles with them (sideways with both, up and down with the big one), less far off
-const SSR_FS=HEAD+COMMON+`uniform sampler2D u_col,u_win,u_dep,u_wnoise;uniform vec4 u_pp,u_fr;uniform vec3 u_cz,u_SKYT,u_SKYH,u_FW[6];uniform int u_rq,u_rules;uniform vec2 u_cxy;uniform float u_t;out vec4 o;
+const SSR_FS=HEAD+COMMON+DAYC+`uniform sampler2D u_col,u_win,u_dep,u_wnoise;uniform vec4 u_pp,u_fr;uniform vec3 u_cz,u_SKYT,u_SKYH,u_FW[6];uniform int u_rq,u_rules;uniform vec2 u_cxy;uniform float u_t;out vec4 o;
 // the swell at a water pixel d ahead, lat to the side, h below the eye (f: the focal length): the big layer in x, the
 // small in y, each -.5 to .5; a pixel covers about d/f of water across and a row d²/(h·f) of it along
 vec2 swell(float d,float lat,float h,float f){
@@ -230,7 +245,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=int(u_pp.w)-1-p.y;vec3 c
   float g=1.-min(1.,a/f/${gf(MIRROR.FLAT_TAN)}),k=(${gf(MIRROR.K_DOWN)}+${gf(MIRROR.K_FLAT-MIRROR.K_DOWN)}*g*g)*(kind==${MIRROR.SEA}?${gf(MIRROR.K_SEA)}:kind==${MIRROR.FLOW}?${gf(MIRROR.K_FLOW)}:1.);
   if(u_rules==1){float n=sw.x*${gf(SWELL.MIX)}+sw.y*${gf(1-SWELL.MIX)}+(BAY[((yd&3)<<2)|(x&3)]-.5)*${gf(SWELL.DITH)};k*=${gf(SWELL.MIRROR)};
     if(n<${gf(SWELL.TROUGH_AT)}){o=vec4(mixPix(mulPix(c,vec3(${SWELL.TROUGH.map(gf).join(',')})),mulPix(rc,tint),k*${gf(SWELL.TROUGH_MIRROR)}),1.);return;}
-    if(n>${gf(SWELL.CREST_AT)}){o=vec4(mixPix(mixPix(c,mulPix(rc,tint),k),u_FW[${FW.PALE}],${gf(SWELL.CREST)}),1.);return;}}
+    if(n>${gf(SWELL.CREST_AT)}){o=vec4(mixPix(mixPix(c,mulPix(rc,tint),k),dayc(u_FW[${FW.PALE}]),${gf(SWELL.CREST)}),1.);return;}}
   o=vec4(mixPix(c,mulPix(rc,tint),k),1.);}`;
 
 let P_sky:Program,P_top:Program,P_wall:Program,P_gnd:Program,P_bb:Program,P_model:Program,P_pts:Program,P_ssr:Program,ready=false;
@@ -292,8 +307,10 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   const camU=(p:Program)=>{gl.useProgram(p.prog);commonUniforms(p,t);gl.uniform4f(p.u.u_fr,fx,fy,rx,ry);gl.uniform4f(p.u.u_pp,f,hz,W,H);gl.uniform3f(p.u.u_cz,cam.z,NEAR,FARCLIP);
     if(p.u.u_FOGC)gl.uniform3fv(p.u.u_FOGC,rgbOfABGR(FOGC));if(p.u.u_SKYH)gl.uniform3fv(p.u.u_SKYH,rgbOfHex(SKYH));};
   // sky
-  gl.disable(gl.DEPTH_TEST);camU(P_sky);gl.uniform2f(P_sky.u.u_cxy,cam.x,cam.y);gl.uniform3fv(P_sky.u.u_SKYT,rgbOfHex(SKYT));
-  gl.uniform3fv(P_sky.u.u_CLW,rgbOfHex(CLW));gl.uniform3fv(P_sky.u.u_CLS,rgbOfHex(CLS));gl.drawArrays(gl.TRIANGLES,0,3);
+  const DL=daylight();
+  gl.disable(gl.DEPTH_TEST);camU(P_sky);gl.uniform2f(P_sky.u.u_cxy,cam.x,cam.y);gl.uniform3fv(P_sky.u.u_SKYT,rgbOfHex(DL.top));
+  gl.uniform3fv(P_sky.u.u_GLOW,rgbOfHex(DL.glow));gl.uniform1f(P_sky.u.u_glowK,DL.glowK);gl.uniform1f(P_sky.u.u_stars,DL.stars);gl.uniform1f(P_sky.u.u_sun,DL.sun);gl.uniform3f(P_sky.u.u_LD,L3.x,L3.y,L3.z);
+  gl.uniform3fv(P_sky.u.u_CLW,rgbOfHex(DL.clw));gl.uniform3fv(P_sky.u.u_CLS,rgbOfHex(DL.cls));gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
   // distant boxes
   const fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY),FS=flatRGB(SIDEPAL.map(c=>rgbOfABGR(abgr(lightRGB(c,fsd)))));
@@ -308,7 +325,7 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
     gl.bindVertexArray(m.ground);gl.drawElements(gl.TRIANGLES,N_IDX,gl.UNSIGNED_SHORT,0);}
   water(false);
   // buildings, sails, ships
-  camU(P_model);gl.uniform3f(P_model.u.u_L3,L3.x,L3.y,L3.z);gl.uniform1i(P_model.u.u_atlas,0);gl.activeTexture(gl.TEXTURE0);
+  camU(P_model);gl.uniform3f(P_model.u.u_L3,L3.x,L3.y,L3.z);gl.uniform1f(P_model.u.u_win,DL.win);gl.uniform3fv(P_model.u.u_WINDOW,rgbOfHex(WINDOW));gl.uniform1i(P_model.u.u_atlas,0);gl.activeTexture(gl.TEXTURE0);
   const cloudAt=(x:number,y:number)=>cloudLevelJS(Math.floor(x)+OFF,Math.floor(y)+OFF,t);
   gl.uniform1i(P_model.u.u_lit,0);gl.uniform2f(P_model.u.u_nrot,1,0);
   const mills:Chunk[]=[];
@@ -388,7 +405,8 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,T.colB);gl.uniform1i(P_ssr.u.u_col,0);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,T.winfo);gl.uniform1i(P_ssr.u.u_win,1);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,T.depth);gl.uniform1i(P_ssr.u.u_dep,2);
-  gl.uniform3fv(P_ssr.u.u_SKYT,rgbOfHex(SKYT));gl.uniform1i(P_ssr.u.u_rq,Math.floor(t*6));gl.uniform2f(P_ssr.u.u_cxy,cam.x,cam.y);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.uniform3fv(P_ssr.u.u_SKYT,rgbOfHex(DL.top));gl.uniform3fv(P_ssr.u.u_SKYH,rgbOfHex(DL.horizon)); // (the sky seen in the water: as the sky is drawn)
+gl.uniform1i(P_ssr.u.u_rq,Math.floor(t*6));gl.uniform2f(P_ssr.u.u_cxy,cam.x,cam.y);gl.drawArrays(gl.TRIANGLES,0,3);
   // map overlays (close view): on top of everything
   if(overlay&&overlay.length){const v=new Float32Array(overlay.length/6*7);
     for(let i=0,j=0;i<overlay.length;i+=6,j+=7){v[j]=overlay[i];v[j+1]=overlay[i+1];v[j+2]=1;v[j+3]=overlay[i+2];v[j+4]=overlay[i+3];v[j+5]=overlay[i+4];v[j+6]=overlay[i+5];}

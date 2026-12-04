@@ -8,6 +8,7 @@ import {enterFPV,enterMap} from './modes';
 import {closeAt,setZoomNow} from '../input/zoom';
 import {app} from './state';
 import {art} from '../render/artrules';
+import {daytime,nightness,clockText} from '../world/daytime';
 import {clearSpray} from '../render/spray';
 import {scale} from '../render/cpu/display';
 import {clearCreatures,spawnPack,fight} from '../game/combat';
@@ -29,8 +30,12 @@ export interface View {
   wolves?: number;
   /** fpv: something to search a few steps ahead and to the left (game/loot.ts): its kind, name, loot table, seed */
   find?: [ContainerKind, string, string, number];
+  /** the hour to show it at (world/daytime.ts; the clock keeps running from there); otherwise it's left as it is */
+  hour?: number;
 }
 
+/** where two of the views stand, shown again at other hours */
+const VS = { x: -29923, y: 4542, a: -1.14, pitch: -0.05 }, CAMP = { x: -27404.2, y: 2457.5, a: 1.62, pitch: -0.08 };
 // a round world (since 2026-12-03), round the kingdom of Elamark: its capital is near (-30048, 2208), by the date line
 export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "Reedy pond", note: "Reeds and cattails in shallow water, lily pads beyond, and the far shore mirrored in the lake.", mode: 'fpv', x: -27644.1, y: 4273.7, a: 3.142, pitch: -0.12},
@@ -45,7 +50,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "A beach", note: "Shallows over sand, the open sea darker beyond, in the map's own muted colours; a sheet of foam runs up the beach as each wave arrives, and the sand stays dark where it reached, drying before the next.", mode: 'fpv', x: -5469, y: 5495, a: 3.6, pitch: -0.05},
   {name: "Village", note: "A village of about thirty houses (some 150 people), one of several round the market towns: lanes, the square with its church and smithy, fields and a windmill beyond.", mode: 'close', x: -29920, y: 4535, a: 0.35, d: 70},
   {name: "Village square", note: "The square up close: packed earth, the church with its bell tower on one side, houses round it.", mode: 'close', x: -29920, y: 4535, a: 0.9, d: 44},
-  {name: "Villagers", note: "People about the square: one to a house, walking to the square, the fields, the church or a neighbour and back, each on a loop of their own.", mode: 'fpv', x: -29923, y: 4542, a: -1.14, pitch: -0.05},
+  {name: "Villagers", note: "People about the square: one to a house, walking to the square, the fields, the church or a neighbour and back, each on a loop of their own.", mode: 'fpv', ...VS, hour: 12.5},
   {name: "Villagers from above", note: "The same village from above: people on the square and the streets. Zoom out to find others hoeing in the fields.", mode: 'close', x: -29920, y: 4535, a: 0.9, d: 60},
   {name: "Town", note: "A market town by the sea: some 180 buildings, two storeys near the middle, main streets meeting at the market square, cross lanes, the church, the inn and forges.", mode: 'close', x: -29522, y: 4175, a: 0.35, d: 120},
   {name: "Market square", note: "Stalls in rows, the streets crossing the square, people at the counters.", mode: 'close', x: -29522, y: 4175, a: 0.9, d: 40},
@@ -67,21 +72,29 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "A city's keep", note: "Every city without a castle has a keep: a square keep with corner turrets in a small walled bailey, with its great hall. This is the crafters' city east of the capital (its guild quarter comes next).", mode: 'close', x: -24951, y: 2175, a: 0.6, d: 40},
   {name: "A first fight", note: "Out in the wild, a pair of wolves coming. A wolf crouches before it lunges: block or dodge, then cut while it staggers. Touch: tap to cut, hold to block, flick to dodge. Keys: click or F cuts, right button or V blocks, Q E C dodge. Controller: RT cuts, LT blocks, B dodges, Y your sheet. The village east of here counts as a place found.", mode: 'fpv', x: -28579, y: -601, a: -0.07, pitch: 0, wolves: 2, find: ['pack', 'A torn travelling pack', 'traveller', 155]},
   {name: "A wolf den", note: "A den in the woods west of the capital, seen from its mouth: boulders round a dark hollow, bones scattered about, a carcass nearby. The pack rests there; come within about twenty strides and they'll notice you. The bones in the den hold what's left of their last meal. Kill them all and the den is cleared (it stays cleared).", mode: 'fpv', x: -30966.4, y: 2004.6, a: 1.76, pitch: -0.06},
-  {name: "A bandit camp", note: "Tents round a fire in the forest off the road, bandits about it, their stash beside a tent. They'll come for you when they see you: watch for a raised sword. Clear the camp and its fire goes out.", mode: 'fpv', x: -27404.2, y: 2457.5, a: 1.62, pitch: -0.08},
+  {name: "A bandit camp", note: "Tents round a fire in the forest off the road, bandits about it, their stash beside a tent. They'll come for you when they see you: watch for a raised sword. Clear the camp and its fire goes out.", mode: 'fpv', ...CAMP, hour: 12.5},
   {name: "Smoke over the trees", note: "The plain sign of a camp: its smoke, seen across the river over the trees.", mode: 'fpv', x: -27454, y: 2598, a: -1.17, pitch: 0.12},
   {name: "A wrecked cart", note: "On the road nearest a bandit camp: a cart turned over, a wheel off. The camp is a short walk into the trees.", mode: 'fpv', x: -27396, y: 2562.5, a: -2.6, pitch: -0.12},
   {name: "Lanes meet", note: "Roads prefer roads: a hamlet's lane runs into another lane instead of beside it all the way to the main road. Lanes are narrower than main roads.", mode: 'close', x: -30607, y: 592, a: 0.35, d: 40},
   {name: "Farm track", note: "A farm's track: narrower still, two ruts with grass between, over a stream on a plank bridge.", mode: 'close', x: -29166, y: -518, a: 0.35, d: 34},
   {name: "Hamlet", note: "A hamlet: half a dozen houses along a lane, no church (too few people to keep one).", mode: 'close', x: -29595, y: 5420, a: 0.4, d: 55},
   {name: "Farmstead", note: "One household and its hands: farmhouse and cottages, the barn across the yard where the track comes in.", mode: 'close', x: -29639, y: 4899, a: 0.6, d: 42},
+  {name: "Dusk in the village", note: "The light warms and drains toward evening; windows begin to glow as the sky goes orange at the horizon.", mode: 'fpv', x: VS.x, y: VS.y, a: VS.a, pitch: VS.pitch, hour: 19.7},
+  {name: "Night in the village", note: "Night: a moonlit blue, readable, stars out; lit windows and fires glow. (The Time button holds an hour or lets the clock run: a day is 24 minutes.)", mode: 'fpv', x: VS.x, y: VS.y, a: VS.a, pitch: VS.pitch, hour: 23},
+  {name: "A camp asleep", note: "By night a bandit camp sleeps round its fire: walk up quietly and they wake only when you're close; come running and they hear you sooner. A den's wolves range round it instead, and notice you from further.", mode: 'fpv', x: CAMP.x, y: CAMP.y, a: CAMP.a, pitch: CAMP.pitch, hour: 23.5},
   {name: "A marsh", note: "Inland, where the land dips to the sea's level: low wet ground, not a sheet of shallow sea. Sedge in patches, mud, reeds in drifts; the rivers run into it and wind across it.", mode: 'map', x: -26069, y: 3592, a: 0, zoom: 2},
   {name: "In the marsh", note: "The marsh at eye level: reeds and cattails standing in drifts over the sedge.", mode: 'fpv', x: -26020, y: 3560, a: 3.9, pitch: -0.08},
   {name: "The big lake", note: "A deep lake with islands, kept whole; the trees round it mirrored in the water.", mode: 'map', x: -27928, y: -558, a: 0.35, zoom: 2},
 ]};
 
+/** the hours the time button holds, in turn (then it runs again) */
+const HOLDS: [string, number][] = [['Morning', 8], ['Noon', 12.5], ['Dusk', 19.6], ['Night', 23]];
+let timeBtn: HTMLElement | null = null;
+function showTime() { if (!timeBtn) return; const h = HOLDS.find(h => !daytime.running && Math.abs(daytime.hour - h[1]) < .01);
+  timeBtn.textContent = `${nightness() > .5 ? '☾' : '☀'} ${h ? h[0] : clockText()}`; timeBtn.setAttribute('aria-label', `Time of day: ${h ? h[0] + ', held' : clockText() + ', running'}`); }
 /** puts the camera on a view */
 export function go(v: View) {
-  clearSpray();
+  clearSpray();if (v.hour !== undefined) { daytime.hour = v.hour; showTime(); }
   if (v.mode === 'fpv') { enterFPV(v.x, v.y, false); P.yaw = v.a; P.pitch = v.pitch ?? 0; updateFPV(0);
     if (__ADVENTURE__) { sleepAll(); clearCreatures(); clearContainers(); clearFx(); fight.since = 99;
       if (v.find) { const [kind, name, table, seed] = v.find, a = v.a + .6; addContainer(kind, name, v.x + Math.cos(a) * 5, v.y + Math.sin(a) * 5, rolled(table, seed)); }
@@ -109,5 +122,10 @@ export function showcaseUI(hint: HTMLElement) {
   const art_ = document.createElement('button'); art_.id = 'artBtn'; art_.className = 'px'; art_.textContent = 'Art rules';
   const show = () => art_.setAttribute('aria-pressed', String(art.rules)); show();
   art_.addEventListener('click', () => { art.rules = !art.rules; clearSpray(); show(); }); document.body.appendChild(art_);
+  // the hour (world/daytime.ts): tap to hold it at morning, noon, dusk or night, and again to let it run
+  const time = document.createElement('button'); time.id = 'timeBtn'; time.className = 'px';
+  time.addEventListener('click', () => { const k = HOLDS.findIndex(h => !daytime.running && Math.abs(daytime.hour - h[1]) < .01);
+    if (k === HOLDS.length - 1) daytime.running = true; else { const n = HOLDS[k + 1]; daytime.hour = n[1]; daytime.running = false; } showTime(); });
+  document.body.appendChild(time); timeBtn = time; showTime(); setInterval(showTime, 1000);
   pick(0);
 }

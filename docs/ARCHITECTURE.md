@@ -430,6 +430,24 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
   corner banner, the ♪ button. Sprites (`wolfSprite`, `banditSprite`) take hurt 0/1/2 (none, pale, white) and get an
   outline from their own colours (`outlineIn`).
 
+## Day and night (showcase only, behind `__SHOWCASE__`)
+
+- `world/daytime.ts`: the hour (`daytime.hour`, `DAY.LENGTH` real seconds a day; `tickDay` from main.ts each frame,
+  `advanceHours` for travel and rest), `nightness`, `isNight`. The game build stays at noon.
+- `render/daylight.ts`: keyframes (`KEYS`) eased by the hour into a `Light`: `tint` and `desat` (how lit things are
+  graded), the sky's `top` and graded `horizon`, the dawn/dusk `glow`, cloud colours, `win` (window light), `stars`,
+  `sun`. `grade()` for colours on the CPU side. Off (identity) in the game build.
+- GL: `dayc()` (fpvgl.ts `DAYC`, uniforms `u_tint`, `u_desat` set by core.ts `commonUniforms`; `u_desat` < 0 is off)
+  grades after the fog in `fog()`; `fogE()` doesn't (fires: billboards with `u_emit`; lit windows). The sky shader
+  draws the hour's sky, glow, stars, sun and moon (`u_LD` = world/sun.ts L3); the SSR pass's sky fallback and the
+  swell's crests follow. Windows: wall textures mark glass (render/cpu/twice.ts `markGlass`, 1 lit / 2 dark,
+  `WIN_LIT` lit) and models.js `litTex` carries it in the texel's alpha (254 / 253); `MODEL_FS` lights alpha 254 by
+  `u_win`.
+- CPU: the sky by the hour (`skyBody` for sun, moon, stars), then `gradeFrame` over every pixel not sky and not
+  glowing (`emis`, set by fires and lit windows in `rastTri`) before the reflections, which see the graded scene.
+- Night in the wild: game/combat.ts `NIGHT` (wolves roam round home, notice from further; bandits asleep, notice
+  close, `P.running` wakes them sooner); render/people.ts lies sleeping bandits down.
+
 ## Art rules on water (showcase only, behind `__SHOWCASE__`)
 
 The art rules (docs/DESIGN.md, combat feel) on water in first person, in both renderers.

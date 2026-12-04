@@ -15,6 +15,7 @@ import {cleared} from '../game/lore';
 import {fxShown,feel} from './fx';
 import {art} from './artrules';
 import {sprayShown} from './spray';
+import {isNight} from '../world/daytime';
 
 declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 /** how tall a person stands, units (a house wall is 2.6) */
@@ -41,7 +42,8 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
   for(const c of creatures){const al=feel.alpha,lx=c.px===undefined?c.x:c.px+(c.x-c.px)*al,ly=c.py===undefined?c.y:c.py+(c.y-c.py)*al; // (between fight steps)
     const cx=nearX(lx,x),cy=ly;if(Math.abs(cx-x)>r||Math.abs(cy-y)>r)continue;const z=groundAt(cx,cy);if(z===null)continue;const hurt=c.hurt<.05?2:c.hurt<.15?1:0;
     const dx=Math.cos(c.yaw),dy=Math.sin(c.yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
-    if(c.kind==='bandit'){const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:c.state==='rest'?4:0,tex=banditSprite(c.look??0,view,pose,Math.floor(c.anim*1.4)&1,hurt);
+    if(c.kind==='bandit'){const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:c.state==='rest'?(__SHOWCASE__&&isNight()?3:4):0, // (by night a camp sleeps, lying round the fire)
+      tex=banditSprite(c.look??0,view,pose,Math.floor(c.anim*1.4)&1,hurt);
       out.push({x:cx,y:cy,z,tex,h:PERSON_H*pxH(tex)/24});continue;}
     const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:0,tex=wolfSprite(view,pose,Math.floor(c.anim*1.6)&1,hurt);
     out.push({x:cx,y:cy,z,tex,h:WOLF_H*pxH(tex)/12});}

@@ -8,7 +8,9 @@ import {cam,perspFrame,MIRROR,mirrorK} from '../perspcam';
 import {blendOverlay} from './map';
 import {SHIPS} from '../../game/ships';
 import {CLOUD} from './clouds';
-import {H,S,W,bctx,buf,img,img32,vctx,zb,wkind,wlev} from './display';
+import {H,S,W,bctx,buf,img,img32,vctx,zb,wkind,wlev,emis} from './display';
+import {daylight,grade,WINDOW} from '../daylight';
+import {L3 as LD} from '../../world/sun';
 import {millInfo} from './mills';
 import {BLADE,BLD,STOCK,buildHouse,millBlades,faceLight,checkBuildings} from './models';
 import {game} from '../../game/state';
@@ -78,11 +80,24 @@ function rastTri(A,B,C,tex,cloudK,lf){
       const iz=w0*A[2]+w1*B[2]+w2*C[2],z=1/iz,i=y*W+x;if(z>=zb[i])continue;
       let u=((w0*A[3]+w1*B[3]+w2*C[3])*z)|0,v=((w0*A[4]+w1*B[4]+w2*C[4])*z)|0;if(u<0)u=0;else if(u>=tw)u=tw-1;if(v<0)v=0;else if(v>=th)v=th-1;
       let c=tp[v*tw+u];if(!c)continue;
+      if((c>>>24)!==255){c=(c|0xff000000)>>>0;if(DL.win>0&&(tp[v*tw+u]>>>24)===254){img32[i]=mixPix(z>70?mixPix(c,FOGC,Math.pow((z-70)/(FAR-70),1.25)):c,WINA,DL.win);zb[i]=z;emis[i]=1;continue;}} // (a window's glass: lit at night, render/daylight.ts)
       if(lf&&lf!==1)c=mulPix(c,lf,lf,lf*1.02);
       if(cloudK)c=cloudK===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);
       if(z>70)c=mixPix(c,FOGC,Math.pow((z-70)/(FAR-70),1.25));
       img32[i]=c;zb[i]=z;}}
 }
+// ── the hour's light (render/daylight.ts): this frame's, the window light, the sky's horizon and top (reflections)
+let DL=daylight(),WINA=0,SKY0=SKYH,SKY1=SKYT;
+/** grades every lit pixel by the hour (not the sky, drawn in the hour's colours, nor what glows: fires, lit windows) */
+function gradeFrame(){const T=DL.tint,ds=DL.desat,r0=T[0],g0=T[1],b0=T[2];
+  for(let i=0;i<img32.length;i++){if(zb[i]>=1e9||emis[i])continue;const c=img32[i],r=c&255,g=(c>>8)&255,b=(c>>16)&255,y=r*.3+g*.59+b*.11;
+    img32[i]=(0xff000000|(Math.min(255,(b+(y-b)*ds)*b0)<<16)|(Math.min(255,(g+(y-g)*ds)*g0)<<8)|Math.min(255,(r+(y-r)*ds)*r0))>>>0;}}
+/** the sun by day, the moon and stars by night, in the sky pixel looking along (dx, dy) and up by tan e: the sun and
+ *  the moon where the light comes from (world/sun.ts L3) */
+function skyBody(p,dx,dy,e){const l=Math.hypot(dx,dy,e),a=(dx*LD.x+dy*LD.y+e*LD.z)/l;
+  if(a>.99935)return DL.stars>.5?(a>.99975?abgr(0xeef0f2):abgr(0xc8ccd8)):mixPix(p,abgr(0xfff8e0),Math.max(0,DL.sun));
+  if(DL.stars>0&&e/l>.04){const az=Math.atan2(dy,dx),el=Math.asin(e/l),h=h32(Math.floor(az*160),Math.floor(el*160),77);if(h>1-.0035*DL.stars)return mixPix(p,abgr(h>1-.0012?0xffffff:0xb8c4dc),DL.stars);}
+  return p;}
 /** draws the perspective view; overlay: map overlay pixels ([x, y, r, g, b, a] in low-res pixels) for the close view */
 /** this frame's people sprites (list kind 500 indexes it) */
 const PPL=[];
@@ -107,7 +122,7 @@ function reflectFPV(hz,f,t){
       for(let k=1;k<=MIRROR.ROWS;k++){const yy=y-k;if(yy<0)break;const den=yy+.5-hz+a;if(den<=0)break;const D=2*h*f/den;if(D>FAR)break;
         const s=zb[yy*W+xs];if(s<=D&&s>=D-(TH+D*TK)){rc=img32[(yo?Math.max(0,Math.min(y-1,yy+yo)):yy)*W+xs];reflStats.hit++;break;}}
       if(rc<0){const ym=2*hz-1-y;tn=SKY_TINT;
-        rc=ym>=0&&zb[ym*W+xs]>=1e9?img32[ym*W+xs]:abgr(mix(SKYH,SKYT,clamp((hz-ym)/(H*.5),0,1)));}
+        rc=ym>=0&&zb[ym*W+xs]>=1e9?img32[ym*W+xs]:abgr(mix(SKY0,SKY1,clamp((hz-ym)/(H*.5),0,1)));}
       const m=mulPix(rc,tn[0],tn[1],tn[2]),c=img32[i];let k=mirrorK(a,f,kind);
       if(rules){ // the swell's bands (render/artrules.ts SWELL; the GL view's SSR_FS): troughs, crests, dithered where they meet
         const n=SW[0]*SWELL.MIX+SW[1]*(1-SWELL.MIX)+(BAY[((y&3)<<2)|(x&3)]-.5)*SWELL.DITH;k*=SWELL.MIRROR;
@@ -129,13 +144,15 @@ export function renderFPV(overlay=null){
   const mcO=mcx+(OFF>>CSH),mrO=mcy+(OFF>>CSH);
   wkind.fill(0); // the water info, for the reflections (reflectFPV)
   // sky with clouds overhead
-  const CHt=260;
+  const CHt=260;DL=daylight();WINA=abgr(WINDOW);emis.fill(0);
+  const SKT=DL.top,SKH=DL.horizon,CW=DL.on?DL.clw:CLW,CS2=DL.on?DL.cls:CLS,FOGS=DL.on?abgr(DL.horizon):FOGC;SKY0=SKH;SKY1=SKT;
   for(let y=0;y<H;y++){const row=y*W;
-    if(y>=hz){for(let x=0;x<W;x++){img32[row+x]=FOGC;zb[row+x]=1e9;}continue;}
-    const dyp=hz-y,skyc=abgr(mix(SKYH,SKYT,clamp(dyp/(H*.5),0,1))),tc=(CHt-cam.z)*f/dyp,haze=clamp(tc/2600,0,1);
+    if(y>=hz){for(let x=0;x<W;x++){img32[row+x]=FOGS;zb[row+x]=1e9;}continue;}
+    // the sky by the hour (render/daylight.ts): warmed near the horizon at dawn and dusk
+    const dyp=hz-y,el=clamp(dyp/(H*.5),0,1),hor=DL.glowK>0?mix(SKH,DL.glow,DL.glowK*clamp(1-el*2.5,0,1)):SKH,skyc=abgr(mix(hor,SKT,el)),tc=(CHt-cam.z)*f/dyp,haze=clamp(tc/2600,0,1);
     for(let x=0;x<W;x++){const k=(x+.5-W/2)/f,wx=cam.x+(fx+rx*k)*tc+OFF,wy=cam.y+(fy+ry*k)*tc+OFF;
       const cv=CLOUD[(((((wy|0)+coy)>>2)&255)<<8)|((((wx|0)-cox)>>2)&255)]+BAY[(((wy|0)&3)<<2)|((wx|0)&3)]*22;
-      let p=skyc;if(cv>114){p=abgr(cv>140?CLW:CLS);if(haze>0)p=mixPix(p,skyc,haze);}img32[row+x]=p;zb[row+x]=1e9;}}
+      let p=skyc;if(cv>114){p=abgr(cv>140?CW:CS2);if(haze>0)p=mixPix(p,skyc,haze);}else if(DL.on)p=skyBody(p,fx+rx*k,fy+ry*k,dyp/f);img32[row+x]=p;zb[row+x]=1e9;}}
   // terrain columns
   const sunR=(L3.x*rx+L3.y*ry)>0,fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY);
   for(let i=0;i<SIDEPAL.length;i++)FSIDE[i]=abgr(lightRGB(SIDEPAL[i],fsd));
@@ -293,7 +310,8 @@ export function renderFPV(overlay=null){
     const cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
     for(let X=X0;X<=X1;X++){let u=((X-x0)/ws*sp.w)|0;if(u>=sp.w)u=sp.w-1;if(sunR&&kind!==500)u=sp.w-1-u;
       for(let Y=Y0;Y<=Y1;Y++){if(fade<1&&BAY[((Y&3)<<2)|(X&3)]>=fade)continue;const v=Math.min(sp.h-1,((Y-y0)/hs*sp.h)|0);let c=sp.px[v*sp.w+u];if(!c)continue;const i=Y*W+X;if(zb[i]<=d)continue;
-        if(cl&&kind!==300)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;}}}
+        if(cl&&kind!==300)c=cl===2?mulPix(c,.72,.77,.85):mulPix(c,.86,.88,.92);if(fg>0)c=mixPix(c,FOGC,fg);img32[i]=c;zb[i]=d;emis[i]=kind===300?1:0;}}}
+  if(DL.on&&(DL.desat>0||DL.tint[0]!==1||DL.tint[1]!==1||DL.tint[2]!==1))gradeFrame(); // (the hour's light: render/daylight.ts; by day nothing to do)
   reflectFPV(hz,f,t);
   if(overlay)blendOverlay(overlay);
   bctx.putImageData(img,0,0);

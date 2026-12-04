@@ -4,6 +4,7 @@ import {program,emptyTex,nearest,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import {FRESH,BED} from '../../world/palette';
 import type {GL,Program} from './glutil';
 import {HEAD} from './glsl';
+import {daylight} from '../daylight';
 import {CLOUD,CT} from '../cpu/clouds';
 import {view as viewEl} from '../cpu/display';
 const view=viewEl as HTMLCanvasElement;
@@ -65,6 +66,7 @@ export function commonUniforms(p:Program,t:number){
   if(u.u_cloud){gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,cloudTex);gl.uniform1i(u.u_cloud,7);}
   if(u.u_wnoise){gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,noiseTex);gl.uniform1i(u.u_wnoise,6);}
   if(u.u_co)gl.uniform2i(u.u_co,Math.floor(t*7),Math.floor(t*3.2));
+  if(u.u_tint){const L=daylight();gl.uniform3fv(u.u_tint,L.tint);gl.uniform1f(u.u_desat,L.on?L.desat:-1);} // (the hour's light: render/daylight.ts)
   if(u.u_t)gl.uniform1f(u.u_t,t);if(u.u_ring)gl.uniform1f(u.u_ring,t*.3);if(u.u_tq)gl.uniform1i(u.u_tq,Math.floor(t*3));
   const set=(n:string,list:number[])=>{if(u[n])gl.uniform3fv(u[n],flatRGB(list.map(rgbOfABGR)));};
   set('u_WC',WC);set('u_WLINE',WLINE);set('u_CALM',CALM);set('u_RIVC',RIVC);set('u_RIVL',[RIVL]);set('u_CEDGE',[CEDGE]);

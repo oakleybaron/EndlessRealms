@@ -7,7 +7,7 @@ import {height} from '../../world/terrain';
 import {L3} from '../../world/sun';
 import {buildFort} from './forts';
 import {art} from '../artrules';
-import {wallTwice,roofTwice,TX2} from './twice';
+import {wallTwice,roofTwice,TX2,markGlass,WIN_LIT} from './twice';
 
 // ── 3D buildings: pixel-art textured walls and roofs, rasterised with a depth buffer
 const TX=12; // texels per world unit
@@ -23,7 +23,7 @@ function styleOf(wall,roof){
   return[ws,rs];
 }
 export function wallTex(ws,lenU,hTop,hWall,o){if(art.rules)return wallTwice(ws,lenU,hTop,hWall,o); // o: {door,windows,gable,church,tower,seed,shutter,storeys}
-  const w=Math.max(4,Math.round(lenU*TX)),h=Math.max(4,Math.round(hTop*TX)),px=new Int32Array(w*h),R=mulberry32(o.seed);
+  const w=Math.max(4,Math.round(lenU*TX)),h=Math.max(4,Math.round(hTop*TX)),px=new Int32Array(w*h),R=mulberry32(o.seed),glass=__SHOWCASE__?new Uint8Array(w*h):null;
   const gTop=Math.round((hTop-hWall)*TX); // rows above the eaves (gable)
   const plinth=Math.round(.35*TX);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -47,14 +47,15 @@ export function wallTex(ws,lenU,hTop,hWall,o){if(art.rules)return wallTwice(ws,l
     if(o.bigdoor){const dw=Math.round(TX*2.4),dh=Math.round(TX*2.4),x0=Math.round(w/2-dw/2),y1=h;rect(x0-1,y1-dh-1,x0+dw+1,y1,T);rect(x0+1,y1-dh+1,x0+dw-1,y1,o.red?0x6e2c20:0x6e5638);
       for(let k=0;k<dw-2;k++){set(x0+1+k,y1-dh+1+k*(dh-2)/(dw-2),T);set(x0+dw-2-k,y1-dh+1+k*(dh-2)/(dw-2),T);}rect(x0+(dw>>1),y1-dh,x0+(dw>>1)+1,y1,T);}
     if(gTop>6){const s=Math.round(TX*.6),x0=Math.round(w/2-s/2),y0=Math.round(gTop*.45);rect(x0-1,y0-1,x0+s+1,y0+s+1,T);rect(x0,y0,x0+s,y0+s,0x2a2420);}
-    return{w,h,px};}
+    return{w,h,px,glass};}
   // windows
   const shutter=o.shutter;
   const win=(cx,y0,ww,hh)=>{const x0=Math.round(cx-ww/2);rect(x0-1,y0-1,x0+ww+1,y0+hh+1,0x3e2c1e);rect(x0,y0,x0+ww,y0+hh,0x2f3d4b);
     for(let k=0;k<hh;k++)set(x0+(ww>>1),y0+k,0x3e2c1e);for(let k=0;k<ww;k++)set(x0+k,y0+(hh>>1),0x3e2c1e);set(x0+1,y0+1,0x8aa0b0);set(x0+(ww>>1)+1,y0+1,0x6f8698);
     if(shutter&&!o.church&&!o.tower){rect(x0-4,y0,x0-1,y0+hh,shutter);rect(x0+ww+1,y0,x0+ww+4,y0+hh,shutter);for(let k=1;k<hh;k+=2){set(x0-3,y0+k,mix(shutter,0,.3));set(x0+ww+2,y0+k,mix(shutter,0,.3));}}
-    rect(x0-2,y0+hh+1,x0+ww+2,y0+hh+2,0x6a5038);};
-  const lancet=(cx,y0,ww,hh)=>{const x0=Math.round(cx-ww/2);for(let y=0;y<hh;y++){const t=y<ww?Math.sqrt(1-((ww-y)/ww)**2):1,half=ww/2*t;for(let x=0;x<ww;x++){if(Math.abs(x+.5-ww/2)<=half)set(x0+x,y0+y,(x===(ww>>1)||y%6===5)?0x46525e:0x2c3846);}}};
+    rect(x0-2,y0+hh+1,x0+ww+2,y0+hh+2,0x6a5038);markGlass(glass,w,h,x0,y0,ww,hh,px,0x3e2c1e,h32(o.seed,cx|0,81)<WIN_LIT);};
+  const lancet=(cx,y0,ww,hh)=>{const x0=Math.round(cx-ww/2);for(let y=0;y<hh;y++){const t=y<ww?Math.sqrt(1-((ww-y)/ww)**2):1,half=ww/2*t;for(let x=0;x<ww;x++){if(Math.abs(x+.5-ww/2)<=half)set(x0+x,y0+y,(x===(ww>>1)||y%6===5)?0x46525e:0x2c3846);}}
+    markGlass(glass,w,h,x0,y0,ww,hh,px,0x46525e,h32(o.seed,cx|0,82)<.5);};
   const wallTopRow=gTop,winY=wallTopRow+Math.round(hWall*TX*.28);
   if(o.tower){const bellY=Math.round(TX*1.2);lancet(w*.3,bellY,4,12);lancet(w*.7,bellY,4,12);lancet(w/2,Math.round(h*.55),3,9);}
   else if(o.church){const n=Math.max(2,Math.round(lenU/2.2));for(let i=0;i<n;i++)lancet((i+.5)*w/n,winY-2,5,Math.round(hWall*TX*.5));}
@@ -68,7 +69,7 @@ export function wallTex(ws,lenU,hTop,hWall,o){if(art.rules)return wallTwice(ws,l
     for(let y=y1-dh;y<y1;y++)for(let x=x0;x<x0+dw;x++){const ry=y-(y1-dh),arch=o.church&&ry<dw/2&&Math.hypot(x+.5-(x0+dw/2),(y1-dh+dw/2)-(y+.5))>dw/2;if(arch)continue;
       set(x,y,((x-x0)%3===0)?0x4a301c:mix(0x6b4527,0x5a3920,h32(x,y,9)));}
     rect(x0-1,y1-dh-1,x0+dw+1,y1-dh,0x3e2c1e);for(const hy of[.25,.7])rect(x0,y1-dh+Math.round(dh*hy),x0+dw-2,y1-dh+Math.round(dh*hy)+1,0x2b2b2b);set(x0+dw-3,y1-Math.round(dh*.45),0xc9a24a);}
-  return{w,h,px};
+  return{w,h,px,glass};
 }
 export function roofTex(rs,col,lenU,slope,snow,seed){if(art.rules)return roofTwice(rs,col,lenU,slope,seed,snow);
   const w=Math.max(4,Math.round(lenU*TX)),h=Math.max(4,Math.round(slope*TX)),px=new Int32Array(w*h);
@@ -81,7 +82,9 @@ export function roofTex(rs,col,lenU,slope,snow,seed){if(art.rules)return roofTwi
     px[y*w+x]=c;}
   return{w,h,px};
 }
-function litTex(t,l){const out=new Uint32Array(t.w*t.h);for(let i=0;i<out.length;i++)out[i]=t.px[i]<0?0:abgr(lightRGB(t.px[i],l));return{w:t.w,h:t.h,px:out};}
+/** litTex carries a window's glass mark (render/cpu/twice.ts markGlass) in the texel's alpha (254 lit, 253 dark), for
+ *  the renderers to light by the hour (render/daylight.ts) */
+function litTex(t,l){const out=new Uint32Array(t.w*t.h),g=t.glass;for(let i=0;i<out.length;i++){out[i]=t.px[i]<0?0:abgr(lightRGB(t.px[i],l));if(g&&g[i]&&out[i])out[i]=((out[i]&0xffffff)|((g[i]===1?0xfe:0xfd)<<24))>>>0;}return{w:t.w,h:t.h,px:out};}
 export const faceLight=(nx,ny,nz)=>clamp(1+.85*(nx*L3.x+ny*L3.y+nz*L3.z-L3.z),.5,1.3);
 // roofs are slabs, not sheets: a dark plank underside (seen from below the eaves) and an edge strip around the
 // open sides, so a roof never shows as a single sliver

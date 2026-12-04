@@ -47,6 +47,7 @@ import {atlas,drawAtlas,openAtlas,closeAtlas,atlasAvailable,atlasDebug,zoomTo as
 import {zoomHooks} from './input/zoom';
 import {worldRealms} from './world/kingdoms';
 import {world,GLOBE,wrapX} from './world/shape';
+import {tickDay} from './world/daytime';
 import {keys} from './input/input';
 import {$,showHint,setCruise,setFly} from './ui/hud';
 import {enterFPV,enterMap} from './app/modes';
@@ -120,7 +121,7 @@ function tickRules(dt:number){economy.tickEconomy(dt);tickConstruction(dt);tickS
 let last=0,rt=0,frames=0,checked=false,dtAvg=1/60;
 function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
-  const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
+  const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;tickDay(dt);hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   if(__ADVENTURE__)pollPad(dt);
   keepInLap();if(__ADVENTURE__)adventureFrame(dt,false);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);
   if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);

@@ -540,6 +540,21 @@ landmarks, a varied horizon, mechanics that interact, stories told by the world)
 - **Horses: rent or buy** at a town's stable. Losing a rented horse (killed, left behind, not brought back) costs
   dearly: the deposit, what's owed for the horse, and the stable's and the town's goodwill.
 
+## Decisions: day and night (2026-12-04, showcase first)
+
+- **A day is 24 minutes of real time** (a game hour a real minute: about 16 minutes of day, 8 of night); the clock
+  runs while you play, and travel and rest will move it on.
+- **The light keeps its direction** (from the upper left, as the sprites and the ground are drawn) and changes its
+  colour: warm at dawn and dusk with the sky glowing at the horizon, plain by day, a **moonlit blue at night that stays
+  readable**, stars out, the moon where the light comes from (the sun by day). Lit windows (most of them) and fires
+  glow and aren't darkened.
+- **Night in the wild:** a den's wolves range round it and notice you from further off; a bandit camp sleeps round its
+  fire, lying down, and wakes only when you're close, sooner if you come running.
+- **Showcase:** a Time button (in first person) holds morning, noon, dusk or night, or lets the clock run; views
+  "Dusk in the village", "Night in the village", "A camp asleep".
+- **Not yet:** the map by night, firelight falling on the ground round a fire, lanterns, windows lit on far houses,
+  saving the hour, people going home at night.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,
