@@ -5,8 +5,9 @@ import {nearSettlements} from '../world/settlements';
 import {puppetsOf,poseAt} from '../world/people';
 import {settlers} from '../game/settlers';
 import {groundAt} from '../world/stream';
-import {personSprite,wolfSprite} from './cpu/sprites';
+import {personSprite,wolfSprite,lootSprite} from './cpu/sprites';
 import {creatures} from '../game/combat';
+import {containers} from '../game/loot';
 import type {Tex} from './gl/models';
 import {nearX} from '../world/shape';
 
@@ -32,5 +33,8 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
     const dx=Math.cos(c.yaw),dy=Math.sin(c.yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
     const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:0,tex=wolfSprite(view,pose,Math.floor(c.anim*1.6)&1,c.hurt<.15);
     out.push({x:cx,y:c.y,z,tex,h:WOLF_H*tex.h/12});}
+  // things to search (game/loot.ts) that aren't a body: a pack, a bundle, a chest (a pixel about as big as a wolf's)
+  for(const k of containers){if(k.creature!==undefined)continue;const kx=nearX(k.x,x);if(Math.abs(kx-x)>r||Math.abs(k.y-y)>r)continue;const z=groundAt(kx,k.y);if(z===null)continue;
+    const tex=lootSprite(k.kind);out.push({x:kx,y:k.y,z,tex,h:tex.h*WOLF_H/12});}
   return out;
 }

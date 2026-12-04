@@ -56,6 +56,7 @@ import {renderFPVGL,bldStats} from './render/gl/fpvgl';
 import {W,H} from './render/cpu/display';
 import {updateCombat,spawnPack,creatures,fight} from './game/combat';
 import {hero} from './game/hero';
+import {containers,rolled,addContainer} from './game/loot';
 import {initHeroUI,heroTick} from './ui/hero';
 import {pollPad} from './input/gamepad';
 
@@ -167,7 +168,7 @@ async function boot(){
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
     step(dt:number){clock.time+=dt;if(__ADVENTURE__)pollPad(dt);keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__)updateCombat(dt,clock.time);}},
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
-    adventure:{get hero(){return hero()},creatures,fight,spawnPack},gen:genChunk,height,
+    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */

@@ -9,6 +9,8 @@ import {closeAt,setZoomNow} from '../input/zoom';
 import {app} from './state';
 import {scale} from '../render/cpu/display';
 import {clearCreatures,spawnPack,fight} from '../game/combat';
+import {addContainer,clearContainers,rolled} from '../game/loot';
+import type {ContainerKind} from '../game/loot';
 import {hero,maxHp,maxStamina} from '../game/hero';
 declare const __ADVENTURE__:boolean;
 
@@ -21,6 +23,8 @@ export interface View {
   mode: 'fpv'|'close'|'map'; x: number; y: number; a: number; pitch?: number; d?: number; zoom?: number;
   /** fpv: a pack of this many wolves out ahead (the adventure; you're healed first) */
   wolves?: number;
+  /** fpv: something to search a few steps ahead and to the left (game/loot.ts): its kind, name, loot table, seed */
+  find?: [ContainerKind, string, string, number];
 }
 
 // a round world (since 2026-12-03), round the kingdom of Elamark: its capital is near (-30048, 2208), by the date line
@@ -55,7 +59,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "Market quarter", note: "A mercantile city (or this capital) gets a second market just inside its main gate: stalls either side of the street, the market hall, warehouses.", mode: 'close', x: 6517.8, y: -4363.3, a: 0.6, d: 50},
   {name: "Harbour", note: "A coastal city's port: a street down through a water gate to a quay along the shore, piers out into the sea.", mode: 'close', x: -6444.5, y: 5829.9, a: 1.0, d: 50},
   {name: "A city's keep", note: "Every city without a castle has a keep: a square keep with corner turrets in a small walled bailey, with its great hall. This is the crafters' city east of the capital (its guild quarter comes next).", mode: 'close', x: -24951, y: 2175, a: 0.6, d: 40},
-  {name: "A first fight", note: "Out in the wild, a pair of wolves coming. A wolf crouches before it lunges: block or dodge, then cut while it staggers. Touch: tap to cut, hold to block, flick to dodge. Keys: click or F cuts, right button or V blocks, Q E C dodge. Controller: RT cuts, LT blocks, B dodges, Y your sheet. The village east of here counts as a place found.", mode: 'fpv', x: -28579, y: -601, a: -0.07, pitch: 0, wolves: 2},
+  {name: "A first fight", note: "Out in the wild, a pair of wolves coming. A wolf crouches before it lunges: block or dodge, then cut while it staggers. Touch: tap to cut, hold to block, flick to dodge. Keys: click or F cuts, right button or V blocks, Q E C dodge. Controller: RT cuts, LT blocks, B dodges, Y your sheet. The village east of here counts as a place found.", mode: 'fpv', x: -28579, y: -601, a: -0.07, pitch: 0, wolves: 2, find: ['pack', 'A torn travelling pack', 'traveller', 155]},
   {name: "Lanes meet", note: "Roads prefer roads: a hamlet's lane runs into another lane instead of beside it all the way to the main road. Lanes are narrower than main roads.", mode: 'close', x: -30607, y: 592, a: 0.35, d: 40},
   {name: "Farm track", note: "A farm's track: narrower still, two ruts with grass between, over a stream on a plank bridge.", mode: 'close', x: -29166, y: -518, a: 0.35, d: 34},
   {name: "Hamlet", note: "A hamlet: half a dozen houses along a lane, no church (too few people to keep one).", mode: 'close', x: -29595, y: 5420, a: 0.4, d: 55},
@@ -66,7 +70,8 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
 /** puts the camera on a view */
 export function go(v: View) {
   if (v.mode === 'fpv') { enterFPV(v.x, v.y, false); P.yaw = v.a; P.pitch = v.pitch ?? 0; updateFPV(0);
-    if (__ADVENTURE__) { clearCreatures(); fight.since = 99;
+    if (__ADVENTURE__) { clearCreatures(); clearContainers(); fight.since = 99;
+      if (v.find) { const [kind, name, table, seed] = v.find, a = v.a + .6; addContainer(kind, name, v.x + Math.cos(a) * 5, v.y + Math.sin(a) * 5, rolled(table, seed)); }
       if (v.wolves) { const h = hero(); h.hp = maxHp(h); h.stamina = maxStamina(h); spawnPack(v.wolves, 38); } }
     return; }
   if (app.mode !== 'map') enterMap();

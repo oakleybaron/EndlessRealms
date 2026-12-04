@@ -151,3 +151,17 @@ export function wolfSprite(view,pose,frame,hurt){
     if(pose!==3){R(3,9,2,3,FUR_D);R(7,9,2,3,FUR_D);}}
   s={w,h,px:b};SPR.set(key,s);return s;
 }
+
+// ── things to search (game/loot.ts), seen from any side: a traveller's pack lying on its side (12×8: leather, a
+// rolled blanket on top, a strap), a dropped bundle (8×6: cloth knotted at the top) and a chest (12×9: planks, iron
+// bands, a lock). Billboards like the people.
+const LEATHER=0x6e4a2c,LEATHER_D=0x4c321e,BLANKET=0x8a3a32,BLANKET_L=0xa85a48,CLOTH=0xb8a880,CLOTH_D=0x8e7f5c,PLANK=0x7a5634,PLANK_D=0x5a3e24,BAND=0x55585c,BRASS=0xc8a24a;
+export function lootSprite(kind){
+  const key=-(4e9+(kind==='pack'?1:kind==='bundle'?2:3));let s=SPR.get(key);if(s)return s;
+  const w=kind==='bundle'?8:12,h=kind==='bundle'?6:kind==='pack'?8:9,b=new Uint32Array(w*h);
+  const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};
+  if(kind==='pack'){R(1,3,10,5,LEATHER);R(1,7,10,1,LEATHER_D);R(2,3,8,1,LEATHER_D);R(0,1,12,2,BLANKET);R(0,1,12,1,BLANKET_L);R(3,1,1,2,LEATHER_D);R(8,1,1,2,LEATHER_D);R(5,4,2,2,LEATHER_D);R(5,5,2,1,BRASS);R(10,4,2,1,LEATHER_D);}
+  else if(kind==='bundle'){R(1,2,6,4,CLOTH);R(1,5,6,1,CLOTH_D);R(2,1,4,1,CLOTH_D);R(3,0,2,1,CLOTH);R(0,3,1,2,CLOTH_D);R(7,3,1,2,CLOTH_D);}
+  else{R(0,2,12,7,PLANK);R(0,2,12,1,PLANK_D);R(0,5,12,1,PLANK_D);R(0,8,12,1,PLANK_D);R(1,1,10,1,PLANK);R(2,0,8,1,PLANK_D);R(2,0,1,9,BAND);R(9,0,1,9,BAND);R(5,4,2,2,BRASS);}
+  s={w,h,px:b};SPR.set(key,s);return s;
+}

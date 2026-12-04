@@ -4,7 +4,8 @@
 //
 // First person: the left stick moves (click it to run, until you stop), the right stick looks. RT or RB cuts, LT or
 // LB holds the shield up, B dodges the way the left stick leans (back when it's centred), A jumps. Flying (D-pad up
-// to take off or land): A rises, B sinks. Y opens and closes your sheet, View (Back, Select) goes to the map.
+// to take off or land): A rises, B sinks. X searches what's in reach (again: takes it all), B closes a window
+// first, Y opens and closes your sheet, View (Back, Select) goes to the map.
 // The map: the left stick pans, the right stick turns it (left, right) and zooms (up, down, a step at a time), A
 // drops in at the middle of the screen, View walks again where you were.
 // Fight moves go through input.js's fpvHooks like the touch gestures do; walking through fpvCtl.pad, which
@@ -57,7 +58,8 @@ export function pollPad(dt: number) {
       if (down(B.RT) || down(B.RB)) fpvHooks.tap?.();
       const shield = now[B.LT] || now[B.LB];
       if (shield) { fpvHooks.hold?.(true); blocking = true; } else if (blocking) { fpvHooks.hold?.(false); blocking = false; }
-      if (down(B.B)) fpvHooks.flick?.(Math.abs(lx) > .4 && Math.abs(lx) > Math.abs(ly) ? Math.sign(lx) : 0);
+      if (down(B.B) && !fpvHooks.cancel?.()) fpvHooks.flick?.(Math.abs(lx) > .4 && Math.abs(lx) > Math.abs(ly) ? Math.sign(lx) : 0);
+      if (down(B.X)) fpvHooks.use?.();
     }
     if (down(B.Y)) fpvHooks.sheet?.();
     if (down(B.VIEW)) enterMap();

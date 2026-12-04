@@ -19,8 +19,9 @@ let painting=null;
 export function clearPointers(all){PTR.clear();if(all)mdrag=pinch=tap=null;}
 /** First person, for the fight (ui/hero.ts sets them): the right thumb's tap, hold (on, then off) and flick (-1 left,
  *  1 right, 0 back, down the screen), the mouse buttons while the pointer is locked, and the sheet (a controller's
- *  Y, input/gamepad.ts). A flick dodges only while armed() (a fight is on); the view it turned goes back. */
-export const fpvHooks={armed:null,tap:null,hold:null,flick:null,button:null,sheet:null};
+ *  Y, input/gamepad.ts), searching (X) and closing a window (B; true if it closed one). A flick dodges only while
+ *  armed() (a fight is on); the view it turned goes back. */
+export const fpvHooks={armed:null,tap:null,hold:null,flick:null,button:null,sheet:null,use:null,cancel:null};
 /** a tap: released this soon, moved this little (CSS px); a hold: this still for this long; a flick: released this
  *  soon after moving this far, this much more along one axis than the other */
 export const GESTURE={TAP_MS:240,TAP_PX:12,HOLD_MS:260,FLICK_MS:200,FLICK_PX:60,STRAIGHT:1.4};

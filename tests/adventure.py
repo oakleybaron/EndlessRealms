@@ -5,6 +5,9 @@ python3 tests/adventure.py dist/showcase.html
 - a bot that fights like a careful player (shield up when a wolf crouches, a cut while it staggers) beats two
   wolves, gaining XP and swordplay, and comes out alive; touch gestures drive it (tap cuts, hold blocks)
 - a flick dodges without turning the view; a slower drag, or any swipe out of a fight, only looks; standing still gets you beaten: you wake in a settlement, poorer
+- dead wolves stay to be searched (R, R again takes all); the torn pack by the road: a tap shows a thing, a second takes
+  it, coins go to the purse; emptied finds go once you walk off
+- wearing a find swaps it with what you wore; a pack full of pelts is too heavy to run
 - stat points from a level are spent from the sheet; walking into a settlement finds it once (XP by its size)
 - a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
   sheet, View the map, A on the map drops in
@@ -68,6 +71,43 @@ with sync_playwright() as p:
     feed = J("()=>[...document.querySelectorAll('#heroFeed div')].map(d=>d.textContent).join(' | ')")
     check("XP" in feed, f"the messages show it: {feed}")
 
+    # 1b. the dead stay to be searched: R opens the nearest, R again takes it all; then the torn pack by the road
+    J("()=>{window.__pause=false}"); pg.wait_for_timeout(300)  # (the search button follows you frame by frame)
+    corpses = J("()=>window.__realm.adventure.containers.filter(c=>c.kind==='corpse').length")
+    check(corpses == dead, f"each dead wolf can be searched ({corpses})")
+    J("""()=>{const r=window.__realm,P=r.P,c=r.adventure.containers.find(c=>c.kind==='corpse');P.x=c.x-1.5;P.y=c.y;P.yaw=0}"""); pg.wait_for_timeout(300)
+    check("dead wolf" in J("()=>document.getElementById('lootPrompt').textContent"), "a Search button comes up beside a body")
+    pg.keyboard.press("r"); pg.wait_for_timeout(100)
+    check(J("()=>!document.getElementById('lootWin').hidden") and "Take all" in J("()=>document.getElementById('lootWin').innerText"), "R opens it: what's inside, Take all")
+    pg.keyboard.press("r"); pg.wait_for_timeout(100)
+    pelts = J("()=>window.__realm.adventure.hero.pack.filter(i=>i&&i.id==='wolf-pelt').reduce((s,i)=>s+i.n,0)")
+    check(pelts >= 1 and J("()=>document.getElementById('lootWin').hidden"), f"R again takes it all and shuts it ({pelts} pelt)")
+    J("""()=>{const r=window.__realm,P=r.P,c=r.adventure.containers.find(c=>c.kind==='pack');P.x=c.x-1.5;P.y=c.y;P.yaw=0}"""); pg.wait_for_timeout(300)
+    g0 = H()["gold"]; pg.locator("#lootPrompt").click(); pg.wait_for_timeout(100)
+    n = J("()=>document.querySelectorAll('#lootWin .cell').length")
+    pg.locator("#lootWin .cell").nth(0).click(); pg.locator("#lootWin .cell").nth(0).click(); pg.wait_for_timeout(100)
+    check(n >= 3 and J("()=>document.querySelectorAll('#lootWin .cell').length") == n - 1, f"tap shows a thing, tap again takes it ({n} things)")
+    pg.locator("#lootWin [data-all]").click(); pg.wait_for_timeout(100)
+    check(H()["gold"] > g0, f"coins go to the purse ({g0} → {H()['gold']})")
+    J("()=>{const P=window.__realm.P;P.x+=40}"); pg.wait_for_timeout(300)
+    left = J("()=>window.__realm.adventure.containers.filter(c=>c.kind==='pack').length")
+    J("()=>{const P=window.__realm.P;P.x-=40}")
+    check(left == 0, "an emptied find is gone once you've walked off")
+    J("()=>{window.__pause=true}")
+
+    # 1c. the sheet: wear something found (what you wore takes its square), a full pack too heavy to run
+    pg.locator("#heroBtn").click(); pg.locator("#heroSheet [data-tab=pack]").click()
+    i = J("()=>window.__realm.adventure.hero.pack.findIndex(i=>i&&i.id==='hatchet')")
+    pg.locator(f"#heroSheet [data-i='{i}']").click(); pg.locator("#heroSheet [data-act=wear]").click()
+    check(J("()=>window.__realm.adventure.hero.equip.weapon.id") == "hatchet" and J(f"()=>window.__realm.adventure.hero.pack[{i}].id") == "arming-sword", "wearing the hatchet puts the sword in its square")
+    pg.locator("#heroSheet [data-tab=gear]").click(); pg.locator("#heroSheet [data-slot=ring1]").click()
+    check("Hollin" in J("()=>document.getElementById('heroSheet').innerText") or J("()=>!!window.__realm.adventure.hero.equip.ring1")==False, "the equipment tab shows the slots")
+    J("()=>{const h=window.__realm.adventure.hero;for(let k=0;k<12;k++){const i=h.pack.indexOf(null);if(i<0)break;h.pack[i]={id:'wolf-pelt',q:1,n:5}}}")
+    J("()=>window.__realm.step(1/30)")
+    check(J("()=>window.__realm.P.burden") >= 1, f"a pack of pelts is too heavy to run (burden {J('()=>window.__realm.P.burden')})")
+    J("()=>{const h=window.__realm.adventure.hero;h.pack=h.pack.map(i=>i&&i.id==='wolf-pelt'&&i.n===5?null:i)}"); J("()=>window.__realm.step(1/30)")
+    pg.locator("#heroSheet .x").click()
+
     # 2. a flick dodges and leaves the view where it was
     J("()=>{window.__realm.adventure.hero.stamina=100;window.__realm.adventure.fight.since=0}") # (flicks dodge only in a fight)
     x0 = J("()=>[window.__realm.P.x,window.__realm.P.y,window.__realm.P.yaw]")
@@ -107,7 +147,7 @@ with sync_playwright() as p:
 
     # 4. the sheet: points from a level are spent with its buttons
     J("()=>{const h=window.__realm.adventure.hero;h.points=2}")
-    pg.locator("#heroBtn").click(); pg.wait_for_timeout(100)
+    pg.locator("#heroBtn").click(); pg.wait_for_timeout(100); pg.locator("#heroSheet [data-tab=self]").click()
     m0 = J("()=>window.__realm.adventure.hero.stats.might")
     pg.locator("#heroSheet button[data-raise=might]").click(); pg.wait_for_timeout(100)
     check(J("()=>window.__realm.adventure.hero.stats.might") == m0 + 1 and H()["points"] == 1, "a point spent on might from the sheet")

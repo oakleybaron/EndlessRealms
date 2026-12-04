@@ -13,6 +13,8 @@ import { nearSettlements } from '../world/settlements';
 import { treeHit, P } from './player';
 import { hero, maxHp, maxStamina, strikeDamage, blockShare, armourShare, gainXp, useSkill, recover, discover, heroEvents } from './hero';
 import { changed, game } from './state';
+import { addContainer, containers, rolled, tickLoot } from './loot';
+import { burden } from './pack';
 
 /** what to call them: one, several */
 export const NAMES = { wolf: ['a wolf', 'wolves'] } as const;
@@ -82,7 +84,7 @@ function land(t: number) {
   const h = hero(), dmg = strikeDamage(h) * (.85 + rng() * .3); best.hp -= dmg; best.hurt = 0; useSkill('swordplay', t, 1.5);
   // knocked back a little (a crouching wolf still lunges: it's committed; block or dodge it, then cut while it recovers)
   const { dx, dy, d } = toPlayer(best); const nx = best.x - dx / (d || 1) * .7, ny = best.y - dy / (d || 1) * .7; if (ground(nx, ny)) { best.x = nx; best.y = ny; }
-  if (best.hp <= 0) { best.state = 'dead'; best.t = 25; gainXp(WOLF.XP, 'a wolf'); }
+  if (best.hp <= 0) { best.state = 'dead'; gainXp(WOLF.XP, 'a wolf'); addContainer('corpse', 'A dead wolf', best.x, best.y, rolled('wolf', best.id * 7919 + Math.floor(t)), best.id); }
   else if (best.hp < best.max * WOLF.FLEE_AT && best.state !== 'flee') { best.state = 'flee'; best.t = 8; }
 }
 /** a bite reaches you: dodged, blocked (true) or taken */
@@ -110,7 +112,7 @@ function beaten(by: Creature) {
 
 /** one step of the fight (dt seconds, t the clock), in first person only */
 export function updateCombat(dt: number, t: number) {
-  const h = hero();fight.since += dt;
+  const h = hero();fight.since += dt;P.burden = burden(h);tickLoot();
   // your moves
   if (fight.cooldown > 0) fight.cooldown -= dt;
   if (fight.swing > 0) { fight.swing -= dt; if (!fight.hit && MOVES.STRIKE_T - fight.swing >= MOVES.STRIKE_HIT) { fight.hit = true; land(t); } }
@@ -130,7 +132,7 @@ export function updateCombat(dt: number, t: number) {
   // the wolves
   for (let i = creatures.length - 1; i >= 0; i--) { const c = creatures[i]; if (!c) continue; // (a bite that beats you clears them all)
     const { dx, dy, d } = toPlayer(c);c.hurt += dt;c.t -= dt;
-    if (c.state === 'dead') { if (c.t <= 0) creatures.splice(i, 1); continue; }
+    if (c.state === 'dead') { if (!containers.some(k => k.creature === c.id)) creatures.splice(i, 1); continue; } // (it lies there until searched)
     if (d > WILD.FAR) { if (c.state === 'flee') gainXp(WOLF.XP_FLED, 'a wolf driven off'); creatures.splice(i, 1); continue; }
     const face = Math.atan2(dy, dx);let speed = 0, dir = face;
     switch (c.state) {

@@ -404,6 +404,25 @@ with an old lighthouse, and villages outside the walls).
   wolves, finding places. Not yet: bandits and the nemesis, loot and using gear, archery and the other skills' uses,
   the hero's own look, rests and inns.
 
+## Decisions: loot (2026-12-04)
+
+- **The dead stay to be searched:** a beast you kill lies where it fell until you've taken what you want and walked
+  off. Beasts carry only what they are (a wolf: its pelt, fangs, meat); people carry what people carry (a lost
+  traveller's pack: coins, bread, a piece of gear or two, rarely something better). Believable first.
+- **A loot window on any container** (a body, a pack, a dropped bundle; chests and camp stashes with places): tap a
+  thing to see it, tap again to take it, or Take all. R (keyboard) or X (controller) searches; again takes all.
+- **Pack: a grid of squares with a weight limit.** Pockets give a few squares, a belt's pouches two more, the bag on
+  your back the most (a satchel 12, a rucksack 18). Like things stack (pelts by five, fangs by thirty). Weight is
+  everything worn and packed; past your limit (from might and grit, plus belt and bag) you can't run, and past half
+  as much again you trudge.
+- **Grounded quality:** crude, plain, fine and masterwork change a thing's damage or protection and its price. Named
+  finds are rare, always masterwork, with a small blessing on a stat (a ring that makes people listen); magic stays
+  scarce.
+- **Layered equipment:** head, cloak, body, hands, belt, feet, neck, back, weapon, off hand and two rings, round a
+  figure of you on the Equipment tab, with what it all adds up to (damage, shield, protection).
+- **Not yet:** selling (merchants in towns), crafting from pelts and fangs, chests placed with locations, saving
+  what's lying in the world.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

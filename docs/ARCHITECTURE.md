@@ -380,9 +380,19 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
   and `WILD`, and `updateCombat(dt, t)`, called from the frame loop in first person (and `__realm.step`). A wolf is a
   small state machine (prowl → chase (to STANDOFF) → windup → lunge → stagger → recover (back out); flee; dead); a
   pack takes turns through one check (nobody else winding up, lunging or staggering, and a short rest after). `spawnPack` waits for its ground to exist.
-- **Drawing:** `render/people.ts` adds creatures to the people list (`wolfSprite` in `render/cpu/sprites.js`, each
+- **Items and loot, rules only:** `game/items.ts` is data: `ITEMS` (each thing's icon, weight, value, where it's worn,
+  stack size, damage, protection, block, pack squares, healing, a named find's blessing), `QUALITY` (grades), `LOOT`
+  (tables) and `rollLoot`. An item anywhere is `{ id, q, n }`. The hero's `equip` (twelve slots) and `pack` (squares,
+  `packSlots`) live in `game/hero.ts`, which derives `strikeDamage`, `blockShare` and `protection` from them; moving
+  things is `game/pack.ts` (`stow`, `wear`, `takeOff`, `eat`, weight and `burden`, which `game/combat.ts` copies to
+  `P.burden` for `game/player.js`). `game/loot.ts` keeps `containers` (a corpse is tied to its creature, which
+  stays until the container goes), `within()` for what's in reach, `take`, `takeAll`, `drop`, and tidies emptied
+  ones once you've walked off. Containers aren't saved.
+- **Drawing:** `render/people.ts` adds creatures and loose containers (`lootSprite`) to the people list (`wolfSprite` in `render/cpu/sprites.js`, each
   entry with its own height), so both renderers draw them like people.
-- **UI** (`ui/hero.ts`): bars, the Level button and sheet (first person only, top left), the message feed, a red
+- **Sheet and loot UI:** `ui/sheet.ts` (tabs: Equipment, Pack, Skills; `cell` and `describe` are shared),
+  `ui/loot.ts` (the Search button and the window), `ui/icons.ts` (12×12 icons from character maps, and the figure).
+- **UI** (`ui/hero.ts`): bars, the Level button (first person only, top left), the message feed, a red
   flash when hurt, and the sword and shield on their own canvas over the view (pixels about a hundredth of the
   screen's short side). Keys are its own (G is taken: the renderer switch).
 - **Gestures** belong to `input.js`, which owns the view's pointers: the look touch (right side) is classified as a

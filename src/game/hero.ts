@@ -1,8 +1,11 @@
 // game/hero.ts — the adventurer (docs/DESIGN.md, the adventure loop): four core stats, nine skills, level and XP,
-// health and stamina, gold, gear and the places found. Rules only (no DOM, no renderer), saved with the game.
+// health and stamina, gold, what you wear and carry (game/items.ts; moving things about is game/pack.ts) and the
+// places found. Rules only (no DOM, no renderer), saved with the game.
 // Levels come from XP (kills and discoveries) and give points to spend on stats; skills grow only by use, through
 // one hook (useSkill), damped so that repeating one cheap action over and over teaches little.
 import { game, changed } from './state';
+import { EQUIP_SLOTS, ITEMS, makeItem, power, def } from './items';
+import type { EquipSlot, Item } from './items';
 
 export const STATS = ['might', 'finesse', 'grit', 'wits'] as const;
 export type Stat = typeof STATS[number];
@@ -18,13 +21,13 @@ export const SKILL_GROUPS: [string, Skill[]][] = [['Fighting', ['swordplay', 'bl
 export const STAT_NAMES: Record<Stat, string> = { might: 'Might', finesse: 'Finesse', grit: 'Grit', wits: 'Wits' };
 export const STAT_NOTES: Record<Stat, string> = { might: 'how hard you hit', finesse: 'quickness and a light hand', grit: 'health, stamina, taking a blow', wits: 'noticing, talking, learning' };
 
-export interface Gear { name: string; kind: 'weapon' | 'armour'; /** a weapon's damage, armour's protection */ power: number }
 export interface Hero {
   name: string; level: number; xp: number; /** stat points not yet spent */ points: number;
   stats: Record<Stat, number>;
   skills: Record<Skill, { level: number; xp: number; last: number }>;
   hp: number; stamina: number; gold: number;
-  gear: { weapon: Gear; armour: Gear | null }; pack: Gear[];
+  /** what you wear, and your pack's squares (empty ones null; as many as packSlots, game/pack.ts) */
+  equip: Partial<Record<EquipSlot, Item>>; pack: (Item | null)[];
   /** places found (settlement ids), and when you were last beaten: where, by what, what it took */
   found: number[]; beaten: { at: number; by: string; gold: number }[];
 }
@@ -39,21 +42,38 @@ export const HERO = {
 };
 export const xpToLevel = (level: number) => Math.round(100 * Math.pow(level, 1.5));
 export const skillXpToLevel = (level: number) => Math.round(8 * Math.pow(level + 1, 1.4));
-export const maxHp = (h: Hero) => 40 + h.stats.grit * 10 + h.level * 4;
-export const maxStamina = (h: Hero) => 40 + h.stats.grit * 5 + h.stats.finesse * 5;
-/** damage of a sword cut: the weapon, might, swordplay */
-export const strikeDamage = (h: Hero) => h.gear.weapon.power * (1 + h.stats.might * .08) * (1 + h.skills.swordplay.level * .04);
-/** share of a blow kept off by your shield (block skill, grit) */
-export const blockShare = (h: Hero) => Math.min(.9, .55 + h.skills.block.level * .025 + h.stats.grit * .01);
+/** a stat with what you wear (a named find's blessing) */
+export const stat = (h: Hero, k: Stat) => h.stats[k] + EQUIP_SLOTS.reduce((s, sl) => { const it = h.equip[sl]; return s + (it ? def(it).bonus?.[k] ?? 0 : 0); }, 0);
+export const maxHp = (h: Hero) => 40 + stat(h, 'grit') * 10 + h.level * 4;
+export const maxStamina = (h: Hero) => 40 + stat(h, 'grit') * 5 + stat(h, 'finesse') * 5;
+/** damage of a cut: the weapon (bare fists 4), might, swordplay */
+export const strikeDamage = (h: Hero) => (h.equip.weapon ? power(h.equip.weapon, 'damage') : 4) * (1 + stat(h, 'might') * .08) * (1 + h.skills.swordplay.level * .04);
+/** share of a blow kept off by your shield (a sword alone turns less), block skill, grit */
+export const blockShare = (h: Hero) => Math.min(.9, (h.equip.offhand ? power(h.equip.offhand, 'block') : .3) + h.skills.block.level * .025 + stat(h, 'grit') * .01);
+/** protection from everything you wear */
+export const protection = (h: Hero) => EQUIP_SLOTS.reduce((s, sl) => { const it = h.equip[sl]; return s + (it ? power(it, 'protection') : 0); }, 0);
 /** share of a blow your armour takes */
-export const armourShare = (h: Hero) => Math.min(.6, (h.gear.armour?.power ?? 0) * .05);
+export const armourShare = (h: Hero) => Math.min(.6, protection(h) * .045);
 
 export function newHero(): Hero {
   const S = HERO.START_STAT, skills = {} as Hero['skills'];
   for (const k of Object.keys(SKILLS) as Skill[]) skills[k] = { level: 0, xp: 0, last: -1e9 };
   const h: Hero = { name: 'Wanderer', level: 1, xp: 0, points: 0, stats: { might: S, finesse: S, grit: S, wits: S }, skills, hp: 0, stamina: 0, gold: 20,
-    gear: { weapon: { name: 'Old sword', kind: 'weapon', power: 10 }, armour: { name: 'Padded jack', kind: 'armour', power: 2 } }, pack: [], found: [], beaten: [] };
-  h.hp = maxHp(h); h.stamina = maxStamina(h); return h;
+    equip: { ...START_GEAR() }, pack: [makeItem('bread', 1, 3)], found: [], beaten: [] };
+  fitPack(h); h.hp = maxHp(h); h.stamina = maxStamina(h); return h;
+}
+/** what a wanderer sets out with: a crude sword, a plain shield and jack, worn boots, a cloak, a belt and a satchel */
+const START_GEAR = (): Partial<Record<EquipSlot, Item>> => ({ weapon: makeItem('arming-sword', 0), offhand: makeItem('round-shield'), body: makeItem('padded-jack'),
+  feet: makeItem('boots', 0), cloak: makeItem('travelling-cloak'), belt: makeItem('leather-belt'), back: makeItem('satchel') });
+/** pack squares: a few in your pockets, more from a belt's pouches and the bag on your back */
+export const PACK = { POCKETS: 6, CARRY: 20, CARRY_MIGHT: 4, CARRY_GRIT: 2, HEAVY: 1, OVER: 1.5 };
+export const packSlots = (h: Hero) => PACK.POCKETS + (h.equip.belt ? def(h.equip.belt).slots ?? 0 : 0) + (h.equip.back ? def(h.equip.back).slots ?? 0 : 0);
+/** the pack has packSlots squares: empty ones added, and when it shrinks the items in the lost squares move into free
+ *  ones (game/pack.ts never lets it shrink below what you carry) */
+export function fitPack(h: Hero) {
+  const n = packSlots(h); while (h.pack.length < n) h.pack.push(null);
+  if (h.pack.length > n) { const cut = h.pack.slice(n).filter(Boolean) as Item[]; h.pack = h.pack.slice(0, n);
+    for (const it of cut) { const i = h.pack.indexOf(null); if (i >= 0) h.pack[i] = it; else h.pack.push(it); } }
 }
 /** the live hero (in the game state; made the first time it's asked for) */
 export function hero(): Hero { const g = game as unknown as { hero?: Hero }; if (!g.hero) g.hero = newHero(); return g.hero; }
@@ -95,8 +115,12 @@ export function readHero(o: unknown): Hero {
   h.name = typeof s.name === 'string' ? s.name : h.name; h.level = Math.max(1, num(s.level, 1)); h.xp = num(s.xp, 0); h.points = num(s.points, 0);
   for (const k of STATS) h.stats[k] = Math.max(1, num(s.stats?.[k], HERO.START_STAT));
   for (const k of Object.keys(SKILLS) as Skill[]) { const v = s.skills?.[k]; h.skills[k] = { level: Math.max(0, num(v?.level, 0)), xp: num(v?.xp, 0), last: -1e9 }; }
-  h.gold = num(s.gold, h.gold); if (s.gear?.weapon) h.gear.weapon = s.gear.weapon; if (s.gear && 'armour' in s.gear) h.gear.armour = s.gear.armour ?? null;
-  h.pack = Array.isArray(s.pack) ? s.pack : []; h.found = Array.isArray(s.found) ? s.found.filter(Number.isFinite) : []; h.beaten = Array.isArray(s.beaten) ? s.beaten : [];
+  h.gold = num(s.gold, h.gold);
+  const ok = (it: unknown): it is Item => !!it && typeof it === 'object' && (it as Item).id in ITEMS && Number.isFinite((it as Item).n) && (it as Item).n > 0;
+  const fix = (it: Item) => ({ ...makeItem(it.id, Math.min(3, Math.max(0, Math.round(it.q ?? 1)))), n: Math.round(it.n) });
+  if (s.equip && typeof s.equip === 'object') { h.equip = {}; for (const sl of EQUIP_SLOTS) { const it = (s.equip as Record<string, unknown>)[sl]; if (ok(it)) h.equip[sl] = fix(it); } }
+  h.pack = Array.isArray(s.pack) ? s.pack.map(it => ok(it) ? fix(it) : null) : h.pack; fitPack(h);
+  h.found = Array.isArray(s.found) ? s.found.filter(Number.isFinite) : []; h.beaten = Array.isArray(s.beaten) ? s.beaten : [];
   h.hp = Math.min(maxHp(h), num(s.hp, maxHp(h))); h.stamina = maxStamina(h);
   return h;
 }
