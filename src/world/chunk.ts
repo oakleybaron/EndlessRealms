@@ -36,5 +36,11 @@ export const TREE_STRIDE=7,BLD_STRIDE=11,HEDGE_STRIDE=4,PLANT_STRIDE=5;
 export const PLANT={REED:0,CATTAIL:1,STONES:2} as const;
 /** fresh water square flag (wf): lily pads */
 export const LILIES=128;
-/** building kinds stored in bld[i+8] */
-export const KIND={HOUSE:0,CHURCH:1,BELL_TOWER:2,BARN:3,MILL:4} as const;
+/** building kinds stored in bld[i+8] (5–11: world/edits.ts MODEL); a city's walls (world/city.ts): a straight piece
+ *  of wall (a: half its length, b: half its thickness), a round wall tower (a: its radius), a gatehouse over a road
+ *  (rot: along the road; a: half its depth, b: half its width), and the keep (a square tower, a = b) */
+export const KIND={HOUSE:0,CHURCH:1,BELL_TOWER:2,BARN:3,MILL:4,WALL:12,TOWER:13,GATE:14,KEEP:15} as const;
+/** how tall a city's stonework stands over its ground: a wall's walkway and the parapet over it, a round tower's
+ *  walls (its roof rises above), a gatehouse's towers and the top of its arch, the keep's walkway and its corner
+ *  turrets above that (world/chunkgen.ts paints them, render/cpu/forts.js builds them) */
+export const FORT={WALK:5.2,PARAPET:.9,TOWER:7.6,GATE:8,ARCH:3.6,KEEP:13,TURRET:2.8} as const;

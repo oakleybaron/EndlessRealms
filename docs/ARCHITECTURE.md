@@ -125,6 +125,29 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   cobbles by `chunkgen.ts`, as is a town's market square); farmsteads stand out among the fields between the main
   streets (`Bld.yard`), and a town keeps only its own fields clear of other farmsteads and hamlets (`TIERS.room`).
   A settlement's `ext` is how far its fields, buildings and streets reach: chunks look that far.
+- **Walled cities** (`TIERS.city`, `world/city.ts planCity`; showcase only for now: `build.mjs` defines
+  `__CITIES__` for the showcase build). Cities aren't drawn by the anchor hash: `kingdoms.ts cityIn` places them
+  (below), and the anchor cell a city's site falls in becomes the city's anchor (it outranks every other tier, so
+  weaker anchors give way within `apart`/`room`). The city is sited within 110 units of its anchor where its wall
+  has most room (`cityRoom`, rays out to steep ground or water wider than a stream); one that finds too little
+  room settles for a town. A city links to its four nearest by main road (`roads.ts linksOf`): each road in
+  becomes a gate.
+- **City layout** (`planCity`): the wall is traced along 64 rays from the square: out to `reachAlong` (the last
+  usable dry ground before steep ground, the sea or water wider than `STREAM`; streams run through under it), on
+  the highest ground near a wobbling radius, its radius limited in slope from ray to ray (water dents it instead of
+  spiking it) and smoothed; `Plan.wall` keeps the radii (`insideWall`: `settledAt` makes everything inside a garden
+  or yard, no fields). Roads in are split at the square into main streets running out; where one crosses the wall
+  stands a gatehouse (kind 14, along the road), and the wall leaves a gap square to the road. Wall pieces (kind 12)
+  run between the gaps and over dry ground only; towers (13) every few rays and at sharp turns. Then the keep (15)
+  and its bailey on the highest ground clear of the main streets, with an approach street; the cathedral (a church
+  and bell tower with `role:'cathedral'`, `BLD_FLAG.GRAND`: taller), guildhall, inn and stalls on the square; ring
+  streets at shares of a smoothed wall radius and a street along the wall (set back square to it), split where
+  main streets cross them so each piece starts on one (`Plan.joins`); lanes across the bands between them; then
+  houses packed along every street inside (two storeys; the street along the wall from its inner side only), each
+  front following its street from corner to corner, a narrower one tried where a wider won't fit; forges and an
+  inn by the first gate; one-storey houses along the roads outside the gates, and farmsteads among the fields.
+  About 1,000 buildings and 150 streets, so its overlap and clearance tests use grids (`Blds`, `Segs`; same rules
+  as `plan.ts overlaps`/`clearOf`). `tools/city-proto.ts` plans one in node and writes a picture.
 - **Roads** (`world/roads.ts`): roads prefer roads. Main roads join each village or town to its two nearest
   (within `NET.MAIN_REACH`); a hamlet takes a lane to the nearest road, a farm a track (or, with none in reach, to
   the nearest place at least as big). Each is found over the land on an 8-unit grid (`ROUTE`: distance, slope,
@@ -154,9 +177,11 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   kind 10 record in the chunk's buildings (deck from bank to bank), drawn as a model of planks, posts, rails and
   piles; the chunk still paints the narrow deck for far views. Water is sampled only within a bridge's length of the
   chunk, like `clipRoad`.
-- **Building kinds and flags** (`world/edits.ts`): kinds 0 house, 1 church, 2 bell tower, 3 barn, 4 windmill, 5–7
-  the player's lumber camp, quarry, field, 8 market stall, 9 forge, 10 bridge; flags TALL (two storeys) and SIGN (an inn's
-  sign) on houses. `render/cpu/models.js` builds them for both renderers; `chunkgen.ts` stamps their heights. Its layout comes from `world/plan.ts`: one plan for every size (streets, a
+- **Building kinds and flags** (`world/edits.ts`, `world/chunk.ts KIND`): kinds 0 house, 1 church, 2 bell tower, 3 barn, 4 windmill, 5–7
+  the player's lumber camp, quarry, field, 8 market stall, 9 forge, 10 bridge, 11 pier, and a city's 12 wall piece,
+  13 round tower, 14 gatehouse, 15 keep (heights in `chunk.ts FORT`, models in `render/cpu/forts.js`: walls step
+  with the ground, gatehouse passages are left unpainted so you walk through, people's routes ignore gatehouses);
+  flags TALL (two storeys), SIGN (an inn's sign) and GRAND (a cathedral) on houses. `render/cpu/models.js` builds them for both renderers; `chunkgen.ts` stamps their heights. Its layout comes from `world/plan.ts`: one plan for every size (streets, a
   square, gardens, buildings, and the spur road that joins it to its anchor's roads, if any), with every building on
   a plot facing its street, on dry, usable land, clear of other buildings. Every road inside a settlement belongs to
   its plan or passes it in `Site.roads`, so one rule (`clearOf`) keeps all eaves a verge clear of the drawn edge of
@@ -199,7 +224,8 @@ and a note for each. It is published as its own page for reviewing assets and sc
 `tools/showcase/views.py` (it runs `views.js` in the page: water features from the water regions, reeds and lily
 pads from chunks, settlements and roads near a centre, each with a dry place to stand facing it) and checked with
 `tools/showcase/render.py` (a picture of each view); update the list, rebuild, republish. The real game is
-published separately, once the director has seen the showcase.
+published separately, once the director has seen the showcase. `npm run build` builds the game only: build the
+showcase too before testing or publishing it (`tests/run.py` checks both pages' towns and cities).
 
 ## World shape (round worlds)
 
@@ -242,7 +268,12 @@ A globe has one copy, x in [-C/2, C/2), and the rules that keep it seamless are:
   square of land goes to the capital nearest by travel (one heap over the whole grid, x wrapping; climbing, height
   and sea crossings cost more; past `REACH` the land is wild). Colours differ from every neighbour's; names come
   from the cell. Pure: the same on every thread (`tests/globe.py` compares a worker's with the main thread's).
-  Nothing in generation reads them yet (settlements, roads); they are drawn in the atlas only.
+- **Cities and capitals are chosen locally** (`siting`), so a chunk can find its city without the whole world:
+  city cells of 3,072 (`KINGDOM.CITY`, four to a kingdom cell) each hold at most one city on their best city
+  ground (also buildable: no mountain or mesa round it), a city giving way to a better one closer than
+  `CITY_APART`; a kingdom cell's strongest city is its capital unless a stronger capital is closer than `APART`.
+  `cityIn` reads heights square by square on this thread (cached); `computeKingdoms` runs the same functions on the
+  whole grid, so both agree. Borders are still worked out once for the whole world, for the atlas.
 - **The atlas** (`ui/atlas.ts`): past the map view's farthest zoom (`input/zoom.ts zoomHooks.farther`, wheel,
   pinch, the zoom-out button, or the atlas button) on a round world. Its picture (`world/atlasmap.ts`, 32 units a
   pixel, painted by climate and height, lit from the north-west; no rivers or lakes yet) and the kingdoms are made
@@ -273,7 +304,8 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 - **First person and the close view:** geometry. Smooth ground meshes with bordered per-chunk data textures for chunks within
   150 units (`nearchunk.ts`), instanced boxes beyond that, coarsened to 2×2 / 4×4 blocks with distance
   (`chunkgl.ts`), billboards from one sprite atlas (`spriteatlas.ts`), model meshes with per-model atlases
-  (`models.ts`). The camera shifts the horizon for pitch instead of tilting, like the CPU view. Near ground
+  (`models.ts`), kept most recently drawn first: at least 260, more while more are in view (`bldStats`; a city
+  square has ~300 in view; each model costs ~35,000 texels and ~1.4 ms to build). The camera shifts the horizon for pitch instead of tilting, like the CPU view. Near ground
   steeper than `CLIFF_SLOPE` is shaded as rock with world-fixed strata by the same rule in both renderers
   (`render/cpu/fpv.js` exports the constants, the GL shader reads them). Near chunks
   whose ground mesh isn't built yet are drawn as boxes meanwhile (the close view brings many in at once).
@@ -282,6 +314,9 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 
 ## Known debt (fix when the area is next touched)
 
+- Building models each carry their own pre-lit textures and draw one by one; a city puts ~300 in view. Share
+  textures between buildings (by style, size and a few variants), light them in the shader, and merge each chunk's
+  buildings into one mesh.
 - GL reuses model and sprite builders from `render/cpu/` (models.js, ships.js, sprites.js). Move them to a
   renderer-neutral `render/models/`.
 

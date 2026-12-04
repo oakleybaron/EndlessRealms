@@ -3,7 +3,7 @@ import {BAY,abgr,lightRGB,mix} from '../core/color';
 import {clamp,smooth} from '../core/math';
 import {h32,vn} from '../core/noise';
 import {F,fq,ringCell,gridOf,wrapI,RING_CHUNKS} from './shape';
-import {CM,CS,CSH,PLANT_STRIDE} from './chunk';
+import {CM,CS,CSH,PLANT_STRIDE,KIND,FORT} from './chunk';
 import {HY} from './hydro';
 import type {Chunk} from './chunk';
 import {AUT,BED,CONIF,DECID,FRESH,FRESH_BED,freshBand,P} from './palette';
@@ -124,7 +124,7 @@ export function genChunk(cx,cy):Chunk{
     if(sets.length&&h>.95&&sl<1.2){const sa=settledAt(sets,x,y);if(sa){const[kind,st]=sa;occ[c]=kind;
       if(kind===2&&sa[2]){cc=snowy?0xdcdcd4:mix(mix(P.meadow,0x8e8456,.22+r*.25),0x6f7a3c,h32(x>>1,y>>1,57)<.3?.35:0); // gardens: grass worn to earth, beds of greens
         if(!snowy&&r>.97)cc=r>.985?0xe8d8a0:0xd08aa0;}
-      else if(kind===2&&st.tier==='town'){cc=cobble(x,y,snowy);} // a town's market square: cobbled
+      else if(kind===2&&(st.tier==='town'||st.tier==='city')){cc=cobble(x,y,snowy);} // a town's or city's market square: cobbled
       else if(kind===2){cc=snowy?0xd8d6cc:mix(0xa8946c,0x9a865f,r);if(r<.08)cc=0x8c7856;} // the square: packed earth
       else{const ca=Math.cos(st.a),sn=Math.sin(st.a),dx=x+.5-st.x,dy=y+.5-st.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,rh=15+h32(st.id,3,46)*8,row=Math.floor(lv/rh),fw=18+h32(row,st.id,46)*24,uo=lu+h32(row,st.id,47)*60,col=Math.floor(uo/fw);
         const q=h32(col,row*31+st.id,48),eu=uo-col*fw,ev=lv-row*rh;
@@ -182,15 +182,34 @@ export function genChunk(cx,cy):Chunk{
     for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
       const dx=ix+.5-hs.x,dy=iy+.5-hs.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,c=lj*CS+li;if(Math.abs(lu)>hs.a||Math.abs(lv)>hs.b||top[c]>=hs.h)continue;
       top[c]=gnd[c]=hs.h;base[c]=(ix+iy)%3?0x7a5a3c:0x5e4430;side[c]=2;lit[c]=1;occ[c]=5;}};
+  /** a city's stonework from above (world/chunk.ts FORT): a wall's walkway between its parapets, on the ground under
+   *  each square; a round tower's conical roof; a gatehouse's two towers with the road open between them (you walk
+   *  through); the keep with its turrets. Parapets show their merlons */
+  const stampFort=(hs:any,ca:number,sn:number,R2:number)=>{const K=hs.kind,stone=0x9d9a90,coping=0xb4b1a8,walk=0x8e8b83;
+    for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){
+      const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
+      const dx=ix+.5-hs.x,dy=iy+.5-hs.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,c=lj*CS+li,au=Math.abs(lu),av=Math.abs(lv);
+      const merlon=(s:number)=>(Math.floor(s/.75)&1)===0;let z:number,cc:number,l=1,g=hs.h;
+      if(K===KIND.TOWER){const d=Math.hypot(lu,lv),ro=hs.a+.35;if(d>ro)continue;z=hs.h+FORT.TOWER-.25+(1-d/ro)*(hs.a*1.7+.25);cc=hs.roof;l=1+.55*(-(dx*L3.x+dy*L3.y)/Math.max(.5,d));}
+      else{if(au>hs.a||av>hs.b)continue;
+        if(K===KIND.WALL){g=gnd[c];const edge=av>hs.b-.45;z=g+FORT.WALK+(edge?(merlon(lu+hs.a)?FORT.PARAPET:.25):0);cc=edge?coping:walk;}
+        else if(K===KIND.GATE){const pv=hs.b-Math.min(2.6,hs.b*.45);if(av<pv)continue;const edge=au>hs.a-.45||av>hs.b-.45||av<pv+.45;
+          z=hs.h+FORT.GATE+(edge?(merlon(lu+lv)?FORT.PARAPET:.25):0);cc=edge?coping:walk;}
+        else{const T=1.7,corner=au>hs.a-T&&av>hs.b-T,edge=au>hs.a-.45||av>hs.b-.45;
+          z=hs.h+FORT.KEEP+(corner?FORT.TURRET:0)+(edge?(merlon(lu+lv)?FORT.PARAPET:.25):0);cc=corner?stone:edge?coping:walk;}}
+      if(top[c]>=z&&occ[c]===4)continue;top[c]=z;gnd[c]=g;base[c]=cc;side[c]=9;lit[c]=clamp(l,.55,1.35);occ[c]=4;}};
   // bridges: drawn as models; their decks are already painted with the roads over the water
   for(const b of bridgesNear(x0,y0,x0+CS,y0+CS))HS.push(b.x,b.y,b.a,b.b,b.rot,0,0,b.h,10,0,(h32(b.x*7|0,b.y*13|0,78)*1e6)|0);
   for(const hs of houses){
     if(hs.player){if(!hs.site&&hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|BLD_FLAG.DOOR|BLD_FLAG.PLAYER,hs.pid);
       if(hs.site||hs.kind>=MODEL.LUMBER){stampPlayer(hs);continue;}}
-    else if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|(hs.door?BLD_FLAG.DOOR:0)|(hs.storeys===2?BLD_FLAG.TALL:0)|(hs.role==='inn'?BLD_FLAG.SIGN:0),(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
+    else if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|(hs.door?BLD_FLAG.DOOR:0)|(hs.storeys===2?BLD_FLAG.TALL:0)|(hs.role==='inn'?BLD_FLAG.SIGN:0)|(hs.role==='cathedral'?BLD_FLAG.GRAND:0),(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
     const ca=Math.cos(hs.rot),sn=Math.sin(hs.rot),R2=Math.ceil(Math.hypot(hs.a,hs.b))+1;
     if(hs.kind===11){stampDeck(hs);continue;}
-    const tall=hs.kind===2?11:hs.kind===1?4.2:hs.kind===3?3.1:hs.kind===4?8.6:hs.kind===8?1.9:hs.kind===9?3:hs.storeys===2?4.9:2.6;
+    const grand=hs.role==='cathedral',fort=hs.kind>=KIND.WALL&&hs.kind<=KIND.KEEP;
+    const tall=hs.kind===2?(grand?19:11):hs.kind===1?(grand?7.5:4.2):hs.kind===3?3.1:hs.kind===4?8.6:hs.kind===8?1.9:hs.kind===9?3:
+      hs.kind===KIND.WALL?FORT.WALK:hs.kind===KIND.TOWER?FORT.TOWER+hs.a*1.7:hs.kind===KIND.GATE?FORT.GATE:hs.kind===KIND.KEEP?FORT.KEEP+FORT.TURRET:hs.storeys===2?4.9:2.6;
+    if(fort){stampFort(hs,ca,sn,R2);}else
     for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){
       const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
       const dx=ix+.5-hs.x,dy=iy+.5-hs.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca;if(Math.abs(lu)>hs.a||Math.abs(lv)>hs.b)continue;

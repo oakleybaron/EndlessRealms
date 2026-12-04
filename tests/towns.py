@@ -7,7 +7,10 @@ showcase: 2,600 of the Elamark capital, app/showcase.ts):
   hamlets 4+ with no church; buildings of neighbouring settlements never meet
 - houses face a street or road (long side along it, door towards it)
 - their people (world/people.ts) never stand in a building or in water, and nearly every house has someone
-- towns (showcase build only, for now): 80+ houses, a church with its tower, an inn, market stalls, forges
+- towns: 80+ houses, a church with its tower, an inn, market stalls, forges
+- cities (world/city.ts): 260+ houses, a keep, two or more gatehouses, the cathedral with its tower, walls and wall
+  towers; a city's stonework may meet (wall pieces, towers and gatehouses join), a gatehouse stands over its road
+  and people walk through it
 usage: python3 tests/towns.py <html> [showcase]"""
 import sys, os
 from playwright.sync_api import sync_playwright
@@ -18,15 +21,18 @@ CHECK = """([R,cx,cy])=>{const r=window.__realm,W=r.water;if(cx===null){cx=r.MC.
   // nearest point of road segments [ax,ay,bx,by,...]: [distance, segment angle, x, y]
   const near=(sg,x,y)=>{let d=1e9,r=[1e9,0,0,0];for(let i=0;i<sg.length;i+=4){const ax=sg[i],ay=sg[i+1],vx=sg[i+2]-ax,vy=sg[i+3]-ay,L2=vx*vx+vy*vy||1e-6,t=Math.max(0,Math.min(1,((x-ax)*vx+(y-ay)*vy)/L2)),px=ax+vx*t,py=ay+vy*t,q=Math.hypot(x-px,y-py);if(q<d){d=q;r=[q,Math.atan2(vy,vx),px,py];}}return r;};
   // points round the eaves, a unit apart
-  const rim=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),A=h.a+EAVE,B=(h.kind===4?h.a:h.b)+EAVE,o=[];for(const[u0,v0,u1,v1]of[[-A,-B,A,-B],[A,-B,A,B],[A,B,-A,B],[-A,B,-A,-B]]){const n=Math.ceil(Math.hypot(u1-u0,v1-v0));for(let i=0;i<n;i++){const u=u0+(u1-u0)*i/n,v=v0+(v1-v0)*i/n;o.push([h.x+u*c-v*s,h.y+u*s+v*c]);}}return o;};
+  const rim=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),A=h.a+EAVE,B=(h.kind===4?h.a:h.b)+EAVE,o=[];
+    if(h.kind===13){for(let k=0;k<24;k++)o.push([h.x+Math.cos(k/24*6.283)*A,h.y+Math.sin(k/24*6.283)*A]);return o;} // a round wall tower
+    for(const[u0,v0,u1,v1]of[[-A,-B,A,-B],[A,-B,A,B],[A,B,-A,B],[-A,B,-A,-B]]){const n=Math.ceil(Math.hypot(u1-u0,v1-v0));for(let i=0;i<n;i++){const u=u0+(u1-u0)*i/n,v=v0+(v1-v0)*i/n;o.push([h.x+u*c-v*s,h.y+u*s+v*c]);}}return o;};
   let n=0,villages=0,small=0,overlaps=0,wet=0,onRoad=0,facing=0,door=0,houses=0,spurs=0,worst=99,cross=0;const tiers={};
   for(let i=0;i<sets.length;i++)for(let j=i+1;j<sets.length;j++)for(const a of sets[i].houses)for(const b of sets[j].houses)if(ov(a,b))cross++;
   for(const st of sets){const H=st.houses,M=st.rf+12,sg=r.settlements.roads(st.x-M,st.y-M,st.x+M,st.y+M),nh=H.filter(h=>h.kind===0).length;n+=H.length;if(st.spur)spurs++;tiers[st.tier]=(tiers[st.tier]||0)+1;
     if(st.tier==='village'){villages++;if(nh<18||!H.some(h=>h.kind===1)||!H.some(h=>h.kind===2)||!H.some(h=>h.role==='smithy'))small++;}
     if(st.tier==='hamlet'&&(nh<4||H.some(h=>h.kind===1)))small++;
+    if(st.tier==='city'&&(nh<260||!H.some(h=>h.kind===15)||H.filter(h=>h.kind===14).length<3||!H.some(h=>h.kind===1&&h.role==='cathedral')||!H.some(h=>h.kind===12)||!H.some(h=>h.kind===13)))small++;
     if(st.tier==='town'&&(nh<80||!H.some(h=>h.kind===1)||!H.some(h=>h.kind===2)||!H.some(h=>h.role==='inn')||!H.some(h=>h.kind===8)||!H.some(h=>h.kind===9)))small++;
-    for(let i=0;i<H.length;i++){const h=H[i];for(let j=i+1;j<H.length;j++){const o=H[j];if(h.kind+o.kind===3&&h.kind*o.kind===2)continue;if(ov(h,o))overlaps++;}
-      if(h.kind===11)continue; // a pier stands in the water at the end of its path
+    for(let i=0;i<H.length;i++){const h=H[i];for(let j=i+1;j<H.length;j++){const o=H[j];if(h.kind+o.kind===3&&h.kind*o.kind===2)continue;if(h.kind>=12&&o.kind>=12)continue;if(ov(h,o))overlaps++;}
+      if(h.kind===11||h.kind===14)continue; // a pier stands in the water at the end of its path, a gatehouse over its road
       const g=W.waterAt(h.x,h.y,W.landHeight(h.x,h.y));if(g&&g.wet)wet++;
       let e=99;for(const[px,py]of rim(h))e=Math.min(e,near(sg,px,py)[0]);worst=Math.min(worst,e);if(e<PAINT)onRoad++;
       const q=near(sg,h.x,h.y);
@@ -35,10 +41,11 @@ CHECK = """([R,cx,cy])=>{const r=window.__realm,W=r.water;if(cx===null){cx=r.MC.
         const own=st.fronts&&h.on!==undefined?near((f=>{const o=[];for(let i=0;i+3<f.length;i+=2)o.push(f[i],f[i+1],f[i+2],f[i+3]);return o;})(st.fronts[h.on]),h.x,h.y):q;
         if((own[2]-h.x)*-Math.sin(h.rot)+(own[3]-h.y)*Math.cos(h.rot)<0)door++;}}}
   // people: sampled through twenty minutes of their loops
-  const all=sets.flatMap(st=>st.houses),inB=(b,x,y)=>{const c=Math.cos(b.rot),s=Math.sin(b.rot),u=(x-b.x)*c+(y-b.y)*s,v=-(x-b.x)*s+(y-b.y)*c;return Math.abs(u)<b.a&&Math.abs(v)<(b.kind===4?b.a:b.b);};
+  const G=new Map(),gk=(x,y)=>Math.floor(x/8)*100003+Math.floor(y/8);for(const st of sets)for(const b of st.houses){if(b.kind===14)continue;const k=gk(b.x,b.y);if(!G.has(k))G.set(k,[]);G.get(k).push(b);}
+  const inAny=(x,y)=>{for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)for(const b of G.get(gk(x+i*8,y+j*8))??[])if(Math.abs(b.x-x)<6&&Math.abs(b.y-y)<6&&inB(b,x,y))return true;return false;},inB=(b,x,y)=>{const c=Math.cos(b.rot),s=Math.sin(b.rot),u=(x-b.x)*c+(y-b.y)*s,v=-(x-b.x)*s+(y-b.y)*c;return Math.abs(u)<b.a&&Math.abs(v)<(b.kind===4?b.a:b.b);};
   let people=0,homes=0,pin=0,pwet=0,seen=0;
   for(const st of sets){const P=r.people.puppetsOf(st);people+=P.length;homes+=st.houses.filter(h=>h.kind===0).length;
-    for(const p of P)for(let t=0;t<1200;t+=13){const q=r.people.poseAt(p,t);if(!q)continue;seen++;if(all.some(b=>Math.abs(b.x-q.x)<6&&Math.abs(b.y-q.y)<6&&inB(b,q.x,q.y)))pin++;const g=W.waterAt(q.x,q.y,W.landHeight(q.x,q.y));if(g&&g.wet||W.landHeight(q.x,q.y)<0)pwet++;}}
+    for(const p of P)for(let t=0;t<1200;t+=13){const q=r.people.poseAt(p,t);if(!q)continue;seen++;if(inAny(q.x,q.y))pin++;const g=W.waterAt(q.x,q.y,W.landHeight(q.x,q.y));if(g&&g.wet||W.landHeight(q.x,q.y)<0)pwet++;}}
   return{sets:sets.length,n,villages,small,overlaps,wet,onRoad,worst:+worst.toFixed(2),houses,facing,door,spurs,cross,tiers,people,homes,pin,pwet,seen};}"""
 fails = []
 with sync_playwright() as p:

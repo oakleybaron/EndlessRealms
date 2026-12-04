@@ -7,6 +7,7 @@
 import {h32} from '../core/noise';
 import {nearestOn,along,arcLen} from './plan';
 import {groundInfo} from './water';
+import {KIND} from './chunk';
 
 /** walking speed, units a second; and a step's length (the walk frame flips every step) */
 export const SPEED=1.15,STEP=.45;
@@ -82,10 +83,17 @@ function door(h:any,tx?:number,ty?:number,o=.8):[number,number]{
   const sides:[number,number][]=h.door||tx===undefined?[[h.x+V[0]*(B+o),h.y+V[1]*(B+o)]]:[[1,0],[-1,0],[0,1],[0,-1]].map(([u,v])=>[h.x+U[0]*u*(h.a+o)+V[0]*v*(B+o),h.y+U[1]*u*(h.a+o)+V[1]*v*(B+o)]);
   return sides.reduce((a,b)=>Math.hypot(a[0]-tx!,a[1]-ty!)<=Math.hypot(b[0]-tx!,b[1]-ty!)?a:b);}
 const inside=(b:any,x:number,y:number)=>{const c=Math.cos(b.rot),s=Math.sin(b.rot),u=(x-b.x)*c+(y-b.y)*s,v=-(x-b.x)*s+(y-b.y)*c;return Math.abs(u)<b.a+.3&&Math.abs(v)<(b.kind===4?b.a:b.b)+.3;};
+/** a settlement's buildings by 8-unit square (a city has a thousand), gatehouses left out: you walk through them */
+const BY_SQUARE=new WeakMap<any[],Map<number,any[]>>();
+const sqKey=(i:number,j:number)=>(i+50000)*100000+(j+50000);
+function bySquare(H:any[]){let g=BY_SQUARE.get(H);if(g)return g;g=new Map();
+  for(const b of H){if(b.kind===KIND.GATE)continue;const k=sqKey(Math.floor(b.x/8),Math.floor(b.y/8));let l=g.get(k);if(!l)g.set(k,l=[]);l.push(b);}
+  BY_SQUARE.set(H,g);return g;}
 /** whether a route keeps out of buildings and water (sampled every half unit) */
-function clearRoute(r:number[],H:any[]){
+function clearRoute(r:number[],H:any[]){const G=bySquare(H);
+  const blocked=(x:number,y:number)=>{const i=Math.floor(x/8),j=Math.floor(y/8);for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++)for(const b of G.get(sqKey(i+di,j+dj))??[])if(Math.abs(b.x-x)<6&&Math.abs(b.y-y)<6&&inside(b,x,y))return true;return false;};
   for(let i=0;i+3<r.length;i+=2){const L=Math.hypot(r[i+2]-r[i],r[i+3]-r[i+1]),n=Math.ceil(L/.5);
-    for(let k=1;k<n;k++){const x=r[i]+(r[i+2]-r[i])*k/n,y=r[i+1]+(r[i+3]-r[i+1])*k/n;if(H.some(b=>Math.abs(b.x-x)<6&&Math.abs(b.y-y)<6&&inside(b,x,y))||groundInfo(x,y).wet)return false;}}
+    for(let k=1;k<n;k++){const x=r[i]+(r[i+2]-r[i])*k/n,y=r[i+1]+(r[i+3]-r[i+1])*k/n;if(blocked(x,y)||groundInfo(x,y).wet)return false;}}
   return true;}
 /** a dry spot in the fields round (x, y) toward angle a, at d units, or null */
 function fieldSpot(x:number,y:number,a:number,d:number,seed:number):[number,number]|null{

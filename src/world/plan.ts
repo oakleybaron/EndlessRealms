@@ -1,5 +1,5 @@
 // world/plan.ts — the layout of a settlement: its streets, square, plots and buildings. One model for every size
-// (farms and villages now; towns, walled cities and the player's own settlement later), so buildings never
+// (farms, villages and towns here; walled cities in world/city.ts; the player's own settlement later), so buildings never
 // overlap: each one stands on a plot along a street, facing it, on dry land clear of every street and road.
 // Pure and deterministic: settlements.ts gives the site (centre, size, the roads passing nearby) and caches the plan.
 // Every road inside a settlement belongs to its plan (streets, and the spur that joins it to its anchor's roads), so
@@ -41,12 +41,14 @@ export interface Plan {
   joins:[number,number][];
   /** streets laid with cobbles (a town's main streets) */
   paved?:number[][];
+  /** a city's wall (world/city.ts): its centre, and its radius along RAYS rays evenly round from angle a0 */
+  wall?:{x:number,y:number,a0:number,r:number[]};
 }
 export interface Site { x:number; y:number; h:number; id:number;
   /** laid out along streets (hamlets and villages) rather than round a farmyard */
   village:boolean;
   /** settlements.ts TIERS: only a village has a square, a church and a smithy */
-  tier:'farm'|'hamlet'|'village'|'town';
+  tier:'farm'|'hamlet'|'village'|'town'|'city';
   houses:number; cold:boolean;
   /** where the spur road from the anchor comes in from (null: the settlement is on its anchor) */
   from:[number,number]|null;
@@ -60,12 +62,12 @@ const FREE=.8;
 /** a road or street is drawn on every ground square whose centre lies within ROAD_HALF of its line
  *  (world/chunkgen.ts), so its paint reaches up to half a square's diagonal further */
 export const ROAD_HALF=1.6;
-const PAINT=ROAD_HALF+.71;
+export const PAINT=ROAD_HALF+.71;
 /** how far a roof reaches past the walls (render/cpu/models.js), and the strip of grass left between a road's
  *  drawn edge and the eaves */
-const EAVE=.35,VERGE=.8;
+export const EAVE=.35,VERGE=.8;
 /** points round a building's walls, at most a unit apart (a windmill is a × a) */
-function rim(b:Bld){const c=Math.cos(b.rot),s=Math.sin(b.rot),A=b.a,B=b.kind===4?b.a:b.b,pts:number[]=[b.x,b.y];
+export function rim(b:Bld){const c=Math.cos(b.rot),s=Math.sin(b.rot),A=b.a,B=b.kind===4?b.a:b.b,pts:number[]=[b.x,b.y];
   for(const[u0,v0,u1,v1]of[[-A,-B,A,-B],[A,-B,A,B],[A,B,-A,B],[-A,B,-A,-B]]){const n=Math.ceil(Math.hypot(u1-u0,v1-v0));
     for(let i=0;i<n;i++){const u=u0+(u1-u0)*i/n,v=v0+(v1-v0)*i/n;pts.push(b.x+u*c-v*s,b.y+u*s+v*c);}}
   return pts;}
@@ -82,7 +84,7 @@ function cutAt(pts:number[],bs:Bld[]){
     if(bs.some(b=>Math.hypot(b.x-x,b.y-y)<Math.hypot(b.a,b.kind===4?b.a:b.b)+PAINT+EAVE+VERGE))return i>=6?pts.slice(0,i):null;}
   return pts;}
 /** the spur from (ax, ay) to (bx, by): gently bent, null when shorter than a few units */
-function spurLine(ax:number,ay:number,bx:number,by:number,id:number){const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy);if(L<3)return null;
+export function spurLine(ax:number,ay:number,bx:number,by:number,id:number){const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy);if(L<3)return null;
   const pts:number[]=[],NS=Math.max(2,Math.round(L/14)),o0=(h32(id,5,91)-.5)*L*.25;
   for(let i=0;i<=NS;i++){const t=i/NS,o=o0*Math.sin(Math.PI*t);pts.push(ax+dx*t-dy/L*o,ay+dy*t+dx/L*o);}
   return pts;}
@@ -96,7 +98,7 @@ export function overlaps(A:Bld,B:Bld){
 /** dry land: no water and no cut river bank */
 export const dry=(x:number,y:number,h:number)=>{const w=waterAt(x,y,h);return!w||(!w.wet&&w.ground>h-.3&&w.bank>2);};
 /** land a settlement may use: lowland, not mountain or mesa */
-const usable=(h:number)=>h>1.2&&h<24&&gMM<.2&&gPM<.3;
+export const usable=(h:number)=>h>1.2&&h<24&&gMM<.2&&gPM<.3;
 
 /** distance from (x,y) to a polyline */
 function lineDist(pts:number[],x:number,y:number){let d=1e9;
@@ -118,7 +120,7 @@ const arcLen=(pts:number[])=>{let L=0;for(let i=0;i+3<pts.length;i+=2)L+=Math.hy
 
 /** a street walked out from (x,y) heading a: 5-unit steps that wander a little and prefer level ground, stopping at
  *  water, steep or unusable land, or beyond reach r of the centre (cx,cy) */
-function walkStreet(x:number,y:number,a:number,len:number,cx:number,cy:number,r:number,seed:number){
+export function walkStreet(x:number,y:number,a:number,len:number,cx:number,cy:number,r:number,seed:number){
   const pts=[x,y];let h=height(x,y);
   for(let s=0;s<len;s+=5){let best:[number,number,number,number]|null=null;
     for(const da of[-.28,0,.28]){const b=a+da+(vn(seed*.13+s*.05,seed*.07)-.5)*.3,nx=x+Math.cos(b)*5,ny=y+Math.sin(b)*5,nh=height(nx,ny);
@@ -126,7 +128,7 @@ function walkStreet(x:number,y:number,a:number,len:number,cx:number,cy:number,r:
     if(!best||best[0]>2.2)break;x=best[1];y=best[2];a=best[3];h=height(x,y);pts.push(x,y);}
   return pts.length>=4?pts:null;}
 
-const ROOFS_V=[0xa84a32,0xb65a38,0x9c4430,0xa85a3c,0x7c5a3e,0x5b5e68],ROOFS_F=[0xb08f52,0xb08f52,0x9a4e36,0x7c5a3e],WALLS=[0xdcd5c2,0xdcd5c2,0xe9e5da,0xb7a07c,0xa3a096];
+export const ROOFS_V=[0xa84a32,0xb65a38,0x9c4430,0xa85a3c,0x7c5a3e,0x5b5e68],ROOFS_F=[0xb08f52,0xb08f52,0x9a4e36,0x7c5a3e],WALLS=[0xdcd5c2,0xdcd5c2,0xe9e5da,0xb7a07c,0xa3a096];
 
 /** lays out a village or farm on a site */
 export function planSettlement(s:Site,reach:number):Plan{

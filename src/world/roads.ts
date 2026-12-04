@@ -46,7 +46,7 @@ function anchorsIn(x0:number,y0:number,x1:number,y1:number,minRank=0,maxRank=9){
     const a=anchorAt(gx,gy) as Anchor|null;if(a&&a.x>=x0&&a.x<=x1&&a.y>=y0&&a.y<=y1){const r=rank(a);if(r>=minRank&&r<=maxRank)out.push(a);}}
   return out;}
 
-// ── main roads: each village or town to its two nearest (within MAIN_REACH); one with none reaches for the nearest
+// ── main roads: each village or town to its two nearest (a city to its four) within MAIN_REACH; one with none reaches for the nearest
 // hamlet instead, so it isn't left alone
 interface Link { a:Anchor; b:Anchor; key:string; len:number; sum:number; m:number }
 const LINKS=new Map<number,Link[]>();
@@ -55,7 +55,7 @@ export function linksOf(a:Anchor):Link[]{
   const R=NET.MAIN_REACH;let near=anchorsIn(a.x-R,a.y-R,a.x+R,a.y+R,2).filter(b=>b!==a&&!(b.gx===a.gx&&b.gy===a.gy)).map(b=>[Math.hypot(b.x-a.x,b.y-a.y),b] as [number,Anchor]).filter(p=>p[0]<R);
   if(!near.length)near=anchorsIn(a.x-1200,a.y-1200,a.x+1200,a.y+1200,1,1).map(b=>[Math.hypot(b.x-a.x,b.y-a.y),b] as [number,Anchor]).filter(p=>p[0]<1200);
   near.sort((p,q)=>p[0]-q[0]||p[1].id-q[1].id);
-  l=near.slice(0,2).map(([d,b])=>link(a,b,d));LINKS.set(k,l);return l;}
+  l=near.slice(0,a.tier==='city'?4:2).map(([d,b])=>link(a,b,d));LINKS.set(k,l);return l;} // a city's roads in are its gates: four
 function link(a:Anchor,b:Anchor,len:number):Link{
   const[lo,hi]=a.id<b.id||(a.id===b.id&&a.gx<b.gx)?[a,b]:[b,a];
   return{a:lo,b:hi,key:`${lo.gx},${lo.gy}|${hi.gx},${hi.gy}`,len,sum:rank(a)+rank(b),m:Math.max(ROUTE.STRAY,len*ROUTE.STRAY_K)};}

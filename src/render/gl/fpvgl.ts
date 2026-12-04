@@ -38,6 +38,8 @@ import {settlementFaces,SETTLEMENT_TEXTURES,FLAME,FIRE_OFFSET} from '../models/s
 import {FOGC,SKYT,SKYH,CLW,CLS,FOUND,FOAM} from '../cpu/palette';
 
 const FAR=420,TREE_R=150,NEAR=.1,FARCLIP=600;
+/** building models kept at least (more while more are in view) */
+const BLD_CACHE=260;
 const CAM=`
 uniform vec4 u_fr;uniform vec4 u_pp;uniform vec3 u_cz;
 vec4 projF(vec2 rel,float z){float d=rel.x*u_fr.x+rel.y*u_fr.y,lat=rel.x*u_fr.z+rel.y*u_fr.w,n=u_cz.y,fa=u_cz.z;
@@ -184,6 +186,8 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=int(u_pp.w)-1-p.y;vec3 c
   o=vec4(mixPix(c,mulPix(rc,tint),k),1.);}`;
 
 let P_sky:Program,P_top:Program,P_wall:Program,P_gnd:Program,P_bb:Program,P_model:Program,P_pts:Program,P_ssr:Program,ready=false;
+/** buildings in the last frame: drawn, models built, and left out because the frame's building time ran out */
+export const bldStats={drawn:0,built:0,missing:0,cached:0};
 const near=new Map<Chunk,NearMesh>();const bldMeshes=new Map<number,Mesh>();const shipMeshes:Mesh[]=[];
 let bladeAtlas:Atlas,townAtlas:Atlas,dynBuf:WebGLBuffer,dynVao:WebGLVertexArrayObject,tuftBuf:WebGLBuffer,tuftVao:WebGLVertexArrayObject,ptsBuf:WebGLBuffer,ptsVao:WebGLVertexArrayObject;
 let sweepN=0;
@@ -251,16 +255,20 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   const mills:Chunk[]=[];
   // in the close view, buildings standing wholly nearer than the cut go, like the trees: their walls are below the
   // screen, and only roof tips and chimneys would poke up from the bottom edge
-  const nearCut=cam.closeView?cam.closeView.cut:-1e9;
+  const nearCut=cam.closeView?cam.closeView.cut:-1e9;bldStats.drawn=bldStats.built=bldStats.missing=0;
   for(const ch of nearList){const Bl=ch.bld;if(!Bl.length)continue;let hasMill=false;
     for(let i=0;i<Bl.length;i+=BLD_STRIDE){const ox=dX(Bl[i]-cam.x),oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d+Math.hypot(Bl[i+2],Bl[i+3])<nearCut)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
       if(Bl[i+8]===4)hasMill=true;
       const id=Bl[i+10]*7+Bl[i+8];let m=bldMeshes.get(id);
-      if(!m){if(!budget())continue;m=buildMesh(buildHouse(Array.from(Bl.subarray(i,i+BLD_STRIDE))),Bl[i],Bl[i+1]);bldMeshes.set(id,m);
-        if(bldMeshes.size>260){const k0=bldMeshes.keys().next().value!;freeMesh(bldMeshes.get(k0)!);bldMeshes.delete(k0);}}
+      if(m){bldMeshes.delete(id);bldMeshes.set(id,m);} // most recently drawn last: the oldest go first
+      else{if(!budget()){bldStats.missing++;continue;}bldStats.built++;m=buildMesh(buildHouse(Array.from(Bl.subarray(i,i+BLD_STRIDE))),Bl[i],Bl[i+1]);bldMeshes.set(id,m);}
       gl.uniformMatrix4fv(P_model.u.u_m,false,translate(ox,oy,0));gl.uniform1i(P_model.u.u_cl,cloudAt(Bl[i],Bl[i+1]));
-      gl.bindTexture(gl.TEXTURE_2D,m.atlas);gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.count);}
+      gl.bindTexture(gl.TEXTURE_2D,m.atlas);gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.count);bldStats.drawn++;}
     if(hasMill)mills.push(ch);}
+  // keep at least what this frame drew (a city puts several hundred in view), and a margin for turning round
+  const keep=Math.max(BLD_CACHE,Math.ceil((bldStats.drawn+bldStats.missing)*1.3));
+  while(bldMeshes.size>keep){const k0=bldMeshes.keys().next().value!;freeMesh(bldMeshes.get(k0)!);bldMeshes.delete(k0);}
+  bldStats.cached=bldMeshes.size;
   if(mills.length){const faces=bladeFaces(mills,t);gl.bindTexture(gl.TEXTURE_2D,bladeAtlas.tex);gl.uniformMatrix4fv(P_model.u.u_m,false,translate(0,0,0));
     for(let k=0;k<faces.length;k+=4){const v:number[]=[];pushFaces(v,faces.slice(k,k+4),bladeAtlas,cam.x,cam.y);const hub=faces[k].pts[0];
       gl.uniform1i(P_model.u.u_cl,cloudAt(hub[0],hub[1]));gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);

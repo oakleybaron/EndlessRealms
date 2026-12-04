@@ -1,9 +1,11 @@
-// render/cpu/models.js — CPU renderer — procedural textures and 3D models for houses, churches, barns and windmills.
+// render/cpu/models.js — CPU renderer — procedural textures and 3D models for houses, churches, barns and windmills
+// (a city's walls, towers, gatehouses and keep are in forts.js).
 import {abgr,lightRGB,mix} from '../../core/color';
 import {TAU,clamp,mulberry32} from '../../core/math';
 import {h32} from '../../core/noise';
 import {height} from '../../world/terrain';
 import {L3} from '../../world/sun';
+import {buildFort} from './forts';
 
 // ── 3D buildings: pixel-art textured walls and roofs, rasterised with a depth buffer
 const TX=12; // texels per world unit
@@ -99,11 +101,12 @@ export function buildHouse(B){
   if(kind>=5&&kind<=7)return buildPlayerKind(B,rs);
   if(kind===8||kind===9)return buildTownKind(B,rs);
   if(kind===10||kind===11)return buildBridge(B,kind===11);
+  if(kind>=12&&kind<=15)return buildFort(B); // a city's walls, towers, gatehouses and keep
   const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
   const faces=[],R=mulberry32(id),shutter=player?0x3a5a9a:[0x4c6b4a,0x5a6f8c,0x8c4a3a,0x6e5a3a][(R()*4)|0];
   const face=(pts,uv,tex,n)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n});
   if(kind===2){ // church tower with a pyramid spire
-    const top=h+11,apex=top+a*2.6;
+    const top=h+(flags&32?19:11),apex=top+a*2.6; // a city's cathedral tower (GRAND) stands taller
     for(const[su,sv]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=[U[0]*su+V[0]*sv,U[1]*su+V[1]*sv,0];
       const c0=su?Pt(su*a,-su*a,h):Pt(sv*a,sv*a,h),c1=su?Pt(su*a,su*a,h):Pt(-sv*a,sv*a,h);
       const t=wallTex('stone',2*a,top-h,top-h,{tower:1,seed:id+su*3+sv*7});const tw=t.w,th=t.h;
@@ -113,7 +116,7 @@ export function buildHouse(B){
     return faces;
   }
   if(kind===4)return buildMill(B,ws,rs);
-  const tall=kind===0&&(flags&8),WH=kind===1?4.2:kind===3?3.1:tall?4.9:2.6,zw=h+WH,zr=zw+b*.95+.5,o=.35,ze=zw-o*.95,winN=Math.max(1,Math.round(a*2/2.3)),seed=id&65535;
+  const tall=kind===0&&(flags&8),WH=kind===1?(flags&32?7.5:4.2):kind===3?3.1:tall?4.9:2.6,zw=h+WH,zr=zw+b*.95+.5,o=.35,ze=zw-o*.95,winN=Math.max(1,Math.round(a*2/2.3)),seed=id&65535;
   const church=kind===1,rd=R(),doorSide=(flags&2)?1:player?-1:rd<.5?1:-1; // DOOR: on the +V side (player-built, and village houses facing their street)
   for(const sv of[1,-1]){ // long walls
     const t=wallTex(ws,2*a,WH,WH,{door:kind!==3&&(sv===doorSide||church&&sv===1),windows:kind===3?0:winN,church,seed:seed+sv*13,shutter,red:wall===0x8a4a32,storeys:tall?2:1}),tw=t.w,th=t.h;

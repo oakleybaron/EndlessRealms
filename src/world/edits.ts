@@ -14,8 +14,9 @@ export interface Edits { version: number; buildings: BuildingEdit[]; roads: numb
 
 /** model codes used by chunk stamping and the building models (0–4 are the generated kinds) */
 export const MODEL = { HOUSE: 0, BARN: 3, LUMBER: 5, QUARRY: 6, FIELD: 7, STALL: 8, FORGE: 9, BRIDGE: 10, PIER: 11 } as const;
-/** bld[i+9] flags: bit0 snow, bit1 door faces +V, bit2 built by the player, bit3 two storeys, bit4 an inn's sign */
-export const BLD_FLAG = { SNOW: 1, DOOR: 2, PLAYER: 4, TALL: 8, SIGN: 16 } as const;
+/** bld[i+9] flags: bit0 snow, bit1 door faces +V, bit2 built by the player, bit3 two storeys, bit4 an inn's sign,
+ *  bit5 a city's grand building (its cathedral and bell tower, taller) */
+export const BLD_FLAG = { SNOW: 1, DOOR: 2, PLAYER: 4, TALL: 8, SIGN: 16, GRAND: 32 } as const;
 /** offset added to player building ids in chunk records, so they never collide with generated ones */
 export const PLAYER_ID_BASE = 2_000_000;
 

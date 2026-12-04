@@ -52,7 +52,7 @@ import {$,showHint,setCruise,setFly} from './ui/hud';
 import {enterFPV,enterMap} from './app/modes';
 import {initGL,showGL} from './render/gl/core';
 import {initMapGL,renderMapGL} from './render/gl/mapgl';
-import {renderFPVGL} from './render/gl/fpvgl';
+import {renderFPVGL,bldStats} from './render/gl/fpvgl';
 import {W,H} from './render/cpu/display';
 
 /** Debug flags read by the loop (set by tests): __pause freezes updates, __noAuto keeps the resolution fixed. */
@@ -168,7 +168,7 @@ async function boot(){
     /** the roads as drawn, with their ways round water (world/roads.ts; tests/roads.py) */
     roads:{drawn:drawnNear,network:networkNear,MAX_BRIDGE},
     /** the software view's last reflections (render/cpu/fpv.js) */
-    reflStats,
+    reflStats,bldStats,
     /** round worlds (world/shape.ts, app/lap.ts; tests/globe.py) */
     keepInLap,POLE_LIMIT,
     /** the atlas (ui/atlas.ts; tests/globe.py) */

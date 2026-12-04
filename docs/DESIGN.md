@@ -317,6 +317,28 @@ with an old lighthouse, and villages outside the walls).
 - **Puppets on loops, not simulated people:** cheap, deterministic, nothing saved. Each has a stable id (settlement
   and number) for when we can talk and trade with them.
 
+## Decisions: walled cities and capitals (2026-12-03)
+
+- **Before the adventure loop:** walled cities and capitals round out the first pass of civilisation.
+- **Where:** about one city every 3–4 km on good city ground (low, flat, land round about, the sea near), the
+  same ground kingdoms choose capitals on; each kingdom's capital is one of its cities. Chosen locally, so the
+  kingdoms came out nearly the same (Elamark's capital didn't move). A city sits where its wall has most room.
+- **Size:** aim was 800 buildings in the walled core; the land gives most cities 260–550 houses inside the wall
+  (Elamark's capital: about 360, 500 buildings in all, nearly 1,800 people). The director's first look at ~380:
+  "that might be plenty". A city with too little room is a town instead.
+- **Every city has at least a keep:** a square keep with corner turrets in a walled bailey on the highest ground,
+  with a great hall. Capitals get a bigger castle later.
+- **The wall** follows the land: it keeps to high ground, runs along the water's edge, lets streams through under
+  it, towers along it, a gatehouse wherever a road comes in (you walk through the arch). Inside: a cobbled market
+  square with the cathedral (taller than a church), guildhall, an inn and stalls; ring streets, a street along
+  the wall and lanes between, houses two storeys high packed along them; forges and an inn by the first gate.
+  Outside: houses along the roads beyond the gates, farmsteads among the fields.
+- **In the showcase for review** (Elamark's capital and a second city 3 km east); not in the game yet.
+- **Next steps (not built):** districts (a rich quarter by the castle, a market and port on the water, a harbour
+  for coastal cities), capitals' bigger castle and the kingdom's colours, king's roads between capitals.
+- **Performance:** a city puts ~300 buildings in view in first person; for now the model cache grows to fit. The
+  lasting fix is shared building textures and merged meshes per chunk (docs/ARCHITECTURE.md, Known debt).
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

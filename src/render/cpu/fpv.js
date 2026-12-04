@@ -176,15 +176,16 @@ export function renderFPV(overlay=null){
       lz=z;tt+=step;
     }
   }
-  // buildings within range, as textured 3D models
-  const b0x=Math.floor((cam.x-BUILD_R)/CS),b1x=Math.floor((cam.x+BUILD_R)/CS),b0y=Math.floor((cam.y-BUILD_R)/CS),b1y=Math.floor((cam.y+BUILD_R)/CS);
+  // buildings within range, as textured 3D models (the most recently drawn kept: at least 220, more while more are in view)
+  let bldSeen=0;const b0x=Math.floor((cam.x-BUILD_R)/CS),b1x=Math.floor((cam.x+BUILD_R)/CS),b0y=Math.floor((cam.y-BUILD_R)/CS),b1y=Math.floor((cam.y+BUILD_R)/CS);
   for(let cy=b0y;cy<=b1y;cy++)for(let cx=b0x;cx<=b1x;cx++){const ch=chunks.get(ck(cx,cy));if(!ch||!ch.bld.length)continue;const Bl=ch.bld;
     for(let i=0;i<Bl.length;i+=11){const ox=dX(Bl[i]-cam.x),oy=Bl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<-14||d>BUILD_R)continue;if(Math.abs(ox*rx+oy*ry)>d*W/f+14)continue;
       if(cam.closeView&&d+Math.hypot(Bl[i+2],Bl[i+3])<cam.closeView.cut)continue; // wholly nearer than the close view's cut, like the trees
-      const id=Bl[i+10]*7+Bl[i+8];let model=BLD.get(id);if(!model){model=buildHouse(Array.from(Bl.subarray(i,i+11)));BLD.set(id,model);if(BLD.size>220){const k0=BLD.keys().next().value;BLD.delete(k0);}}
+      const id=Bl[i+10]*7+Bl[i+8];let model=BLD.get(id);if(model){BLD.delete(id);BLD.set(id,model);}else{model=buildHouse(Array.from(Bl.subarray(i,i+11)));BLD.set(id,model);}bldSeen++; // most recently drawn last
       const wx=(Bl[i]|0)+OFF,wy=(Bl[i+1]|0)+OFF,cv=CLOUD[((((wy+coy)>>2)&255)<<8)|(((wx-cox)>>2)&255)],cl=cv>140?2:cv>114?1:0;
       for(const F of model)drawFace(F,cl);
       if(Bl[i+8]===4){const qs=millBlades(millInfo(Bl,i),clock.time,[]);qs.forEach((q,k)=>drawPoly(q.map((p,j)=>[p[0],p[1],p[2],k&1?[0,3,3,0][j]:[0,0,BLADE.w,BLADE.w][j],k&1?[0,0,8,8][j]:[0,BLADE.h,BLADE.h,0][j]]),k&1?STOCK:BLADE,1,null,cl));}}}
+  for(let keep=Math.max(220,Math.ceil(bldSeen*1.3));BLD.size>keep;)BLD.delete(BLD.keys().next().value);
   // the player's settlement: banner and campfire
   const town=game.settlement;let fire=null;
   if(town){const x=town.cell[0]+.5,y=town.cell[1]+.5,ox=dX(x-cam.x),oy=y-cam.y,d=ox*fx+oy*fy;
