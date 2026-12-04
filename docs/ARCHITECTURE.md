@@ -378,14 +378,17 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
   on first use, and is saved with the game (`readHero` repairs old or broken saves). `heroEvents` tells the UI.
   `game/combat.ts` is the fight: `creatures` (wolves), `fight` (your swing, shield, dodge), tuning in `WOLF`, `MOVES`
   and `WILD`, and `updateCombat(dt, t)`, called from the frame loop in first person (and `__realm.step`). A wolf is a
-  small state machine (prowl → chase → windup → lunge → recover; flee; dead); a pack takes turns through one check
-  (nobody else winding up or lunging, and a short rest after a bite). `spawnPack` waits for its ground to exist.
+  small state machine (prowl → chase (to STANDOFF) → windup → lunge → stagger → recover (back out); flee; dead); a
+  pack takes turns through one check (nobody else winding up, lunging or staggering, and a short rest after). `spawnPack` waits for its ground to exist.
 - **Drawing:** `render/people.ts` adds creatures to the people list (`wolfSprite` in `render/cpu/sprites.js`, each
   entry with its own height), so both renderers draw them like people.
-- **UI** (`ui/hero.ts`): bars, the Level button and sheet (first person only), the message feed, a red flash when
-  hurt, and the sword and shield on their own canvas over the view (pixels about a hundredth of the screen's short
-  side). Its gestures listen on the view beside `input.js`: touches on the right side (the look side) only, the
-  mouse only when the pointer is locked (the first click locks it). G is taken (the renderer switch).
+- **UI** (`ui/hero.ts`): bars, the Level button and sheet (first person only, top left), the message feed, a red
+  flash when hurt, and the sword and shield on their own canvas over the view (pixels about a hundredth of the
+  screen's short side). Keys are its own (G is taken: the renderer switch).
+- **Gestures** belong to `input.js`, which owns the view's pointers: the look touch (right side) is classified as a
+  tap, a hold or a flick (`GESTURE` holds the thresholds) and handed to `fpvHooks` (tap, hold, flick, and the mouse
+  buttons while the pointer is locked), which `ui/hero.ts` fills in. `fpvHooks.armed()` (a fight is on) holds back
+  a touch's first FLICK_MS of looking so a flick can dodge without turning the view; flicks count only then.
 - **Flag:** `__ADVENTURE__` (build.mjs) is true in the showcase only, like `__CITIES__`; the game build never calls
   `updateCombat` or `initHeroUI`. Tests: `__realm.adventure` {hero, creatures, fight, spawnPack};
   `tests/adventure.py` plays a fight with touch gestures on a stepped clock.

@@ -1,8 +1,9 @@
 // game/combat.ts — fighting in real time, first pass (docs/DESIGN.md, the adventure loop): wolves out in the wild,
 // and your sword, shield and dodge. Rules only: positions, timers, hits, XP; render/people.ts draws the wolves and
-// ui/hero.ts the sword, the bars and the messages. A wolf hunts in a pack: it closes in, circles, crouches before it
-// lunges (the moment to block or dodge), backs off, and runs when it's badly hurt; the pack takes turns, one lunging
-// while the others circle. Your cut costs stamina and lands
+// ui/hero.ts the sword, the bars and the messages. A wolf hunts in a pack: it closes in to a few strides off and holds
+// there, crouches (the moment to block or dodge), lunges across the gap, staggers beside you for a moment (the moment
+// to cut; longer if you blocked), bounds back out, and runs when it's badly hurt. The pack takes turns: one at a time
+// comes in while the others circle further out. Your cut costs stamina and lands
 // on the wolf in front of you; holding your shield up turns most of a bite at the cost of stamina; a dodge takes you
 // out of the way. Beaten, you wake in the nearest settlement, poorer (the gold is gone with whoever beat you).
 import { mulberry32 } from '../core/math';
@@ -15,16 +16,19 @@ import { changed, game } from './state';
 
 /** what to call them: one, several */
 export const NAMES = { wolf: ['a wolf', 'wolves'] } as const;
-export type CreatureState = 'prowl' | 'chase' | 'windup' | 'lunge' | 'recover' | 'flee' | 'dead';
+export type CreatureState = 'prowl' | 'chase' | 'windup' | 'lunge' | 'stagger' | 'recover' | 'flee' | 'dead';
 export interface Creature { id: number; kind: 'wolf'; x: number; y: number; yaw: number; hp: number; max: number; state: CreatureState;
   /** time left in this state; walk cycle; time since last hurt; its side when circling (±1) */
   t: number; anim: number; hurt: number; side: number }
 export const creatures: Creature[] = [];
 
-/** a wolf: health, speeds (units a second), how far it sees, its reach, the timing of its lunge, its bite, XP for a kill */
-export const WOLF = { HP: 30, SPEED: 5.4, PROWL: 1.6, SIGHT: 30, REACH: 1.9, WINDUP: .6, LUNGE: .28, LUNGE_SPEED: 7, RECOVER: .9, BITE: 9, XP: 20,
-  /** a pack takes turns: one lunges at a time, the rest circle this far out, and the next waits this long after a bite */
-  CIRCLE: 3.4, TURN_REST: .5,
+/** a wolf: health, speeds (units a second), how far it sees; it holds off this far from you (STANDOFF; the others
+ *  circle at CIRCLE), crouches for WINDUP, lunges across the gap (at most LUNGE seconds, stopping CLOSE to you), bites
+ *  if you're within REACH, staggers there (longer when you blocked), then bounds back out; its bite, XP for a kill */
+export const WOLF = { HP: 30, SPEED: 5.4, PROWL: 1.6, SIGHT: 30, STANDOFF: 4.2, CIRCLE: 6.5, WINDUP: .6, LUNGE: .32, LUNGE_SPEED: 12,
+  CLOSE: 1.4, REACH: 2, STAGGER: .5, STAGGER_BLOCKED: .9, BITE: 9, XP: 20,
+  /** after a bite the next wolf waits this long before its turn */
+  TURN_REST: .6,
   /** it runs below this share of its health (slower, hurt), and you get this much XP when it gets away */
   FLEE_AT: .15, FLEE_SPEED: .8, XP_FLED: 8 };
 /** your actions: a cut (how long, its cost, reach, how wide), the shield (stamina a blocked bite costs), a dodge */
@@ -81,15 +85,17 @@ function land(t: number) {
   if (best.hp <= 0) { best.state = 'dead'; best.t = 25; gainXp(WOLF.XP, 'a wolf'); }
   else if (best.hp < best.max * WOLF.FLEE_AT && best.state !== 'flee') { best.state = 'flee'; best.t = 8; }
 }
-/** a bite reaches you: dodged, blocked or taken */
+/** a bite reaches you: dodged, blocked (true) or taken */
 function bitten(c: Creature, t: number) {
-  if (fight.dodge > 0 || P.fly) return; // (out of the way; flying, out of reach)
+  if (fight.dodge > 0 || P.fly) return false; // (out of the way; flying, out of reach)
   const h = hero(), fx = Math.cos(P.yaw), fy = Math.sin(P.yaw), { dx, dy, d } = toPlayer(c), facing = -(dx * fx + dy * fy) / (d || 1) > Math.cos(1.1);
   let dmg = WOLF.BITE * (.8 + rng() * .4);
-  if (fight.blocking && facing && h.stamina >= MOVES.BLOCK_COST) { h.stamina -= MOVES.BLOCK_COST; dmg *= 1 - blockShare(h); useSkill('block', t, 1.5); }
+  const blocked = fight.blocking && facing && h.stamina >= MOVES.BLOCK_COST;
+  if (blocked) { h.stamina -= MOVES.BLOCK_COST; dmg *= 1 - blockShare(h); useSkill('block', t, 1.5); }
   dmg *= 1 - armourShare(h); h.hp -= dmg; fight.hurt = .35; fight.since = 0;
   for (const f of heroEvents) f(`-${Math.round(dmg)}`, 'hurt');
   if (h.hp <= 0) beaten(c);
+  return blocked;
 }
 /** beaten: you wake in the nearest settlement, at half health, a quarter of your gold gone */
 function beaten(by: Creature) {
@@ -129,20 +135,24 @@ export function updateCombat(dt: number, t: number) {
     const face = Math.atan2(dy, dx);let speed = 0, dir = face;
     switch (c.state) {
       case 'prowl': speed = WOLF.PROWL; dir = face + Math.sin(t * .5 + c.id * 2.1) * 1.1; if (d < WOLF.SIGHT) c.state = 'chase'; break; // (drifting your way)
-      case 'chase': { // closing in from a side; if another has its turn, circling just out of reach
-        const wait = t < packRest || creatures.some(o => o !== c && (o.state === 'windup' || o.state === 'lunge')), want = wait ? WOLF.CIRCLE : WOLF.REACH * .9;
-        if (d > want) { speed = WOLF.SPEED; dir = face + c.side * Math.min(.5, 8 / Math.max(d, 1)); }
-        else if (wait) { speed = WOLF.PROWL * 1.4; dir = face + c.side * Math.PI * (d < want - .8 ? .75 : .5); }
-        if (!wait && d <= WOLF.REACH) { c.state = 'windup'; c.t = WOLF.WINDUP; } break; }
+      case 'chase': { // closing in from a side to a few strides off; if another has its turn, circling further out
+        const wait = t < packRest || creatures.some(o => o !== c && (o.state === 'windup' || o.state === 'lunge' || o.state === 'stagger')), want = wait ? WOLF.CIRCLE : WOLF.STANDOFF;
+        if (d > want + .4) { speed = WOLF.SPEED; dir = face + c.side * Math.min(.5, 8 / Math.max(d, 1)); }
+        else if (d < want - 1) { speed = WOLF.PROWL * 2; dir = face + Math.PI + c.side * .5; } // (you came closer: it gives ground)
+        else if (wait) { speed = WOLF.PROWL * 1.2; dir = face + c.side * Math.PI * .5; }
+        if (!wait && d <= WOLF.STANDOFF + .4) { c.state = 'windup'; c.t = WOLF.WINDUP; } break; }
       case 'windup': dir = face; if (c.t <= 0) { c.state = 'lunge'; c.t = WOLF.LUNGE; } break;
-      case 'lunge': speed = WOLF.LUNGE_SPEED; dir = c.yaw; if (c.t <= 0) { if (d < WOLF.REACH + .7) bitten(c, t); c.state = 'recover'; c.t = WOLF.RECOVER; c.side = -c.side; packRest = t + WOLF.TURN_REST; } break;
-      case 'recover': speed = WOLF.PROWL * 1.6; dir = face + Math.PI * .6 * c.side; if (c.t <= 0) c.state = 'chase'; break;
+      case 'lunge': speed = d > WOLF.CLOSE ? WOLF.LUNGE_SPEED : 0; dir = c.yaw;
+        if (c.t <= 0 || d <= WOLF.CLOSE) { const blocked = d < WOLF.REACH && bitten(c, t); if (!creatures.length) break;
+          c.state = 'stagger'; c.t = blocked ? WOLF.STAGGER_BLOCKED : WOLF.STAGGER; c.side = -c.side; } break;
+      case 'stagger': dir = face; if (c.t <= 0) { c.state = 'recover'; c.t = 1.5; packRest = t + WOLF.TURN_REST; } break; // (beside you: the moment to cut)
+      case 'recover': speed = WOLF.SPEED; dir = face + Math.PI + c.side * .5; if (d >= WOLF.STANDOFF || c.t <= 0) c.state = 'chase'; break; // (bounding back out)
       case 'flee': speed = WOLF.SPEED * WOLF.FLEE_SPEED; dir = face + Math.PI; if (c.t <= 0) { gainXp(WOLF.XP_FLED, 'a wolf driven off'); creatures.splice(i, 1); continue; } break;
     }
     c.yaw = c.state === 'lunge' ? c.yaw : dir;
     // a step that way, or round a tree or a rock (turning a little, then more); not into you, not through each other
     if (speed > 0) for (const turn of [0, .7, -.7, 1.4, -1.4]) { const a = dir + turn * c.side, nx = c.x + Math.cos(a) * speed * dt, ny = c.y + Math.sin(a) * speed * dt;
-      if (Math.hypot(dX(P.x - nx), P.y - ny) < 1.1) break;
+      if (Math.hypot(dX(P.x - nx), P.y - ny) < WOLF.CLOSE - .2) break;
       if (creatures.some(o => o !== c && o.state !== 'dead' && Math.hypot(o.x - nx, o.y - ny) < .9 && Math.hypot(o.x - c.x, o.y - c.y) > Math.hypot(o.x - nx, o.y - ny))) continue;
       if (ground(nx, ny)) { c.x = nx; c.y = ny; c.anim += speed * dt; if (turn && c.state !== 'lunge') c.yaw = a; break; } }
   }

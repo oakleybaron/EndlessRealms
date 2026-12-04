@@ -1,9 +1,10 @@
 """The adventurer, first pass (game/hero.ts, game/combat.ts, ui/hero.ts), on the showcase (the only build with it):
 python3 tests/adventure.py dist/showcase.html
 - the "A first fight" view brings a pack of wolves (once the ground there exists) and heals you first
-- a bot that fights like a careful player (shield up when a wolf crouches close, a cut while it recovers) beats two
+- wolves keep their distance (a few strides off) except when one lunges and staggers beside you
+- a bot that fights like a careful player (shield up when a wolf crouches, a cut while it staggers) beats two
   wolves, gaining XP and swordplay, and comes out alive; touch gestures drive it (tap cuts, hold blocks)
-- a flick dodges without turning the view; standing still gets you beaten: you wake in a settlement, poorer
+- a flick dodges without turning the view; a slower drag, or any swipe out of a fight, only looks; standing still gets you beaten: you wake in a settlement, poorer
 - stat points from a level are spent from the sheet; walking into a settlement finds it once (XP by its size)
 The clock is stepped by hand (window.__pause, __realm.step) so it doesn't depend on the machine's speed."""
 import os, sys
@@ -33,15 +34,17 @@ with sync_playwright() as p:
             J("()=>window.__realm.step(1/30)")
     H = lambda: J("()=>{const h=window.__realm.adventure.hero;return {hp:h.hp,max:40+h.stats.grit*10+h.level*4,st:h.stamina,xp:h.xp,level:h.level,points:h.points,gold:h.gold,beaten:h.beaten.length,sw:h.skills.swordplay.level*100+h.skills.swordplay.xp,bl:h.skills.block.level*100+h.skills.block.xp,found:h.found.length}}")
     near = """()=>{const r=window.__realm,P=r.P;let b=null,bd=1e9;for(const c of r.adventure.creatures){if(c.state==='dead'||c.state==='flee')continue;const d=Math.hypot(c.x-P.x,c.y-P.y);if(d<bd){bd=d;b=c}}
-      const crouch=r.adventure.creatures.some(c=>(c.state==='windup'&&c.t<.45||c.state==='lunge')&&Math.hypot(c.x-P.x,c.y-P.y)<4);
+      const crouch=r.adventure.creatures.some(c=>(c.state==='windup'&&c.t<.45||c.state==='lunge')&&Math.hypot(c.x-P.x,c.y-P.y)<6);
       if(b)P.yaw=Math.atan2(b.y-P.y,b.x-P.x);return b?{d:bd,s:b.state,crouch}:null}"""
 
     # 1. a careful fight
     enter(); h0 = H()
     n = J("()=>window.__realm.adventure.creatures.length")
     check(n == 2, f"the view brings two wolves ({n})"); check(h0["hp"] == h0["max"], "and heals you first")
-    holding = False
+    holding = False; closest = {}
     for k in range(1200):
+        for st, d in J("()=>{const P=window.__realm.P;return window.__realm.adventure.creatures.filter(c=>c.state!=='dead').map(c=>[c.state,Math.hypot(c.x-P.x,c.y-P.y)])}"):
+            closest[st] = min(closest.get(st, 99), d)
         w = J(near)
         if w is None and k > 30: break
         if w:
@@ -49,11 +52,13 @@ with sync_playwright() as p:
                 J("()=>__T('pointerdown',300,400)"); holding = True; pg.wait_for_timeout(300)  # (a hold is 260 ms of real time)
             elif holding and not w["crouch"]:
                 J("()=>__T('pointerup',300,400)"); holding = False
-            elif not holding and w["d"] < 2.6 and w["s"] in ("recover", "chase"):
+            elif not holding and w["d"] < 2.8 and w["s"] == "stagger":
                 J("()=>{__T('pointerdown',300,400);__T('pointerup',300,400)}")
         J("()=>window.__realm.step(1/30)")
     if holding: J("()=>__T('pointerup',300,400)")
     h1 = H(); dead = J("()=>window.__realm.adventure.creatures.filter(c=>c.state==='dead').length")
+    print("     closest by state:", {k: round(v, 1) for k, v in closest.items()})
+    check(closest.get("chase", 99) > 3 and closest.get("windup", 99) > 3, "wolves hold off a few strides until they lunge")
     check(J(near) is None, f"the pack is beaten or gone after {k / 30:.0f} s")
     check(dead >= 1 and h1["xp"] >= 20, f"wolves killed ({dead}), XP gained ({h1['xp']})")
     check(h1["sw"] > 0 and h1["bl"] > 0, f"swordplay and block learnt by use ({h1['sw']:.1f}, {h1['bl']:.1f})")
@@ -62,14 +67,27 @@ with sync_playwright() as p:
     check("XP" in feed, f"the messages show it: {feed}")
 
     # 2. a flick dodges and leaves the view where it was
-    J("()=>{window.__realm.adventure.hero.stamina=100}")
+    J("()=>{window.__realm.adventure.hero.stamina=100;window.__realm.adventure.fight.since=0}") # (flicks dodge only in a fight)
     x0 = J("()=>[window.__realm.P.x,window.__realm.P.y,window.__realm.P.yaw]")
     J("()=>{__T('pointerdown',260,400,9);__T('pointermove',290,400,9);__T('pointermove',340,402,9)}")
-    for _ in range(10): J("()=>window.__realm.step(1/30)")
     J("()=>__T('pointerup',340,402,9)")
+    for _ in range(10): J("()=>window.__realm.step(1/30)")
     x1 = J("()=>[window.__realm.P.x,window.__realm.P.y,window.__realm.P.yaw]")
     moved = ((x1[0] - x0[0]) ** 2 + (x1[1] - x0[1]) ** 2) ** .5
     check(moved > 2 and abs(x1[2] - x0[2]) < 1e-9, f"a flick dodges {moved:.1f} units, the view unturned")
+    # ... but a slower drag only looks round, and outside a fight a flick only looks round too
+    def swipe(slow):
+        x0 = J("()=>[window.__realm.P.x,window.__realm.P.y,window.__realm.P.yaw]")
+        J("()=>{__T('pointerdown',260,400,9);__T('pointermove',280,400,9)}")
+        if slow: pg.wait_for_timeout(260)
+        J("()=>{__T('pointermove',340,402,9);__T('pointerup',340,402,9)}")
+        for _ in range(10): J("()=>window.__realm.step(1/30)")
+        x1 = J("()=>[window.__realm.P.x,window.__realm.P.y,window.__realm.P.yaw]")
+        return ((x1[0] - x0[0]) ** 2 + (x1[1] - x0[1]) ** 2) ** .5, abs(x1[2] - x0[2])
+    J("()=>{window.__realm.adventure.hero.stamina=100;window.__realm.adventure.fight.since=0}")
+    m, turn = swipe(True); check(m < .1 and turn > .1, f"a slow drag in a fight turns the view ({turn:.2f}) without dodging ({m:.1f})")
+    J("()=>{window.__realm.adventure.fight.since=99}")
+    m, turn = swipe(False); check(m < .1 and turn > .1, f"out of a fight a flick turns the view ({turn:.2f}) without dodging ({m:.1f})")
 
     # 3. standing still: beaten, you wake in a settlement, a quarter of your gold gone
     J("()=>{window.__pause=false}"); enter(); g0 = H()["gold"]

@@ -5,28 +5,29 @@
 // a flick down) while a slow drag still looks round; with a mouse, left button cuts, right button blocks, Q and E
 // dodge (C back), F cuts and V holds the shield up.
 import { app } from '../app/state';
-import { view } from '../render/cpu/display';
-import { P } from '../game/player';
+import { fpvHooks } from '../input/input';
 import { hero, heroEvents, maxHp, maxStamina, xpToLevel, skillXpToLevel, raise, STATS, STAT_NAMES, STAT_NOTES, SKILL_GROUPS } from '../game/hero';
 import type { Stat } from '../game/hero';
 import { fight, strike, setBlock, dodge, inFight, MOVES } from '../game/combat';
 import { onChange } from '../game/state';
 
 const CSS = `
-#heroBars{position:fixed;left:12px;bottom:14px;display:none;flex-direction:column;gap:4px;z-index:15;pointer-events:none;width:min(220px,46vw)}
-body.fpv.adventure #heroBars{display:flex}
-#heroBars .bar{height:9px;background:#1f2c38c0;box-shadow:inset 0 0 0 2px var(--ink)}
+#heroHud{position:fixed;left:12px;top:44px;display:none;align-items:center;gap:8px;z-index:16}
+body.showcase #heroHud{top:98px}body.fpv.adventure #heroHud{display:flex}
+#heroBars{display:flex;flex-direction:column;gap:3px;pointer-events:none;width:min(150px,36vw)}
+#heroBars .bar{height:8px;background:#1f2c38c0;box-shadow:inset 0 0 0 2px var(--ink)}
 #heroBars .bar i{display:block;height:100%;transition:width .15s}
 #heroBars .hp i{background:#c8503c}#heroBars .st i{background:#7aa84a}#heroBars .xp{height:5px}#heroBars .xp i{background:var(--gold)}
-#heroBtn{position:fixed;left:12px;bottom:50px;display:none;z-index:16;font:inherit;font-size:15px;color:var(--ink);background:#1f2c38d0;border:0;padding:5px 10px;box-shadow:inset 0 0 0 2px var(--ink),3px 3px 0 #0006;cursor:pointer}
-body.fpv.adventure #heroBtn{display:block}
+#heroBtn{font:inherit;font-size:15px;color:var(--ink);background:#1f2c38d0;border:0;padding:5px 9px;box-shadow:inset 0 0 0 2px var(--ink),3px 3px 0 #0006;cursor:pointer;white-space:nowrap}
 #heroBtn b{color:var(--gold)}
-#heroSheet{position:fixed;left:12px;bottom:92px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 200px);overflow:auto;z-index:25;background:#1f2c38f2;color:var(--ink);padding:10px 12px;font-size:14px;line-height:1.45;box-shadow:inset 0 0 0 2px var(--ink),4px 4px 0 #0007}
+body.fpv.adventure #hint{top:86px}body.showcase.fpv.adventure #hint{top:140px}
+@media (min-height:560px){body.fpv.adventure #pad{bottom:calc(16px + 28vh)}}
+#heroSheet{position:fixed;left:12px;top:86px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 110px);overflow:auto;z-index:25;background:#1f2c38f2;color:var(--ink);padding:10px 12px;font-size:14px;line-height:1.45;box-shadow:inset 0 0 0 2px var(--ink),4px 4px 0 #0007}
+body.showcase #heroSheet{top:140px;max-height:calc(100vh - 160px)}
 #heroSheet[hidden],body:not(.fpv) #heroSheet{display:none}#heroSheet h3{margin:8px 0 2px;font-size:15px;color:var(--gold)}#heroSheet .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
 #heroSheet .note{opacity:.75;font-size:12px}#heroSheet button{font:inherit;width:34px;height:30px;border:0;background:#2c3c4a;color:var(--ink);box-shadow:inset 0 0 0 2px var(--gold);cursor:pointer}
 #heroSheet .pg{height:4px;background:#ffffff22;margin:1px 0 3px}#heroSheet .pg i{display:block;height:100%;background:var(--gold)}
-#heroFeed{position:fixed;left:50%;top:76px;width:max-content;max-width:calc(100vw - 24px);text-align:center;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;z-index:15;pointer-events:none}
-body.showcase #heroFeed{top:140px}
+#heroFeed{position:fixed;left:50%;top:28%;width:max-content;max-width:calc(100vw - 24px);text-align:center;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;z-index:15;pointer-events:none}
 #heroFeed div{color:var(--ink);font-size:16px;text-shadow:2px 2px 0 var(--slate);transition:opacity .6s}#heroFeed .level,#heroFeed .find{color:var(--gold);font-size:19px}#heroFeed .hurt{color:#ff9a86}
 #weapon{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:5;display:none}
 body.fpv.adventure #weapon{display:block}
@@ -37,8 +38,9 @@ export function initHeroUI() {
   document.body.classList.add('adventure');
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const el = (html: string) => { const d = document.createElement('div'); d.innerHTML = html.trim(); const e = d.firstElementChild as HTMLElement; document.body.appendChild(e); return e; };
-  bars = el(`<div id="heroBars" class="px"><div class="bar hp"><i></i></div><div class="bar st"><i></i></div><div class="bar xp"><i></i></div></div>`);
-  btn = el(`<button id="heroBtn" class="px" aria-expanded="false" aria-controls="heroSheet"></button>`) as HTMLButtonElement;
+  const hud = el(`<div id="heroHud" class="px"><button id="heroBtn" aria-expanded="false" aria-controls="heroSheet"></button>
+    <div id="heroBars"><div class="bar hp"><i></i></div><div class="bar st"><i></i></div><div class="bar xp"><i></i></div></div></div>`);
+  btn = hud.querySelector('#heroBtn')!; bars = hud.querySelector('#heroBars')!;
   sheet = el(`<div id="heroSheet" class="px" role="dialog" aria-label="Your adventurer" hidden></div>`);
   feed = el(`<div id="heroFeed" class="px" aria-live="polite"></div>`);
   flash = el(`<div id="hurtFlash"></div>`);
@@ -83,7 +85,7 @@ function drawArms() {
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const low = (1 - shown) * 40; cx.clearRect(0, 0, W, H); if (shown < .02) return;
   // shield: a round wooden one with an iron rim and boss, brought up in front while blocking
-  const sx = fight.blocking ? W * .42 : W * .14, sy = fight.blocking ? H * .6 : H - 6;
+  const sx = fight.blocking ? W * .42 : W * .12, sy = fight.blocking ? H * .6 : H + 3;
   for (let y = -13; y <= 13; y++) for (let x = -13; x <= 13; x++) { const d = Math.hypot(x, y); if (d > 13) continue;
     px(sx + x, sy + y + low, 1, 1, d > 11.5 ? '#6a6e72' : d < 2.5 ? '#8a8e92' : (x + 20) % 5 === 0 ? '#5a3a22' : '#7a5634'); }
   // sword: up from the hand at the bottom right. A cut raises it to the right, then sweeps it down across to the left;
@@ -99,34 +101,12 @@ function drawArms() {
   px(hx - 3, hy - 3, 6, 6, '#d9a878'); // the hand
 }
 
-// ── gestures
+// ── controls: gestures and mouse buttons through input.js; keys here
 function initGestures() {
   const fpv = () => app.mode === 'fpv';
-  const locked = () => document.pointerLockElement === view;
-  let touch: { id: number; t0: number; x0: number; y0: number; yaw: number; pitch: number; hold: number; done: boolean } | null = null;
-  view.addEventListener('pointerdown', e => {
-    if (!fpv()) return;
-    if (e.pointerType === 'mouse') { if (!locked()) return; if (e.button === 0) strike(); else if (e.button === 2) setBlock(true); return; }
-    if (e.clientX < innerWidth * .45 || touch) return;
-    touch = { id: e.pointerId, t0: performance.now(), x0: e.clientX, y0: e.clientY, yaw: P.yaw, pitch: P.pitch, hold: 0, done: false };
-    const me = touch; me.hold = window.setTimeout(() => { if (touch === me && !me.done) { setBlock(true); me.done = true; } }, 260);
-  });
-  view.addEventListener('pointermove', e => {
-    if (!touch || touch.id !== e.pointerId) return;
-    const dx = e.clientX - touch.x0, dy = e.clientY - touch.y0, dt = performance.now() - touch.t0, d = Math.hypot(dx, dy);
-    if (d > 12 && !touch.done) clearTimeout(touch.hold);
-    // a flick: far and fast; it dodges instead of looking (the view goes back where it was)
-    if (!touch.done && dt < 200 && d > 55) { touch.done = true; P.yaw = touch.yaw; P.pitch = touch.pitch; dodge(Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : 0); }
-  });
-  const up = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') { if (e.button === 2) setBlock(false); return; }
-    if (!touch || touch.id !== e.pointerId) return; clearTimeout(touch.hold);
-    if (fight.blocking) setBlock(false);
-    else if (!touch.done && performance.now() - touch.t0 < 240 && Math.hypot(e.clientX - touch.x0, e.clientY - touch.y0) < 12) strike();
-    touch = null;
-  };
-  view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
-  addEventListener('keydown', e => { if (!fpv() || e.repeat) return; if (e.code === 'KeyQ') dodge(-1); else if (e.code === 'KeyE') dodge(1); else if (e.code === 'KeyC') dodge(0); else if (e.code === 'KeyF') strike(); });
-  addEventListener('keydown', e => { if (fpv() && e.code === 'KeyV' && !e.repeat) setBlock(true); });
+  Object.assign(fpvHooks, { armed: inFight, tap: strike, hold: setBlock, flick: dodge,
+    button: (b: number, down: boolean) => { if (b === 0 && down) strike(); else if (b === 2) setBlock(down); } });
+  addEventListener('keydown', e => { if (!fpv() || e.repeat) return;
+    if (e.code === 'KeyQ') dodge(-1); else if (e.code === 'KeyE') dodge(1); else if (e.code === 'KeyC') dodge(0); else if (e.code === 'KeyF') strike(); else if (e.code === 'KeyV') setBlock(true); });
   addEventListener('keyup', e => { if (e.code === 'KeyV') setBlock(false); });
 }

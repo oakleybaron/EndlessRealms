@@ -385,11 +385,17 @@ with an old lighthouse, and villages outside the walls).
 - **Low fantasy:** undead, dragons and strong magic exist, but ordinary people have no easy access to magic and are
   superstitious; the player may still come across powerful magical forces.
 - **Combat is real time, made for a phone:** the right thumb taps to cut, holds to raise the shield, flicks to dodge
-  (left, right, or down to step back); a slow drag still looks round. With a mouse: left click cuts, right button
+  (left, right, or down to step back); a slow drag still looks round. A flick dodges only in a fight, and only if
+  it's quick and released (a sixth of a second, 60 px, mostly along one axis); in a fight a touch's first sixth of
+  a second doesn't turn the view, so a flick doesn't swing it round. With a mouse: left click cuts, right button
   blocks; Q, E and C dodge, F cuts, V blocks. The sword and shield show only when there's a fight.
+- **Clear thumbs (2026-12-04):** the bars and the Level button sit top left; in first person the buttons on the
+  right move up out of the right thumb's way.
 - **First enemy: wolves** in the wild (no settlement within 240 units): now and then a pack of two or three. A wolf
-  circles, crouches before it lunges (the tell: block or dodge), recovers after (the moment to cut), and runs when
-  badly hurt (less XP if it gets away). The pack takes turns, one lunging at a time.
+  holds off a few strides (about 4 units) and gives ground if you come at it, crouches there (the tell: block or
+  dodge), lunges across the gap, staggers beside you for a moment (the moment to cut; longer if you blocked), then
+  bounds back out. It runs when badly hurt (less XP if it gets away). The pack takes turns, one coming in at a time
+  while the others circle further out.
 - **Built so far (showcase only):** the hero and the sheet, health/stamina/XP bars, messages, sword and shield,
   wolves, finding places. Not yet: bandits and the nemesis, loot and using gear, archery and the other skills' uses,
   the hero's own look, rests and inns.
