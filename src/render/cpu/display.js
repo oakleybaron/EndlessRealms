@@ -1,6 +1,8 @@
 // render/cpu/display.js — Canvas, low-res framebuffer and the pixel scale (zoom) for both views.
 import {app} from '../../app/state';
 import {clamp} from '../../core/math';
+import {FY,WORLD_SLOTS as SLOTS} from '../mapcam';
+import {CS} from '../../world/chunk';
 
 // ════════════════ shared canvas
 export const view=document.getElementById('view'),vctx=view.getContext('2d');
@@ -12,12 +14,18 @@ export function resize(){
   view.width=Math.max(2,Math.round(innerWidth*DPR));view.height=Math.max(2,Math.round(innerHeight*DPR));
   const sh=Math.min(view.width,view.height);
   scale.min=Math.max(1,Math.ceil(Math.sqrt(view.width*view.height/(330000*scale.perf))));scale.max=Math.max(scale.min+2,Math.round(sh/110));
-  if(!scale.zoom)scale.zoom=scale.min;scale.zoom=clamp(scale.zoom,scale.min,scale.max);
-  if(app.mode==='map'&&!app.close)alloc(clamp(Math.round(scale.zoom),scale.min,scale.max));
+  // the farthest out: twice as far as the pixel budget's scale, as long as what the map shows (turned any way)
+  // stays inside the GL renderer's 32 × 32 chunks of world data (render/gl/worldtex.ts SLOTS); a tall phone stops sooner
+  scale.far=Math.min(scale.min,Math.max(1,scale.min/2,(view.width+view.height/FY)/(Math.SQRT2*(SLOTS-3)*CS))); // (at least a screen pixel a unit)
+  if(!scale.zoom)scale.zoom=scale.min;scale.zoom=clamp(scale.zoom,scale.far,scale.max);
+  if(app.mode==='map'&&!app.close)alloc(pixelScale());
   else alloc(Math.max(1,Math.ceil(Math.sqrt(view.width*view.height/((touchy?195000:150000)*scale.perf)))));
 }
 export const touchy=matchMedia('(pointer:coarse)').matches;
 
-export const scale={zoom:0,min:2,max:12,perf:1};
+/** the map's pixel scale (screen pixels a world unit): zoom, the scale the pixel budget allows (min), the closest
+ *  (max), and the farthest out before the atlas (far; between there and min the scale goes in quarter steps) */
+export const scale={zoom:0,min:2,max:12,perf:1,far:2};
+const pixelScale=()=>scale.zoom<scale.min?Math.max(scale.far,Math.round(scale.zoom*4)/4):clamp(Math.round(scale.zoom),scale.min,scale.max);
 /** map overview only: the pixel scale follows scale.zoom (input/zoom.ts sets it) */
-export function applyZoom(){if(app.mode!=='map'||app.close)return;const s=clamp(Math.round(scale.zoom),scale.min,scale.max);if(s!==S)alloc(s);}
+export function applyZoom(){if(app.mode!=='map'||app.close)return;const s=pixelScale();if(s!==S)alloc(s);}

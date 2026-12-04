@@ -8,6 +8,9 @@ import type {Chunk} from '../world/chunk';
 import {chunks,ck,focus,qset,queue,topAt} from '../world/stream';
 
 export const FY=.72,FZ=.68,ZMAX=135,BASEZ=-10;
+/** how many chunks across the GL renderer keeps of the world's data for the map (gl/worldtex.ts); the map's farthest
+ *  zoom keeps what it shows inside them (cpu/display.js scale.far) */
+export const WORLD_SLOTS=32;
 /** the map view's reflections, in both renderers (render/cpu/map.js, render/gl/mapgl.ts): each water pixel mirrors
  *  the land just above it on screen, about the shore between them. The water mask holds 0 for land, 255 for no
  *  reflection (deep sea, the background), 1–241 for shallow sea (by depth), STILL for a lake or still river and FLOW

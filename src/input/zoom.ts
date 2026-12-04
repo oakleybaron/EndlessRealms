@@ -13,7 +13,7 @@ import {close,CLOSE,backOf,distanceForBack,snapClose} from '../render/closecam';
 
 /** zooming out past the map's farthest: a round world's atlas takes over (ui/atlas.ts sets this) */
 export const zoomHooks={farther:null as null|(()=>boolean)};
-const atFarthest=()=>!app.close&&zoom.t<=scale.min+1e-9;
+const atFarthest=()=>!app.close&&zoom.t<=scale.far+1e-9;
 /** current and target zoom, in device pixels per world unit at the focus */
 export const zoom={u:0,t:0};
 /** where the focus is gliding to (picking a build tool far from the settlement), until the player pans */
@@ -23,7 +23,7 @@ let goto:[number,number]|null=null;
 const fdev=()=>{const v=view as HTMLCanvasElement;return Math.max(v.width*.72,v.height*.5);};
 const uOf=(d:number)=>fdev()/backOf(d);
 const top=()=>scale.max;
-const limit=(u:number)=>clamp(u,scale.min,uOf(CLOSE.min));
+const limit=(u:number)=>clamp(u,scale.far,uOf(CLOSE.min));
 /** is the zoom on its way into (or already in) the close view? */
 export const headingClose=()=>zoom.t>top();
 
@@ -69,7 +69,7 @@ export function tickZoom(dt:number){
 /** shows the current zoom: the map's pixel scale, or the close view's distance */
 function apply(){
   const c=zoom.u>top()*1.0001;
-  if(!c)scale.zoom=clamp(zoom.u,scale.min,scale.max);
+  if(!c)scale.zoom=clamp(zoom.u,scale.far,scale.max);
   if(c!==app.close){app.close=c;document.body.classList.toggle('close',c);if(c)snapClose();resize();}
   if(c)close.d=distanceForBack(fdev()/zoom.u);else applyZoom();
 }

@@ -53,7 +53,7 @@ view.addEventListener('pointermove',e=>{
     if(tap&&tap.id===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8)tap=null;
     if(pinch&&PTR.size>=2){const[a,b]=[...PTR.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),an=Math.atan2(b.y-a.y,b.x-a.x);
       // pinching well past the map's farthest opens a round world's atlas
-      if(!app.close&&pinch.z0*d/pinch.d0<scale.min*.7&&zoomHooks.farther?.()){clearPointers(true);return;}
+      if(!app.close&&pinch.z0*d/pinch.d0<scale.far*.7&&zoomHooks.farther?.()){clearPointers(true);return;}
       setZoomNow(pinch.z0*d/pinch.d0);let da=an-pinch.a0;if(da>Math.PI)da-=TAU;if(da<-Math.PI)da+=TAU;MC.a=pinch.r0-da;
       const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;mapPan(mx-pinch.mx,my-pinch.my);pinch.mx=mx;pinch.my=my;}
     else if(mdrag===p&&!tap){mapPan(dx,dy);vel.x=vel.x*.5+dx/dt*500;vel.y=vel.y*.5+dy/dt*500;}

@@ -5,10 +5,11 @@
 // skip empty space safely for up to 16 cells.
 import {gl} from './core';
 import {CS} from '../../world/chunk';
+import {WORLD_SLOTS} from '../mapcam';
 import type {Chunk} from '../../world/chunk';
 import {isGlobe,RING_CHUNKS} from '../../world/shape';
 
-export const SLOTS=32,N=SLOTS*CS,BLK=16,NB=N/BLK,VOID_H=-10;
+export const SLOTS=WORLD_SLOTS,N=SLOTS*CS,BLK=16,NB=N/BLK,VOID_H=-10;
 export const W={top:null as WebGLTexture|null,col:null as WebGLTexture|null,inf:null as WebGLTexture|null,
   hmax:null as WebGLTexture|null,slot:null as WebGLTexture|null};
 const held:(Chunk|null)[]=new Array(SLOTS*SLOTS).fill(null),heldX=new Int32Array(SLOTS*SLOTS);
