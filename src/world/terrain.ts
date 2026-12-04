@@ -6,10 +6,19 @@ import {F,R,GLOBE,world,latOf,wrapX} from './shape';
 
 // ════════════════════════════════════ world shape
 /** fields of the last height() call, read by probe() and chunk generation; gSEA: the point is sea floor */
-export let gPM=0,gMM=0,gE0=0,gST=0,gSEA=0;
+export let gPM=0,gMM=0,gE0=0,gST=0,gSEA=0,gMARSH=0,gINLAND=0;
+declare const __SHOWCASE__:boolean;
+/** (the showcase) marshes: where the land's broad lie (gE0) says land, from B0, fully by B1, but the fine relief dips
+ *  to the sea or below, the dip is low wet ground, not a sheet of shallow sea: the relief is floored softly at FLOOR
+ *  (SOFT wide), so a dip keeps its shape, lowest in the middle, a little above the sea; rivers run into it and wind
+ *  across it (world/water.ts). gMARSH says how marshy the ground is (chunkgen.ts colours it and grows reeds),
+ *  low ground up to LOW in such land; gINLAND how far the land's broad lie is from the coast (low ground there is no
+ *  beach). Before, the dips were inland seas a few hand-spans deep, which harbours,
+ *  rivers and reeds all took for the coast */
+export const MARSH={B0:.01,B1:.045,FLOOR:.003,SOFT:.02,LOW:.035};
 /** the land height at a world point, before rivers cut it (chunk generation reshapes it with world/water.ts) */
 export function height(x:number,y:number){
-  gSEA=0;if(world.shape==='globe')x=wrapX(x); // a globe's one copy: the same answer one lap over, bit for bit
+  gSEA=0;gMARSH=0;gINLAND=0;if(world.shape==='globe')x=wrapX(x); // a globe's one copy: the same answer one lap over, bit for bit
   const qx=F(x,y,.0019,3,3.1,-1.7)-.5,qy=F(x,y,.0019,3,-5.2,8.3)-.5;
   const wx=x+qx*260,wy=y+qy*260;
   let e=(F(wx,wy,.0011,5)-.5)*2.8;const eL=e;
@@ -25,6 +34,8 @@ export function height(x:number,y:number){
   // terraces fade out toward the sea, so land ramps up from the beach and the steps begin inland (coast)
   const coast=smooth(.03,.13,e);
   if(stp>0&&e>0)e+=stp*.3*smooth(0,.1,e);
+  if(__SHOWCASE__&&e<.1){const M=MARSH,k=smooth(M.B0,M.B1,gE0);gINLAND=k;
+    if(k>0){gMARSH=k*(1-smooth(M.FLOOR,M.LOW,e));e+=(M.FLOOR+M.SOFT*Math.log1p(Math.exp((e-M.FLOOR)/M.SOFT))-e)*k;}}
   if(e<0){
     const d=-e;let depth=d<.1?d*16:1.6+(d-.1)*60;
     // sandbars: ridges in the shallows. They fade to nothing at the waterline (so the seabed meets the beach at 0)

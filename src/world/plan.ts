@@ -8,6 +8,7 @@ import {TAU} from '../core/math';
 import {h32,vn} from '../core/noise';
 import {gMM,gPM,height} from './terrain';
 import {waterAt} from './water';
+declare const __SHOWCASE__:boolean;
 
 /** a building record, as chunks and renderers read it (world/chunkgen.ts houses): centre, half length a along rot,
  *  half width b, roof and wall colours, ground height, kind (0 house, 1 church, 2 bell tower, 3 barn, 4 windmill) */
@@ -218,12 +219,20 @@ export function planSettlement(s:Site,reach:number):Plan{
   if(village)addPier(out,cx,cy,id);
   return finish(out,s);
 }
+/** (the showcase) whether a pier from the shore at (sx, sy) heading (ux, uy) reaches open water: water all the way out
+ *  REACH units and to either side of the way out (SIDE radians off it, at the two distances in WIDE), and a boat's
+ *  depth (DEEP) within the pier's reach (PIER), so not out over flats, up a channel or into a lagoon behind a bar */
+export const OPEN={REACH:40,SIDE:.55,WIDE:[22,34],DEEP:.6,PIER:22};
+function openWater(sx:number,sy:number,ux:number,uy:number){let deep=false;
+  for(let d=2;d<=OPEN.REACH;d+=2){const h=height(sx+ux*d,sy+uy*d);if(h>=0)return false;if(d<=OPEN.PIER&&-h>=OPEN.DEEP)deep=true;}
+  for(const s of[-OPEN.SIDE,OPEN.SIDE]){const c=Math.cos(s),n=Math.sin(s),vx=ux*c-uy*n,vy=ux*n+uy*c;for(const d of OPEN.WIDE)if(height(sx+vx*d,sy+vy*d)>=0)return false;}
+  return deep;}
 /** a pier out into the sea from the nearest shore within reach of a hamlet, village or town, with a path down to it
  *  from the nearest street: a kind 10 deck (world/edits.ts MODEL.PIER) on piles, standing in the water */
 function addPier(out:Plan,x:number,y:number,id:number){
   let best:{d:number,a:number,sx:number,sy:number}|null=null;
   for(let k=0;k<32;k++){const a=k/32*TAU+h32(id,k,98)*.1,ux=Math.cos(a),uy=Math.sin(a);let last:number[]|null=null;
-    for(let d=6;d<=96;d+=2){const px=x+ux*d,py=y+uy*d;if(height(px,py)<0){if(last&&(!best||d<best.d))best={d,a,sx:last[0],sy:last[1]};break;}last=[px,py];}}
+    for(let d=6;d<=96;d+=2){const px=x+ux*d,py=y+uy*d;if(height(px,py)<0){if(last&&(!best||d<best.d)&&(!__SHOWCASE__||openWater(last[0],last[1],ux,uy)))best={d,a,sx:last[0],sy:last[1]};break;}last=[px,py];}}
   if(!best)return;
   const ux=Math.cos(best.a),uy=Math.sin(best.a);let len=10;while(len<22&&height(best.sx+ux*len,best.sy+uy*len)>-1.4)len+=2;
   const pier:Bld={x:best.sx+ux*(len/2-1.5),y:best.sy+uy*(len/2-1.5),a:len/2+1.5,b:1.3,rot:best.a,roof:0,wall:0,h:.9,kind:11};

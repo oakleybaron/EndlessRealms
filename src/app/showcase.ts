@@ -40,7 +40,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "Rapids from above", note: "The rapids in the close view: boulders, foam wakes, cobble banks.", mode: 'close', x: -27406, y: 760, a: 0.35, d: 28},
   {name: "Waterfall", note: "A fall into its plunge pool, at the head of the gorge it has cut. You are wading in the stream.", mode: 'fpv', x: -27738.1, y: 226.4, a: -0.778, pitch: 0.25},
   {name: "Falls from above", note: "Falls and their pools in the gorge they have cut, from the close view.", mode: 'close', x: -28026, y: 2023, a: 0.5, d: 22},
-  {name: "River mouth", note: "A river running out into open water.", mode: 'close', x: -28649, y: 600, a: 0.35, d: 26},
+  {name: "River mouth", note: "A river running out into open water: the reeds keep to its banks and stop where the sea begins.", mode: 'close', x: -28191, y: 14, a: 0.35, d: 30},
   {name: "Breakers", note: "Waves rolling in over a shallow shelf: each breaks into a band of foam, white in front, and leaves a lace of foam behind as it passes (after the director's beach reference; the Art rules button switches it off).", mode: 'fpv', x: -8338, y: 5459, a: 4.2, pitch: -0.05},
   {name: "A beach", note: "Shallows over sand, the open sea darker beyond, in the map's own muted colours; a sheet of foam runs up the beach as each wave arrives, and the sand stays dark where it reached, drying before the next.", mode: 'fpv', x: -5469, y: 5495, a: 3.6, pitch: -0.05},
   {name: "Village", note: "A village of about thirty houses (some 150 people), one of several round the market towns: lanes, the square with its church and smithy, fields and a windmill beyond.", mode: 'close', x: -29920, y: 4535, a: 0.35, d: 70},
@@ -51,7 +51,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "Market square", note: "Stalls in rows, the streets crossing the square, people at the counters.", mode: 'close', x: -29522, y: 4175, a: 0.9, d: 40},
   {name: "The inn", note: "The inn on the square: two storeys, its sign by the door.", mode: 'fpv', x: -29515.9, y: 4185.9, a: 1.044, pitch: -0.05},
   {name: "A forge", note: "Open to the street under its roof: the hearth glowing at the back, the anvil in front, a chimney up through the roof.", mode: 'fpv', x: -29567.2, y: 4162.1, a: 2.008, pitch: -0.05},
-  {name: "Harbour pier", note: "The town's pier: a plank deck on piles out from the shore, a path down to it from the nearest street. Coastal hamlets and villages get one too; ships come later.", mode: 'close', x: -29438, y: 4160, a: 0.35, d: 36},
+  {name: "Harbour pier", note: "The town's pier: a plank deck on piles out from the shore into open water (not over the flats or into a lagoon behind a bar), a path down to it from the nearest street. Coastal hamlets and villages get one too; ships come later.", mode: 'close', x: -29465, y: 4092, a: 0.35, d: 36},
   {name: "Walled city", note: "Elamark's capital from above: a wall that follows the land and lets the streams through, towers along it, a gatehouse where each road comes in; ring streets and lanes, some 330 houses (about 1,650 people), the castle on the high ground with the rich quarter round it.", mode: 'map', x: -29963, y: 2290, a: 0, zoom: 2},
   {name: "City streets", note: "The capital closer: two-storey houses packed along the ring streets and lanes, the market square and the cathedral, the wall and its towers beyond.", mode: 'close', x: -29963, y: 2290, a: 0.35, d: 110},
   {name: "City gate", note: "In through the south-east gate: two towers over the arch the road runs through, houses along the road outside the walls.", mode: 'fpv', x: -29862, y: 2394, a: 3.927, pitch: 0.12},
@@ -74,6 +74,8 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "Farm track", note: "A farm's track: narrower still, two ruts with grass between, over a stream on a plank bridge.", mode: 'close', x: -29166, y: -518, a: 0.35, d: 34},
   {name: "Hamlet", note: "A hamlet: half a dozen houses along a lane, no church (too few people to keep one).", mode: 'close', x: -29595, y: 5420, a: 0.4, d: 55},
   {name: "Farmstead", note: "One household and its hands: farmhouse and cottages, the barn across the yard where the track comes in.", mode: 'close', x: -29639, y: 4899, a: 0.6, d: 42},
+  {name: "A marsh", note: "Inland, where the land dips to the sea's level: low wet ground, not a sheet of shallow sea. Sedge in patches, mud, reeds in drifts; the rivers run into it and wind across it.", mode: 'map', x: -26069, y: 3592, a: 0, zoom: 2},
+  {name: "In the marsh", note: "The marsh at eye level: reeds and cattails standing in drifts over the sedge.", mode: 'fpv', x: -26020, y: 3560, a: 3.9, pitch: -0.08},
   {name: "The big lake", note: "A deep lake with islands, kept whole; the trees round it mirrored in the water.", mode: 'map', x: -27928, y: -558, a: 0.35, zoom: 2},
 ]};
 

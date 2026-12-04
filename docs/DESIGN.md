@@ -512,6 +512,18 @@ with an old lighthouse, and villages outside the walls).
   thirds of today's heights), so the canopy isn't one flat line; field-edge trees vary a little too. The rules on detail: small by default, detail at least two pixels where
   it's seen, few big shapes, the brightest part small, a clear silhouette, simpler drawings far off.
 
+## Decisions: marshes, piers and reeds (2026-12-04, showcase only)
+
+- **Inland dips are marshes, not shallow sea.** Where the land's broad lie says land but its fine relief dips to the
+  sea or below, the dip is low wet ground a little above the sea (lowest in the middle): sedge in patches, darker
+  where wettest, bare mud here and there, reeds and cattails in drifts. Rivers run into it and wind across it.
+  Low ground inland is no longer drawn as beach sand. Before, these were sheets of sea a hand-span deep that
+  harbours, rivers and reeds all took for the coast (the director's screenshots).
+- **Piers only reach open water:** water all the way out and to either side of the way out, deep enough for a boat
+  within the pier's length; a town on a lagoon behind a bar looks for another shore, or has no pier.
+- **Reeds keep to fresh water's edges:** never on the sea's floor, and a river running out into the sea (or flats)
+  is no edge, so no reeds stand across its mouth.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

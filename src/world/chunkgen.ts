@@ -10,7 +10,7 @@ import {AUT,BED,CONIF,DECID,FRESH,FRESH_BED,freshBand,P} from './palette';
 import {cabinGrid,cabin,nearSettlements,roadDist,roadsNearW,settledAt,bridgesNear} from './settlements';
 import {ROAD_HALF} from './plan';
 import {L3,SHX,SHY} from './sun';
-import {autumnAt,gE0,gMM,gPM,gST,height,moistAt,tempAt} from './terrain';
+import {autumnAt,gE0,gINLAND,gMARSH,gMM,gPM,gST,height,moistAt,tempAt} from './terrain';
 import {waterAt} from './water';
 import {buildingsNear,roadsIn,houseOf,BLD_FLAG,MODEL} from './edits';
 import {builtNear} from './lairs';
@@ -18,6 +18,12 @@ import {builtNear} from './lairs';
 declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 let genCount=0;
 const CHAMFER=[[[-1,0,1],[0,-1,1],[-1,-1,1.41],[1,-1,1.41]],[[1,0,1],[0,1,1],[1,1,1.41],[-1,1,1.41]]];
+/** (the showcase) a marsh's ground: sedge in patches, darker where it's wettest, drier yellow-green between, bare mud
+ *  here and there (fq: the east–west frequencies that repeat round a globe) */
+function marshAt(x:number,y:number,f13:number,f21:number){
+  const n=vn(x*f13+4,y*.13-9),p=vn(x*f21-6,y*.21+2),r=h32(x,y,62);
+  let c=n>.6?0x55623c:n<.4?0x7d7c4a:0x66713f;if(p>.74)c=p>.8?0x5a5a48:0x6e6448;
+  return mix(c,r>.5?0x8a8a5a:0x4a5634,Math.abs(r-.5)*.25);}
 /** a cobblestone square: grey setts of a few shades, a darker one here and there (snow: white with grey showing) */
 function cobble(x:number,y:number,snowy:boolean){const q=h32(x,y,58),s=h32(x>>1,y,59);
   if(snowy)return q<.2?0xb8b6ae:0xdcdcd4;
@@ -72,7 +78,8 @@ export function genChunk(cx,cy):Chunk{
   const f05=fq(.05),f07=fq(.07),f09=fq(.09),f13=fq(.13),f21=fq(.21);
   const x0=cx*CS,y0=cy*CS,W1=CS+2,N=CS*CS;
   const Hm=new Float32Array(W1*W1),PM=new Float32Array(W1*W1),E0=new Float32Array(W1*W1),ST=new Float32Array(W1*W1),MM=new Float32Array(W1*W1);
-  for(let j=0;j<W1;j++)for(let i=0;i<W1;i++){const k=j*W1+i;Hm[k]=height(x0+i-1,y0+j-1);PM[k]=gPM;E0[k]=gE0;ST[k]=gST;MM[k]=gMM;}
+  const MR=new Float32Array(W1*W1),IN=new Float32Array(W1*W1); // (the showcase: how marshy, how far inland: world/terrain.ts MARSH)
+  for(let j=0;j<W1;j++)for(let i=0;i<W1;i++){const k=j*W1+i;Hm[k]=height(x0+i-1,y0+j-1);PM[k]=gPM;E0[k]=gE0;ST[k]=gST;MM[k]=gMM;MR[k]=gMARSH;IN[k]=gINLAND;}
   // ── rivers and lakes (world/water.ts), on a grid reaching WB squares past the chunk so shore bands see water just
   // over its edge: the land reshaped (beds, cut banks), the level of wet squares, foam, flow and the bed's material
   const WB=4,WW=CS+2*WB,NW=WW*WW,WL=new Float32Array(NW).fill(-99),WFO=new Float32Array(NW),WDI=new Uint8Array(NW).fill(255),WSP=new Float32Array(NW);
@@ -90,7 +97,8 @@ export function genChunk(cx,cy):Chunk{
     for(const[di,dj,dd]of CHAMFER[pass]){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=WW||jj>=WW)continue;
       const o=jj*WW+ii;if(SD[o]+dd<SD[q]){SD[q]=SD[o]+dd;SL[q]=SL[o];SB[q]=SB[o];SW[q]=SW[o];}}}
   // and, in the water, how far the nearest dry square is (reeds keep to the edge)
-  const LD=new Float32Array(NW);for(let q=0;q<NW;q++)LD[q]=WL[q]>-99?99:0;
+  // (the showcase: the sea counts as water too, so a river running out into it isn't an edge for reeds)
+  const LD=new Float32Array(NW);for(let q=0;q<NW;q++)LD[q]=WL[q]>-99||(__SHOWCASE__&&WG[q]<0)?99:0;
   for(let pass=0;pass<2;pass++)for(let a=0;a<NW;a++){const q=pass?NW-1-a:a,i=q%WW,j=(q/WW)|0;if(!LD[q])continue;
     for(const[di,dj,dd]of CHAMFER[pass]){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=WW||jj>=WW)continue;LD[q]=Math.min(LD[q],LD[jj*WW+ii]+dd);}}
   const top=new Float32Array(N),col=new Uint32Array(N),side=new Uint8Array(N),wn=new Float32Array(N),wf=new Uint8Array(N),wh=new Uint8Array(N);
@@ -159,7 +167,8 @@ export function genChunk(cx,cy):Chunk{
     const nl=1/Math.hypot(gx,gy,1),ndl=(-gx*L3.x-gy*L3.y+L3.z)*nl;
     const t=tempAt(x,y),eff=t-h/230,snowy=eff<.3,m=moistAt(x,y),r=h32(x,y,1),n2=vn(x*f09,y*.09);
     let cc,sd;
-    if(h<.95&&sl<1.4){cc=snowy?P.ssand:(h<.35?P.wet:P.sand);sd=3;}
+    if(h<.95&&sl<1.4&&!(__SHOWCASE__&&IN[k]>.5&&MR[k]<=.3)){cc=snowy?P.ssand:(h<.35+(__SHOWCASE__?(vn(x*f13-2,y*.13+5)-.5)*.3:0)?P.wet:P.sand);sd=3; // (low ground inland is no beach; wet sand in patches, not squares, where flat ground sits at the line)
+      if(__SHOWCASE__&&MR[k]>.3&&!snowy){const mc=marshAt(x,y,f13,f21);cc=MR[k]>.6?mc:mix(cc,mc,(MR[k]-.3)/.3);sd=7;}} // (a marsh, not a beach)
     else if(h>30&&!(pm>.3)){const snl=50+(t-.5)*70+(F(x,y,.018,2)-.5)*16;
       if(h>snl&&sl<.75+n2*.7+(h-snl)*.008){cc=P.snow;sd=4;}else if(sl>.78){cc=h>snl-8?(n2>.55?P.rock:P.drock):P.rock;sd=1;}else if(snowy){cc=P.snow;sd=4;}else{cc=mix(P.alp,P.meadow,smooth(44,32,h));sd=1;}}
     else if(sl>1.5){if(pm>.3){cc=P.lime;sd=0;}else if(snowy&&sl<1.9){cc=P.snow;sd=4;}else{cc=P.rock;sd=1;}}
@@ -188,7 +197,7 @@ export function genChunk(cx,cy):Chunk{
       const wet=d<1.2+ww*.5&&above<.6,dry=d<2.2+ww&&above<1.5,fade=smooth(2.2+ww,4+ww*1.2,d)+smooth(1.5,2.4,above);
       let bc=wet?cs[0]:cs[1];if(SB[q]>=1)bc=mix(bc,pb<.5?0x5c5a52:0xd2cdbe,Math.abs(pb-.5)*(SB[q]===2?.7:.4)); // pebbles and cobbles
       if(snowy)bc=mix(bc,0xd8dad4,.35);
-      if(wet||dry)cc=bc;else if(fade<1&&BAY[((y&3)<<2)|(x&3)]>fade)cc=mix(cc,bc,.6);
+      if(wet||dry)cc=bc;else if(fade<1&&(__SHOWCASE__?vn(x*f21+9,y*.21-4)*.7+r*.3:BAY[((y&3)<<2)|(x&3)])>fade)cc=mix(cc,bc,.6); // (showcase: in ragged patches; the ordered pattern showed as a checkerboard of whole squares across flat ground)
       if(wet||dry)sd=2;}
     if(pd[c]<ROAD_HALF&&h>.4&&sl<1.6){cc=cobble(x,y,snowy);sd=2;occ[c]=Math.max(occ[c],5);} // a town's main streets: cobbled
     else if(rd[c]<ROAD_HALF&&h>.4&&sl<1.6){const d=rd[c];
@@ -204,7 +213,13 @@ export function genChunk(cx,cy):Chunk{
   // still, deeper water (flag 128 on the square: the water shader draws the pads, the map gets their colour baked
   // in); stones on gravel and cobble shores. Reeds stand on the bed: the water hides their foot
   const PL:number[]=[];
-  for(let c=0;c<N;c++){const i=c&CM,j=c>>CSH,x=x0+i,y=y0+j,q=(j+WB)*WW+i+WB;if(SD[q]>=99||ROCK[c]>-99||rd[c]<ROAD_HALF||occ[c]===4)continue;
+  for(let c=0;c<N;c++){const i=c&CM,j=c>>CSH,x=x0+i,y=y0+j,q=(j+WB)*WW+i+WB;if(ROCK[c]>-99||rd[c]<ROAD_HALF||occ[c]===4)continue;
+    if(__SHOWCASE__&&side[c]!==11&&gnd[c]<0)continue; // (never on the sea's floor: a river's bank stops at the sea)
+    // (the showcase) a marsh: reeds and cattails in drifts across it, thickest in its wettest hollows
+    const mk=__SHOWCASE__?MR[(j+1)*W1+i+1]:0;
+    if(mk>.6&&side[c]!==11&&occ[c]===0&&gnd[c]<.6&&tempAt(x,y)-gnd[c]/230>.38){const rn=vn(x*f07-3,y*.07+11)*.6+vn(x*f21+5,y*.21)*.4,hq=h32(x,y,420);
+      if(rn>.56-(mk-.6)*.3&&hq<.5){const cat=h32(x,y,423)<.3;PL.push(x+.2+.6*h32(x,y,421),y+.2+.6*h32(x,y,422),gnd[c],(cat?1.2:1)+h32(x,y,424)*.4,(cat?1:0)*4+((h32(x,y,425)*3)|0));continue;}}
+    if(SD[q]>=99)continue;
     const fresh=side[c]===11,lev=fresh?WL[q]:WG[q],eff=tempAt(x,y)-lev/230,mild=eff>.38&&lev<30,rn=vn(x*f07-3,y*.07+11)*.6+vn(x*f21+5,y*.21)*.4,hq=h32(x,y,420);
     const px=x+.2+.6*h32(x,y,421),py=y+.2+.6*h32(x,y,422),depth=fresh?WL[q]-WG[q]:0;
     if(fresh){

@@ -469,8 +469,17 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   reflections on a raised wave line up instead of breaking into the mesh's triangles.
 - The beach (`WET`): low land within `FIND` squares of the sea takes the nearest sea square's wave phase; its distance
   from that square stands for how far up the beach it is; the sheet, then wet and damp shades that dry over the wave.
-- `__SHOWCASE__` is defined for the worker build too (build.mjs), for world-generation trials such as `TREE_AGE`
-  and `EXPOSURE`.
+- `__SHOWCASE__` is defined for the worker build too (build.mjs), for world-generation trials such as `TREE_AGE`,
+  `EXPOSURE` and `MARSH`.
+- Marshes (world/terrain.ts `MARSH`, showcase): in `height()`, where the broad lie `gE0` is land (smooth from `B0` to
+  `B1`) and the relief `e` is low, `e` is floored softly (softplus at `FLOOR`, `SOFT` wide), so a dip stays a dip a
+  little above the sea; everything reads `height()`, so rivers, lakes, settlements and roads all see the marsh.
+  `gMARSH` (how marshy) and `gINLAND` go to chunkgen.ts (`MR`, `IN`): `marshAt` colours marsh ground, low inland
+  ground is not sand, and reeds grow in drifts on marsh. Reeds by the water: the sea counts as water in `LD` (no
+  reeds across a river's mouth) and never stand on the sea's floor. Wet-sand and river-shore fades are noise
+  patches rather than the ordered pattern (which showed as a checkerboard of whole squares on flat ground).
+- Piers (world/plan.ts `addPier`, `openWater`, `OPEN`, showcase): a shore counts only if the water runs out `REACH`
+  units, is water `SIDE` radians to either side at `WIDE`, and reaches `DEEP` within `PIER`.
 - Trees drawn twice (render/cpu/trees.ts `treeRiver`, from the prototypes in tools/art-proto.ts, which now imports
   them): `treeSprite` (render/cpu/sprites.js) returns them while `art.rules` is on, cached apart from the old ones,
   each with `.far`, its half-size copy (`halve`: each 2×2 block its most common colour, the darker on a tie; clear
