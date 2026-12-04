@@ -25,7 +25,8 @@ export interface Creature { id: number; kind: CreatureKind; x: number; y: number
   /** time left in this state; walk cycle; time since last hurt; its side when circling (±1) */
   t: number; anim: number; hurt: number; side: number;
   /** where it lives (game/lairlife.ts): its lair, its spot there, how far from it it will follow you; a person's look */
-  home?: { lair: number; x: number; y: number; leash: number }; look?: number }
+  home?: { lair: number; x: number; y: number; leash: number }; look?: number;
+  /** its last lunge fell short of you (it barely stumbles, and comes straight back) */ short?: boolean }
 /** a creature killed or gone for good (game/lairlife.ts counts a lair's people down with this) */
 export const creatureEvents: ((c: Creature, what: 'dead' | 'fled') => void)[] = [];
 /** you were beaten (game/lairlife.ts sends everyone home) */
@@ -33,10 +34,12 @@ export const beatenHooks: (() => void)[] = [];
 export const creatures: Creature[] = [];
 
 /** a wolf: health, speeds (units a second), how far it sees; it holds off this far from you (STANDOFF; the others
- *  circle at CIRCLE), crouches for WINDUP, lunges across the gap (at most LUNGE seconds, stopping CLOSE to you), bites
- *  if you're within REACH, staggers there (longer when you blocked), then bounds back out; its bite, XP for a kill */
-export const WOLF = { HP: 30, SPEED: 5.4, PROWL: 1.6, SIGHT: 30, STANDOFF: 4.2, CIRCLE: 6.5, WINDUP: .6, LUNGE: .32, LUNGE_SPEED: 12,
-  CLOSE: 1.4, REACH: 2, STAGGER: .5, STAGGER_BLOCKED: .9, BITE: 9, XP: 20,
+ *  circle at CIRCLE), crouches for WINDUP (creeping after you if you back off), lunges at where you'll be (for at most
+ *  LUNGE seconds, stopping CLOSE to you), bites if you're within REACH, then stumbles there: longest when you blocked,
+ *  a good while when you dodged, a moment when it bit you, hardly at all (WHIFF) when it simply fell short; then it
+ *  bounds back out. Its bite, XP for a kill */
+export const WOLF = { HP: 30, SPEED: 5.4, PROWL: 1.6, SIGHT: 30, STANDOFF: 4.2, CIRCLE: 6.5, WINDUP: .6, LUNGE: .45, LUNGE_SPEED: 12,
+  CLOSE: 1.4, REACH: 2, STAGGER: .5, STAGGER_BLOCKED: .9, WHIFF: .15, BITE: 9, XP: 20,
   /** after a bite the next wolf waits this long before its turn */
   TURN_REST: .6,
   /** it runs below this share of its health (slower, hurt), and you get this much XP when it gets away */
@@ -45,8 +48,8 @@ export const WOLF = { HP: 30, SPEED: 5.4, PROWL: 1.6, SIGHT: 30, STANDOFF: 4.2, 
   NOTICE: 22, LOOT: 'wolf' };
 /** a bandit fights like a wolf with a sword: a few strides off, the sword raised (the tell), a step in and a cut,
  *  a stumble after (longer when you blocked it), back out. Tougher, harder hitting, rarely runs */
-export const BANDIT: typeof WOLF = { HP: 45, SPEED: 5, PROWL: 1.4, SIGHT: 30, STANDOFF: 3.4, CIRCLE: 5.5, WINDUP: .75, LUNGE: .25, LUNGE_SPEED: 9,
-  CLOSE: 1.4, REACH: 2.3, STAGGER: .55, STAGGER_BLOCKED: 1, BITE: 12, XP: 35, TURN_REST: .5, FLEE_AT: .08, FLEE_SPEED: .9, XP_FLED: 15, NOTICE: 18, LOOT: 'bandit' };
+export const BANDIT: typeof WOLF = { HP: 45, SPEED: 5, PROWL: 1.4, SIGHT: 30, STANDOFF: 3.4, CIRCLE: 5.5, WINDUP: .75, LUNGE: .38, LUNGE_SPEED: 9,
+  CLOSE: 1.4, REACH: 2.3, STAGGER: .55, STAGGER_BLOCKED: 1, WHIFF: .15, BITE: 12, XP: 35, TURN_REST: .5, FLEE_AT: .08, FLEE_SPEED: .9, XP_FLED: 15, NOTICE: 18, LOOT: 'bandit' };
 export const KINDS: Record<CreatureKind, typeof WOLF> = { wolf: WOLF, bandit: BANDIT };
 /** your actions: a cut (how long, its cost, reach, how wide), the shield (stamina a blocked bite costs), a dodge */
 export const MOVES = { STRIKE_T: .38, STRIKE_HIT: .16, STRIKE_COST: 12, STRIKE_REST: .5, REACH: 2.5, ARC: .9, BLOCK_COST: 8, DODGE_T: .26, DODGE_DIST: 3.8, DODGE_COST: 18 };
@@ -56,6 +59,7 @@ export const WILD = { CHECK: 10, PACK: [2, 3] as [number, number], FAR: 90 };
 /** what you're doing: swing (time left), cooldown, blocking, dodge (time left, which way), last time hurt */
 export const fight = { swing: 0, hit: false, cooldown: 0, blocking: false, dodge: 0, dx: 0, dy: 0, hurt: 0, since: 99 };
 let rng = mulberry32(1), nextCheck = 0, nextId = 1, nextLook = 0, packRest = 0;
+const pv = { x: 0, y: 0 }, last = { x: 0, y: 0 };
 
 const toPlayer = (c: Creature) => { const dx = dX(P.x - c.x), dy = P.y - c.y; return { dx, dy, d: Math.hypot(dx, dy) }; };
 const ground = (x: number, y: number) => { const g = walkAt(x, y); return g !== null && wadeAt(x, y) < .3 && !treeHit(x, y); };
@@ -109,9 +113,9 @@ function land(t: number) {
     for (const f of creatureEvents) f(best, 'dead'); }
   else if (best.hp < best.max * K.FLEE_AT && best.state !== 'flee') { best.state = 'flee'; best.t = 8; }
 }
-/** a bite reaches you: dodged, blocked (true) or taken */
-function bitten(c: Creature, t: number) {
-  if (fight.dodge > 0 || P.fly) return false; // (out of the way; flying, out of reach)
+/** a bite reaches you: dodged, blocked or taken */
+function bitten(c: Creature, t: number): 'dodged' | 'blocked' | 'hit' {
+  if (fight.dodge > 0 || P.fly) return 'dodged'; // (out of the way; flying, out of reach)
   const h = hero(), fx = Math.cos(P.yaw), fy = Math.sin(P.yaw), { dx, dy, d } = toPlayer(c), facing = -(dx * fx + dy * fy) / (d || 1) > Math.cos(1.1);
   let dmg = KINDS[c.kind].BITE * (.8 + rng() * .4);
   const blocked = fight.blocking && facing && h.stamina >= MOVES.BLOCK_COST;
@@ -119,7 +123,7 @@ function bitten(c: Creature, t: number) {
   dmg *= 1 - armourShare(h); h.hp -= dmg; fight.hurt = .35; fight.since = 0;
   for (const f of heroEvents) f(`-${Math.round(dmg)}`, 'hurt');
   if (h.hp <= 0) beaten(c);
-  return blocked;
+  return blocked ? 'blocked' : 'hit';
 }
 /** beaten: you wake in the nearest settlement, at half health, a quarter of your gold gone */
 function beaten(by: Creature) {
@@ -135,6 +139,9 @@ function beaten(by: Creature) {
 /** one step of the fight (dt seconds, t the clock), in first person only */
 export function updateCombat(dt: number, t: number) {
   const h = hero();fight.since += dt;P.burden = burden(h);tickLoot();
+  // how you're moving (a lunge leads you by it); and in a fight you step back slower than you walk on (game/player.js)
+  if (dt > 0) { const vx = dX(P.x - last.x) / dt, vy = (P.y - last.y) / dt, k = Math.min(1, dt * 8); if (Math.hypot(vx, vy) < 20) { pv.x += (vx - pv.x) * k; pv.y += (vy - pv.y) * k; } }
+  last.x = P.x; last.y = P.y; P.guard = inFight();
   // your moves
   if (fight.cooldown > 0) fight.cooldown -= dt;
   if (fight.swing > 0) { fight.swing -= dt; if (!fight.hit && MOVES.STRIKE_T - fight.swing >= MOVES.STRIKE_HIT) { fight.hit = true; land(t); } }
@@ -171,11 +178,15 @@ export function updateCombat(dt: number, t: number) {
         else if (d < want - 1) { speed = K.PROWL * 2; dir = face + Math.PI + c.side * .5; } // (you came closer: it gives ground)
         else if (wait) { speed = K.PROWL * 1.2; dir = face + c.side * Math.PI * .5; }
         if (!wait && d <= K.STANDOFF + .4) { c.state = 'windup'; c.t = K.WINDUP; } break; }
-      case 'windup': dir = face; if (c.t <= 0) { c.state = 'lunge'; c.t = K.LUNGE; } break;
-      case 'lunge': speed = d > K.CLOSE ? K.LUNGE_SPEED : 0; dir = c.yaw;
-        if (c.t <= 0 || d <= K.CLOSE) { const blocked = d < K.REACH && bitten(c, t); if (!creatures.length) break;
-          c.state = 'stagger'; c.t = blocked ? K.STAGGER_BLOCKED : K.STAGGER; c.side = -c.side; } break;
-      case 'stagger': dir = face; if (c.t <= 0) { c.state = 'recover'; c.t = 1.5; packRest = t + K.TURN_REST; } break; // (beside you: the moment to cut)
+      case 'windup': dir = face; if (d > K.STANDOFF) speed = Math.min(K.SPEED * .75, (d - K.STANDOFF) * 4); // (backing off doesn't shake it)
+        if (c.t <= 0) { c.state = 'lunge'; c.t = K.LUNGE; const lead = Math.min(.4, Math.max(0, d - K.CLOSE) / K.LUNGE_SPEED); // aimed where you'll be
+          c.yaw = Math.atan2(dy + pv.y * lead, dx + pv.x * lead); } break;
+      case 'lunge': { speed = d > K.CLOSE ? K.LUNGE_SPEED : 0; // it holds its line, turning only a little after you (a dodge still takes you out of it)
+        let da = face - c.yaw; da -= Math.PI * 2 * Math.round(da / (Math.PI * 2)); c.yaw += Math.max(-2 * dt, Math.min(2 * dt, da)); dir = c.yaw;
+        if (c.t <= 0 || d <= K.CLOSE) { const how = d < K.REACH ? bitten(c, t) : 'short'; if (!creatures.length) break;
+          c.state = 'stagger'; c.t = how === 'blocked' ? K.STAGGER_BLOCKED : how === 'dodged' ? K.STAGGER : how === 'hit' ? K.STAGGER * .5 : K.WHIFF; c.side = -c.side; c.short = how === 'short'; }
+        break; }
+      case 'stagger': dir = face; if (c.t <= 0) { packRest = t + K.TURN_REST; if (c.short) c.state = 'chase'; else { c.state = 'recover'; c.t = 1.5; } } break; // (beside you: the moment to cut)
       case 'recover': speed = K.SPEED; dir = face + Math.PI + c.side * .5; if (d >= K.STANDOFF || c.t <= 0) c.state = 'chase'; break; // (bounding back out)
       case 'flee': speed = K.SPEED * K.FLEE_SPEED; dir = face + Math.PI; if (c.t <= 0) { gainXp(K.XP_FLED, `${NAMES[c.kind][0]} driven off`); for (const f of creatureEvents) f(c, 'fled'); creatures.splice(i, 1); continue; } break;
     }

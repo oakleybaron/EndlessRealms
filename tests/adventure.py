@@ -2,6 +2,7 @@
 python3 tests/adventure.py dist/showcase.html
 - the "A first fight" view brings a pack of wolves (once the ground there exists) and heals you first
 - wolves keep their distance (a few strides off) except when one lunges and staggers beside you
+- backing away doesn't make the lunges miss (they creep after you and lead you)
 - a bot that fights like a careful player (shield up when a wolf crouches, a cut while it staggers) beats two
   wolves, gaining XP and swordplay, and comes out alive; touch gestures drive it (tap cuts, hold blocks)
 - a flick dodges without turning the view; a slower drag, or any swipe out of a fight, only looks; standing still gets you beaten: you wake in a settlement, poorer
@@ -43,6 +44,18 @@ with sync_playwright() as p:
     near = """()=>{const r=window.__realm,P=r.P;let b=null,bd=1e9;for(const c of r.adventure.creatures){if(c.state==='dead'||c.state==='flee')continue;const d=Math.hypot(c.x-P.x,c.y-P.y);if(d<bd){bd=d;b=c}}
       const crouch=r.adventure.creatures.some(c=>(c.state==='windup'&&c.t<.45||c.state==='lunge')&&Math.hypot(c.x-P.x,c.y-P.y)<6);
       if(b)P.yaw=Math.atan2(b.y-P.y,b.x-P.x);return b?{d:bd,s:b.state,crouch}:null}"""
+
+    # 1a. backing away is no answer: the wolves creep after you and lunge at where you'll be (no blocking, no cutting)
+    enter()
+    for _ in range(600):  # (until they've seen you and come)
+        if J("()=>window.__realm.adventure.creatures.some(c=>c.state==='chase'||c.state==='windup')"): break
+        J(near); J("()=>window.__realm.step(1/30)")
+    hp0 = H()["hp"]; pg.keyboard.down("s")
+    for k in range(600):
+        J(near); J("()=>window.__realm.step(1/30)")
+    pg.keyboard.up("s"); lost = hp0 - H()["hp"]; beaten_now = H()["beaten"]
+    check(lost > 12 or beaten_now > 0, f"walking backwards, you still get bitten ({lost:.0f} health in 20 s)")
+    J("()=>{const h=window.__realm.adventure.hero;h.beaten=[];h.gold=20}")
 
     # 1. a careful fight
     enter(); h0 = H()

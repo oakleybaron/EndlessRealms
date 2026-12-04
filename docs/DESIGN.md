@@ -395,6 +395,10 @@ with an old lighthouse, and villages outside the walls).
   hitch): the view turns as you swipe, and a flick that dodges puts it back.
 - **Clear thumbs (2026-12-04):** the bars and the Level button sit top left; in first person the buttons on the
   right move up out of the right thumb's way.
+- **No safe backpedalling (2026-12-04):** in a fight you step back at about half your walking pace; a crouched wolf
+  creeps after you, and its lunge leads you and runs on until it reaches you (turning a little, so a dodge still
+  takes you out of it). What it does after depends on how it went: blocked, a long stumble (the best moment to cut);
+  dodged, a good one; bitten you, a short one; fell short, hardly any, and it comes straight back.
 - **First enemy: wolves** in the wild (no settlement within 240 units): now and then a pack of two or three. A wolf
   holds off a few strides (about 4 units) and gives ground if you come at it, crouches there (the tell: block or
   dodge), lunges across the gap, staggers beside you for a moment (the moment to cut; longer if you blocked), then
