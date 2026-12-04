@@ -282,16 +282,18 @@ with sync_playwright() as p:
     f = J("()=>[document.getElementById('view').style.filter,document.getElementById('glview')?.style.filter??'']"); J("()=>{window.__pause=true}")
     check(f == ['', ''], f"and comes back with health ({f})")
 
-    # 8. the art rules (render/artrules.ts, render/spray.ts): their views switch them on, any other view off; spray
-    #    rises at the foot of the falls
-    go("Waterfall, art rules")
-    for _ in range(40): J("()=>window.__realm.step(1/30)")
-    sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray]")
-    check(sp[0] and sp[1] > 5, f"the falls by the art rules spray at their foot ({sp})")
+    # 8. the art rules (render/artrules.ts, render/spray.ts): on in the showcase, the button switches them off and on;
+    #    spray rises at the foot of the falls while they're on
     go("Waterfall")
+    for _ in range(40): J("()=>window.__realm.step(1/30)")
+    sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray,document.getElementById('artBtn').getAttribute('aria-pressed')]")
+    check(sp[0] and sp[1] > 5 and sp[2] == 'true', f"the falls by the art rules spray at their foot ({sp})")
+    J("()=>{window.__pause=false}"); pg.locator("#artBtn").click(); J("()=>{window.__pause=true}")
     for _ in range(5): J("()=>window.__realm.step(1/30)")
-    sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray]")
-    check(not sp[0] and sp[1] == 0, f"and the plain view is as it was ({sp})")
+    sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray,document.getElementById('artBtn').getAttribute('aria-pressed')]")
+    check(not sp[0] and sp[1] == 0 and sp[2] == 'false', f"and the button switches them off ({sp})")
+    J("()=>{window.__pause=false}"); pg.locator("#artBtn").click(); J("()=>{window.__pause=true}")
+    check(J("()=>window.__realm.showcase.art.rules"), "and on again")
 
     check(not errors, f"no page errors {errors[:2]}")
     browser.close()

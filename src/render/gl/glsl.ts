@@ -80,8 +80,10 @@ vec3 freshFx(vec3 c,vec2 p,int f,int dir,float res){
   ivec2 gp=ivec2(floor(p*res*.5));if(h32(gp.x,gp.y,64)>.9993&&mod(u_t*1.7+float(gp.x&15)*.7,2.4)<.22)c=vec3(1.);
   return c;
 }
+// (set by freshColor where it drew a lily pad: with the art rules, a pad isn't water to mirror or ripple)
+bool g_pad=false;
 vec3 freshColor(vec2 p,float depth,int f,int dir,float dith,float res){
-  float dp=depth+(dith-.5)*.35;int bed=(f>>4)&3;
+  g_pad=false;float dp=depth+(dith-.5)*.35;int bed=(f>>4)&3;
   int b=dp<${D[0]}?0:dp<${D[1]}?1:dp<${D[2]}?2:dp<${D[3]}?3:4;float bm=b==0?${B[0]}:b==1?${B[1]}:b==2?${B[2]}:0.;
   vec3 c=bm>0.?mixPix(u_FR[b],u_BEDW[bed],bm):u_FR[b];
   if(b==0&&(bed==1||bed==2)){ivec2 q=ivec2(floor(p*res*.5));float r=h32(q.x,q.y,66);if(r<.2)c=mulPix(c,vec3(.84));else if(r>.9)c=mixPix(c,vec3(.86,.85,.8),.3);}
@@ -90,7 +92,7 @@ vec3 freshColor(vec2 p,float depth,int f,int dir,float dith,float res){
   if((f&128)!=0&&depth>=.4){ivec2 q=ivec2(floor(p/1.1));float hp=h32(q.x,q.y,81);
     if(hp<.62){vec2 cc=(vec2(q)+.22+.56*vec2(h32(q.x,q.y,82),h32(q.x,q.y,83)))*1.1,dv=p-cc;float rr=.27+.2*h32(q.x,q.y,84),d=length(dv);
       if(d<rr){float da=abs(mod(atan(dv.y,dv.x)-h32(q.x,q.y,85)*6.2832+3.1416,6.2832)-3.1416);
-        if(da>.32||d<rr*.25){c=d>rr-.07?vec3(.24,.4,.19):h32(int(floor(p.x*res)),int(floor(p.y*res)),86)>.7?vec3(.44,.6,.28):vec3(.33,.5,.23);
+        if(da>.32||d<rr*.25){g_pad=true;c=d>rr-.07?vec3(.24,.4,.19):h32(int(floor(p.x*res)),int(floor(p.y*res)),86)>.7?vec3(.44,.6,.28):vec3(.33,.5,.23);
           if(hp<.08&&d<.11)c=hp<.04?vec3(.95,.94,.89):vec3(.91,.63,.72);}}}}
   return c;}
 // a waterfall face by the pixel rules (render/artrules.ts): each lane of the sheet keeps its own tone (stable

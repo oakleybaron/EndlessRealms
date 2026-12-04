@@ -79,7 +79,7 @@ const BOX_FS_HEAD=FS_HEAD+WATER+FRESHW+`flat in uvec4 v_b;flat in vec4 v_col;fla
 const BOXTOP_FS=BOX_FS_HEAD+WINFO+`void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);vec3 p;o_w=vec4(0.);
   if(v_f.x<0.){p=waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));o_w=winfo(-v_f.x<.3?0:${MIRROR.SEA},0.);}
   else if((v_b.z&64u)!=0u){vec2 wp=vec2(v_c-${OFF})+.5;p=freshColor(wp,v_f.y,int(v_b.z),int(v_b.w),BAY[((v_c.y&3)<<2)|(v_c.x&3)],1.);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
-    o_w=winfo(freshKind(int(v_b.z),int(v_b.w)),v_f.x);}
+    o_w=winfo(g_pad&&u_rules==1?0:freshKind(int(v_b.z),int(v_b.w)),v_f.x);}
   else p=v_col.rgb;
   o=vec4(fog(cloudMul(p,cl),d),1.);}`;
 const STRIPES=`vec3 cliff(vec3 q,int cl,float d,ivec2 c){q=fog(cloudMul(q,cl),d);vec3 q2=mulPix(q,vec3(.88,.88,.92));int yd=int(u_pp.w)-1-int(gl_FragCoord.y);
@@ -116,7 +116,7 @@ void main(){float d=v_d;if(d>FAR)discard;o_w=vec4(0.);
         float dep=mix(mix(w0?fl.z:0.,w1?f1.z:0.,fr.x),mix(w2?f2.z:0.,w3?f3.z:0.,fr.x),fr.y);
         uvec4 src=w0?inf:w1?i1:w2?i2:i3;ivec2 s4=ivec2(floor(wp*rs));
         p=freshColor(wp,dep,int(src.r),int(src.g),BAY[((s4.y&3)<<2)|(s4.x&3)],rs);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
-        o=vec4(fog(cloudMul(p,cl),d),1.);o_w=winfo(freshKind(int(src.r),int(src.g)),lv);return;}
+        o=vec4(fog(cloudMul(p,cl),d),1.);o_w=winfo(g_pad&&u_rules==1?0:freshKind(int(src.r),int(src.g)),lv);return;}
       else if(w0){ // the part of a water square above the water line: shaded as the bank around it (below)
         float bh=-99.;if(!w1&&b>bh){bh=b;bank=t+ivec2(1,0);}if(!w2&&c>bh){bh=c;bank=t+ivec2(0,1);}if(!w3&&e>bh){bh=e;bank=t+ivec2(1,1);}}}}
   if((inf.a&3u)!=0u){
@@ -166,7 +166,27 @@ const PTS_FS=HEAD+`in vec4 v_c;out vec4 o;void main(){o=v_c;}`;
 // what its mirrored view meets, else the sky at the mirrored height (where the frame shows it there, else its colour
 // without clouds), wavering in short runs (more on running water and the sea)
 const gf=(v:number)=>v.toFixed(4);
-const SSR_FS=HEAD+COMMON+`uniform sampler2D u_col,u_win,u_dep;uniform vec4 u_pp;uniform vec3 u_cz,u_SKYT,u_SKYH;uniform int u_rq;out vec4 o;
+/** wavelets on the water, with the art rules (render/artrules.ts): the wind they drift with (world units a second);
+ *  how many screen pixels a cell is across (a wavelet is up to LEN of its cell long); the share of cells with one on
+ *  still water, the sea and running water; past FAR they thin out and lose their dark row; how fast each grows and
+ *  shrinks (cycles per step, 8 steps a second); how much of the mirror is left; the light row's share of the water's
+ *  light colour, the dark row's shade */
+export const WAVELET={WIND:[.15,.06],PX:9,LEN:.3,STILL:.3,SEA:.3,FLOW:.2,FAR:70,LIFE:.035,MIRROR:.82,LIGHT:.45,DARK:.93};
+// With the art rules (render/artrules.ts) the water is a little less of a mirror, and wavelets break it up: short
+// dashes level across the screen, each a light row (its far side, catching the sky) over a dark one (its near side,
+// showing the water's own colour), anchored to places on the water (cells sized to look about the same on screen at
+// any distance; the whole field drifting with the wind) so they stay put as you turn. Each grows and then shrinks
+// away (it collapses, it doesn't fade), stepping 8 times a second; fewer far off, and only the light row there
+const SSR_FS=HEAD+COMMON+`uniform sampler2D u_col,u_win,u_dep;uniform vec4 u_pp,u_fr;uniform vec3 u_cz,u_SKYT,u_SKYH,u_FW[4];uniform int u_rq,u_rules;uniform vec2 u_cxy;uniform float u_t;out vec4 o;
+// a wavelet at a water pixel d ahead, lat to the side, h below the eye: 1 its light row, -1 its dark row, else 0
+int wavelet(float d,float lat,float h,float f,int kind){
+  vec2 wp=u_cxy+u_fr.xy*d+u_fr.zw*lat-vec2(${WAVELET.WIND.map(gf).join(',')})*u_t;
+  float sz=exp2(clamp(floor(log2(${gf(WAVELET.PX)}*d/f)+.5),-2.,3.));ivec2 cl=ivec2(floor(wp/sz));int band=int(log2(sz))+4;
+  float r=h32(cl.x,cl.y,90+band),dens=(kind==${MIRROR.STILL}?${gf(WAVELET.STILL)}:kind==${MIRROR.SEA}?${gf(WAVELET.SEA)}:${gf(WAVELET.FLOW)})*clamp(1.6-d/${gf(WAVELET.FAR)},.25,1.);
+  if(r>=dens)return 0;
+  vec2 rel=wp-(vec2(cl)+.3+.4*vec2(h32(cl.x,cl.y,91),h32(cl.x,cl.y,92)))*sz;float along=abs(dot(rel,u_fr.zw)),across=dot(rel,u_fr.xy),rw=d*d/(h*f);
+  float ph=fract(floor(u_t*8.)*${gf(WAVELET.LIFE)}+r*13.7),len=floor(min(ph,1.-ph)*8.+.999)*.25*sz*${gf(WAVELET.LEN)};
+  if(along>=len)return 0;if(across>=0.&&across<rw)return 1;if(across<0.&&across>=-rw&&d<${gf(WAVELET.FAR)})return -1;return 0;}
 float lin(float z){float n=u_cz.y,fa=u_cz.z;return 2.*fa*n/((fa+n)-(z*2.-1.)*(fa-n));}
 ivec2 at(int x,int yd){return ivec2(x,int(u_pp.w)-1-yd);}
 void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=int(u_pp.w)-1-p.y;vec3 c=texelFetch(u_col,p,0).rgb;
@@ -183,6 +203,9 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=int(u_pp.w)-1-p.y;vec3 c
     if(ym>=0&&texelFetch(u_dep,at(xs,ym),0).r>=1.)rc=texelFetch(u_col,at(xs,ym),0).rgb;
     else rc=floor(mix(u_SKYH,u_SKYT,clamp((hz-float(ym))/(u_pp.w*.5),0.,1.))*255.+.5)/255.;}
   float g=1.-min(1.,a/f/${gf(MIRROR.FLAT_TAN)}),k=(${gf(MIRROR.K_DOWN)}+${gf(MIRROR.K_FLAT-MIRROR.K_DOWN)}*g*g)*(kind==${MIRROR.SEA}?${gf(MIRROR.K_SEA)}:kind==${MIRROR.FLOW}?${gf(MIRROR.K_FLOW)}:1.);
+  if(u_rules==1){int wv=wavelet(dw,(float(x)+.5-u_pp.z*.5)/f*dw,h,f,kind);k*=${gf(WAVELET.MIRROR)};
+    if(wv==1){o=vec4(mixPix(mixPix(c,mulPix(rc,tint),k),u_FW[2],${gf(WAVELET.LIGHT)}),1.);return;}
+    if(wv==-1){o=vec4(mulPix(mixPix(c,mulPix(rc,tint),k*.2),vec3(${gf(WAVELET.DARK)})),1.);return;}}
   o=vec4(mixPix(c,mulPix(rc,tint),k),1.);}`;
 
 let P_sky:Program,P_top:Program,P_wall:Program,P_gnd:Program,P_bb:Program,P_model:Program,P_pts:Program,P_ssr:Program,ready=false;
@@ -328,7 +351,7 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,T.colB);gl.uniform1i(P_ssr.u.u_col,0);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,T.winfo);gl.uniform1i(P_ssr.u.u_win,1);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,T.depth);gl.uniform1i(P_ssr.u.u_dep,2);
-  gl.uniform3fv(P_ssr.u.u_SKYT,rgbOfHex(SKYT));gl.uniform1i(P_ssr.u.u_rq,Math.floor(t*6));gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.uniform3fv(P_ssr.u.u_SKYT,rgbOfHex(SKYT));gl.uniform1i(P_ssr.u.u_rq,Math.floor(t*6));gl.uniform2f(P_ssr.u.u_cxy,cam.x,cam.y);gl.drawArrays(gl.TRIANGLES,0,3);
   // map overlays (close view): on top of everything
   if(overlay&&overlay.length){const v=new Float32Array(overlay.length/6*7);
     for(let i=0,j=0;i<overlay.length;i+=6,j+=7){v[j]=overlay[i];v[j+1]=overlay[i+1];v[j+2]=1;v[j+3]=overlay[i+2];v[j+4]=overlay[i+3];v[j+5]=overlay[i+4];v[j+6]=overlay[i+5];}

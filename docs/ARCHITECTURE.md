@@ -432,9 +432,16 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 
 ## Art rules on water (showcase only, behind `__SHOWCASE__`)
 
-A before-and-after for the art rules (docs/DESIGN.md, combat feel) on running water, GL renderer only.
-- `render/artrules.ts`: the switch (`art.rules`, off by default) and the water's ramp (`FALL_RAMP`: dark edge, main,
-  light, white core). A showcase view with `rules: true` (app/showcase.ts) turns it on; any other view, off.
+The art rules (docs/DESIGN.md, combat feel) on water in first person, GL renderer only so far.
+- `render/artrules.ts`: the switch (`art.rules`: on in the showcase, off in the game) and the water's ramp
+  (`FALL_RAMP`: dark edge, main, light, white core). The showcase's "Art rules" button (`#artBtn`, app/showcase.ts)
+  flips it, to compare.
+- `render/gl/fpvgl.ts` `SSR_FS`: with the rules, the reflection is weaker (`WAVELET.MIRROR`) and `wavelet()` breaks it
+  up: a pixel's place on the water (from its row and column; `u_cxy` the camera) falls in a cell sized by `WAVELET.PX`
+  screen pixels at that distance (a power of two, so the cells nest), a share of cells hold a wavelet (by kind of
+  water, thinning past `FAR`), and a wavelet is a dash level across the screen, one row thick at any distance (a
+  row's depth there is d²/(h·f)): the row beyond its centre light, the row before it dark and unmirrored. Lily pads
+  (`g_pad`, set by `freshColor`) write no mirror kind.
 - `render/gl/glsl.ts`: with the uniform `u_rules` set (render/gl/core.ts), a falls' face is drawn by `fallRules`
   instead of `fallColor` (render/gl/fpvgl.ts passes the face's foot and lip), and foam in `freshFx` is dashes along
   the current's lanes instead of specks. `ramp4` picks a band of the ramp and dithers only within a band's edge. A

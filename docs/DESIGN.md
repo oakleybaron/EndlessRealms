@@ -479,10 +479,12 @@ with an old lighthouse, and villages outside the walls).
 - **Art rules** (from codixel and pixel-vfx-codex): one light direction; few colours in bands, dither only where
   bands meet and never random grain; outlines take their colour from the sprite; effects are a few big shapes and
   10–40 crisp particles; impacts are biggest in their first frames; things collapse rather than fade.
-  Tried first on running water (showcase only, the views marked "art rules", GL renderer): a falls' sheet in lanes
-  that keep their tone, white heads speeding up as they drop with tails breaking into dashes, a white churn at the
-  foot, all from one hue-shifted ramp of four colours; foam as dashes carried along the current; spray and droplets
-  at the foot of falls. Waiting on the director before it replaces the current water or spreads to other things.
+  Tried first on water in first person (showcase only, GL renderer; the "Art rules" button switches them off to
+  compare): a falls' sheet in lanes that keep their tone, white heads speeding up as they drop with tails breaking
+  into dashes, a white churn at the foot, all from one hue-shifted ramp of four colours; foam as dashes carried along
+  the current; spray and droplets at the foot of falls (approved by the director); the water a little less of a
+  mirror, broken up by wavelets: short level dashes, a light row over a dark one, that grow and shrink away and drift
+  with the wind; lily pads not mirrored. Next: the CPU renderer, then the game build.
 
 ## Open questions
 
