@@ -4,7 +4,7 @@
 import { BAY, abgr, mixPix, mulPix } from '../../core/color';
 import { h32 } from '../../core/noise';
 import { FRESH, FRESH_BED, BED, freshBand } from '../../world/palette';
-import { FALL_RAMP, FW as STEP, FALLS, FOAM_DASH, FOAM_LUMPS, SWELL, NT, waterNoise, SEA_OPEN, SEA_SHALLOW, SEA_FOAM, BREAKERS as BK } from '../artrules';
+import { FALL_RAMP, FW as STEP, FALLS, FOAM_DASH, FOAM_LUMPS, SWELL, NT, waterNoise, SEA_OPEN, SEA_SHALLOW, SEA_FOAM, BREAKERS as BK, WET } from '../artrules';
 
 const FW = FALL_RAMP.map(abgr), FR = FRESH.map(abgr), BEDW = BED.map(b => abgr(b[0]));
 const FRL = abgr(0xd3e4e2), WHITE = abgr(0xffffff), PEBBLE = abgr(0xdbd9cc);
@@ -122,13 +122,30 @@ export function seaRules(x: number, y: number, depth: number, wn: number, gx: nu
   foam.on = false; const bay = BAY[((Math.floor(y * res) & 3) << 2) | (Math.floor(x * res) & 3)];
   const ph = wn + ring, f = ph - Math.floor(ph), wave = Math.floor(ph), l = Math.hypot(gx, gy), nx = l > 1e-4 ? gx / l : 1, ny = l > 1e-4 ? gy / l : 0, u = -x * ny + y * nx;
   const lift = f < .035 ? 1 : f > .86 ? -.8 : 0;
-  const c = depth < BK.SHALLOW ? ramp5(SS, (1 - depth / BK.SHALLOW) * 4.2 + lift * .6, bay) : ramp5(SO, 4 - (depth - BK.SHALLOW) / BK.DEEP * 4 + lift, bay);
+  const sh = 1 - depth / BK.SHALLOW, c = depth < BK.SHALLOW ? ramp5(SS, sh * sh * 4.2 + lift * .6, bay) : ramp5(SO, 2.6 - (depth - BK.SHALLOW) / BK.DEEP * 2.6 + lift, bay);
   if (depth < BK.BREAK) {
     const hl = h32(Math.floor(u / BK.LUMP), wave, 91), k = 1 - depth / BK.BREAK, wf = BK.FOAM * k * (.55 + .9 * hl) * (near ? 1 : .8);
-    if (f < wf) { foam.on = true; const q = f / wf + (bay - .5) * .25; return q < .35 ? SF[3] : q < .7 ? SF[2] : SF[1]; }
+    const fc = 1 - f;
+    if (f < wf || fc < BK.FACE * .3 * k * (.6 + .8 * hl)) { foam.on = true; const q = (f < wf ? f / wf : 0) + (bay - .5) * .25; return q < .35 ? SF[3] : q < .7 ? SF[2] : SF[1]; }
+    if (fc < BK.FACE) { const q = fc / BK.FACE; return q < .55 ? SS[3] : q < .8 ? SS[1] : SS[0]; } // the face below the foam
     if (near && f < wf + BK.LACE * k) { const a = (f - wf) / (BK.LACE * k), dr = Math.floor(f * res * 2.5), dl = Math.floor((x * ax + y * ay) * res * .16 + h32(dr, wave, 94) * 7);
       if (h32(dl, dr + wave * 97, 92) > .5 + a * .5) { foam.on = true; return h32(dl, dr, 93) > .5 ? SF[2] : SF[1]; } }
   }
   if (depth < BK.SWASH && f < .12) { foam.on = true; return mixPix(SF[2], c, f / .12); }
   return c;
+}
+/** how high the sea stands (the GL view's waveZ): f the wave phase's fraction (0 at the crest), depth */
+export function waveZ(f: number, depth: number) {
+  const A = depth > BK.BREAK ? BK.BUILD + (BK.SWELL - BK.BUILD) * Math.min(1, (depth - BK.BREAK) / 5) : BK.BUILD * Math.pow(depth / BK.BREAK, .8);
+  const k = f < BK.BACK ? 1 - f / BK.BACK : f > 1 - BK.FACE ? (f - 1 + BK.FACE) / BK.FACE : 0; return A * k * k;
+}
+const WETC = WET.WET, DAMPC = WET.DAMP, SHEET = mixPix(SS[4], SF[2], .35);
+/** the beach after each wave (the GL view's, render/artrules.ts WET): p the sand's colour at (x, y), up how far from
+ *  the water, wn the nearest sea square's wave phase, ring the clock's (time × .3) */
+export function wetSand(p: number, x: number, y: number, up: number, wn: number, ring: number) {
+  const bay = BAY[((Math.floor(y * 8) & 3) << 2) | (Math.floor(x * 8) & 3)], ph = wn + ring, f = ph - Math.floor(ph);
+  const R = WET.REACH * (.45 + .55 * h32(Math.floor((x + y) / WET.LUMP), Math.floor(ph), 95)), run = f < WET.RUN ? Math.sin(f / WET.RUN * Math.PI) * R : 0;
+  if (up < run) return run - up < .18 ? SF[3] : SHEET;
+  const w = (up < R ? 1 - clamp01((f - WET.RUN * .5) / (1 - WET.RUN * .5)) : 0) + clamp01(1 - up / WET.DAMP_D) * .8, wb = w * 2 + (bay - .5) * .5;
+  return wb > 1.25 ? mulPix(p, WETC[0], WETC[1], WETC[2]) : wb > .55 ? mulPix(p, DAMPC[0], DAMPC[1], DAMPC[2]) : p;
 }

@@ -24,7 +24,8 @@ import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/str
 import {L3,LXY} from '../../world/sun';
 import {dX,ringCell} from '../../world/shape';
 import {art,SWELL,FALL_RAMP,FW} from '../artrules';
-import {fallLane,fallAt,fallRes,freshRules,swellRow,swellAt,pad,seaRules,foam} from './water';
+import {fallLane,fallAt,fallRes,freshRules,swellRow,swellAt,pad,seaRules,foam,waveZ,wetSand} from './water';
+import {WET} from '../artrules';
 
 // ════════════════════════════════ FIRST-PERSON VIEW
 const FAR=420,TREE_R=150,BUILD_R=130,HEDGE_R=60,T0=.35,OFF=1<<22;
@@ -144,7 +145,7 @@ export function renderFPV(overlay=null){
       if(ch===null){tt+=step;continue;}
       const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx,tp=ch.top[ci],sdc=ch.side[ci],near=tt<TREE_R&&!(sdc===10&&tt>HEDGE_R),bld=sdc>=8&&sdc<10&&tp>=0;
       let z,p,water=false,steep=false,smooth=false,fall=false,fgx=0,fgy=0,flo=0,fhi=0; // (fall…fhi: a near falls, its slope, foot and lip)
-      if(tp<0||(near&&ch.gnd[ci]<0)){water=true;z=0;}
+      if(tp<0||(near&&ch.gnd[ci]<0)){water=true;z=art.rules?waveZ((((ch.wn[ci]+ring)%1)+1)%1,-Math.min(tp,ch.gnd[ci])):0;} // (the art rules: the sea stands up in waves)
       else if(bld&&tt<BUILD_R){z=ch.gnd[ci];p=FOUND;}
       else if(!near||bld){z=tp;p=ch.col[ci];}
       else{ // close range: smooth ground (continuous across chunk borders), dithered sub-cell colour, fine texture
@@ -162,6 +163,11 @@ export function renderFPV(overlay=null){
           if(nx>=0&&ny>=0&&nx<CS&&ny<CS)cj=(ny<<CSH)|nx;else{const q=chunkAt(ix-OFF+(nx-lx),iy-OFF+(ny-ly));if(q){cc=q;cj=((ny&CM)<<CSH)|(nx&CM);}}}
         p=cc.gcol[cj];if(!p||cc.gnd[cj]<0||(cc.side[cj]>=8&&cc.side[cj]<10))p=ch.gcol[ci]||ch.col[ci];
         if(tt<55){const sub=tt<9?16:8,hq=h32((px*sub)|0,(py*sub)|0,5);const kf=.9+hq*.1;p=mulPix(p,kf,kf,kf);}
+        if(art.rules&&z<WET.HIGH&&tt<70){ // the beach after each wave (render/cpu/water.ts wetSand): the nearest sea square's waves
+          let bd=99,wn=0;const F=WET.FIND,wx=ix-OFF,wy=iy-OFF;
+          for(let dy=-F;dy<=F;dy++)for(let dx=-F;dx<=F;dx++){const q=chunkAt(wx+dx,wy+dy);if(!q)continue;const j=(((wy+dy)&CM)<<CSH)|((wx+dx)&CM);if(q.top[j]>=0)continue;
+            const ox=dx+.5-fxr,oy=dy+.5-fyr,dd=ox*ox+oy*oy;if(dd<bd){bd=dd;wn=q.wn[j];}}
+          if(bd<99)p=wetSand(p,px-OFF,py-OFF,Math.max(Math.sqrt(bd)-.5,0),wn,ring);}
       }
       if(water){
         const fw=ch.wf[ci],b=fw&7,hh=ch.wh[ci],depth=-Math.min(tp,ch.gnd[ci]);

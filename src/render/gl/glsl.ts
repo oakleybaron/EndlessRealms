@@ -53,12 +53,21 @@ vec3 waterColor(int f,int hh,float depth,float wn,ivec2 c,bool lanes){
 }
 `;
 
+/** a number for GLSL: always with a decimal point, so a whole number isn't read as an int */
+const fx=(v:number)=>v.toFixed(4);
+// how high the sea stands at a place (render/artrules.ts BREAKERS): f the wave phase's fraction (0 at the crest), depth
+export const WAVEZ = `
+float waveZ(float f,float depth){
+  float A=depth>${fx(BK.BREAK)}?mix(${fx(BK.BUILD)},${fx(BK.SWELL)},clamp((depth-${fx(BK.BREAK)})/5.,0.,1.)):${fx(BK.BUILD)}*pow(depth/${fx(BK.BREAK)},.8);
+  float k=f<${fx(BK.BACK)}?1.-f/${fx(BK.BACK)}:f>1.-${fx(BK.FACE)}?(f-1.+${fx(BK.FACE)})/${fx(BK.FACE)}:0.;return A*k*k;}
+`;
 // the sea by the art rules, after the director's beach reference (render/artrules.ts BREAKERS): p the world position,
 // depth there, wn the wave phase and gw its slope (crests run across it), res pixels a unit, near: drawn up close (the
 // lace only there), across: the screen's sideways direction on the ground (the lace's dashes lie level on screen). Sets g_foam where it drew foam (not mirrored). Bands from the reference's ramps, ordered
 // dither only where two meet
 export const SEAW = `
 uniform vec3 u_SEAO[5],u_SEAS[5],u_SEAF[4];
+`+WAVEZ+`
 bool g_foam=false;
 vec3 ramp5o(float e,float bay){e=clamp(e,0.,4.);float k=floor(e+.5),f=e+.5-k;if(f<.14&&bay<.5-f*3.5)k-=1.;else if(f>.86&&bay>.5+(1.-f)*3.5)k+=1.;return u_SEAO[int(clamp(k,0.,4.))];}
 vec3 ramp5s(float e,float bay){e=clamp(e,0.,4.);float k=floor(e+.5),f=e+.5-k;if(f<.14&&bay<.5-f*3.5)k-=1.;else if(f>.86&&bay>.5+(1.-f)*3.5)k+=1.;return u_SEAS[int(clamp(k,0.,4.))];}
@@ -68,11 +77,13 @@ vec3 seaRules(vec2 p,float depth,float wn,vec2 gw,float res,bool near,vec2 acros
   // the water's own colour: the shallows lighter as they get shallower, the open sea darker as it deepens; a light line
   // on each crest and a dark trough before it
   float lift=f<.035?1.:f>.86?-.8:0.;
-  vec3 c=depth<${BK.SHALLOW}.?ramp5s((1.-depth/${BK.SHALLOW}.)*4.2+lift*.6,bay):ramp5o(4.-(depth-${BK.SHALLOW}.)/${BK.DEEP}.*4.+lift,bay);
+  float sh=1.-depth/${BK.SHALLOW}.;vec3 c=depth<${BK.SHALLOW}.?ramp5s(sh*sh*4.2+lift*.6,bay):ramp5o(2.6-(depth-${BK.SHALLOW}.)/${BK.DEEP}.*2.6+lift,bay);
   if(depth<${BK.BREAK}){ // breaking: a band of foam at the crest, lumpy along it, white in front, grey behind
     int lump=int(floor(u/${BK.LUMP}));float hl=h32(lump,int(wave),91),k=1.-depth/${BK.BREAK};
-    float wf=${BK.FOAM}*k*(.55+.9*hl)*(near?1.:.8);
-    if(f<wf){g_foam=true;float q=f/wf+(bay-.5)*.25;return q<.35?u_SEAF[3]:q<.7?u_SEAF[2]:u_SEAF[1];}
+    float wf=${BK.FOAM}*k*(.55+.9*hl)*(near?1.:.8),fc=1.-f; // fc: how far down the face (shoreward of the crest)
+    if(f<wf||fc<${BK.FACE}*.3*k*(.6+.8*hl)){g_foam=true;float q=(f<wf?f/wf:0.)+(bay-.5)*.25;return q<.35?u_SEAF[3]:q<.7?u_SEAF[2]:u_SEAF[1];}
+    // the face below the foam: a wall of water, dark at its foot and lit through near its top
+    if(fc<${BK.FACE}){float q=fc/${BK.FACE};return q<.55?u_SEAS[3]:q<.8?u_SEAS[1]:u_SEAS[0];}
     // the lace it leaves: dashes along the crest, fewer as the wave passes
     if(near&&f<wf+${BK.LACE}*k){float a=(f-wf)/(${BK.LACE}*k);int dr=int(floor(f*res*2.5));int dl=int(floor(dot(p,across)*res*.16+h32(dr,int(wave),94)*7.));
       if(h32(dl,dr+int(wave)*97,92)>.5+a*.5){g_foam=true;return h32(dl,dr,93)>.5?u_SEAF[2]:u_SEAF[1];}}

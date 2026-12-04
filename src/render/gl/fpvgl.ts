@@ -6,8 +6,8 @@
 import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import type {Program} from './glutil';
-import {FRESHW,HEAD,COMMON,WATER,SEAW} from './glsl';
-import {SWELL,FALLS,FW} from '../artrules';
+import {FRESHW,HEAD,COMMON,WATER,SEAW,WAVEZ} from './glsl';
+import {SWELL,FALLS,FW,WET} from '../artrules';
 import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
 import type {NearMesh} from './nearchunk';
@@ -91,8 +91,11 @@ void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);float rise=v_f.x
   o=vec4(steep?cliff(u_FS[int(v_b.w)],cl,d,v_c):fog(cloudMul(v_col.rgb,cl),d),1.);}`;
 
 // ── smooth ground near the camera
-const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;out vec2 v_l;out vec2 v_rel;out float v_d;out float v_z;
-void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;gl_Position=projF(rel,max(a_h,0.));v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;v_z=max(a_h,0.);}`;
+// (with the art rules the sea stands up in waves, render/artrules.ts BREAKERS: the sea's corners rise by the wave there)
+const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;uniform sampler2D u_fl;uniform float u_ring;uniform int u_rules;out vec2 v_l;out vec2 v_rel;out float v_d;out float v_z;`+WAVEZ+`
+void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;float z=max(a_h,0.);
+  if(u_rules==1&&a_h<0.){float wn=texelFetch(u_fl,ivec2(l)+1,0).z;z=waveZ(fract(wn+u_ring),-a_h);}
+  gl_Position=projF(rel,z);v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;v_z=z;}`;
 const GROUND_FS=FS_HEAD+WATER+SEAW+FRESHW+WINFO+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[12];
 in vec2 v_l;in vec2 v_rel;in float v_d;in float v_z;layout(location=0) out vec4 o;`+STRIPES+`
 // near rock face (render/cpu/fpv.js CLIFF_SLOPE, STRATA): strata fixed in the world, the same from any distance
@@ -140,7 +143,18 @@ void main(){float d=v_d;if(d>FAR)discard;o_w=vec4(0.);
     if(d<55.){int sub=d<9.?16:8;ivec2 hc=u_oc*sub+ivec2(floor(v_l*float(sub)))+${OFF}*sub;float kf=.9+h32(hc.x,hc.y,5)*.1;p=mulPix(p,vec3(kf));}
     float a=fl.x,b=texelFetch(u_fl,t+ivec2(1,0),0).x,c=texelFetch(u_fl,t+ivec2(0,1),0).x,e=texelFetch(u_fl,t+ivec2(1,1),0).x;
     vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x);
-    if(length(g)>${CLIFF_SLOPE.toFixed(2)}){const int SS[12]=int[12](${STEEP_SIDE.join(',')});o=vec4(rock(u_FS[inf.b<12u?SS[inf.b]:1],cl,d,wc),1.);return;}}
+    if(length(g)>${CLIFF_SLOPE.toFixed(2)}){const int SS[12]=int[12](${STEEP_SIDE.join(',')});o=vec4(rock(u_FS[inf.b<12u?SS[inf.b]:1],cl,d,wc),1.);return;}
+    if(u_rules==1&&v_z<${WET.HIGH}.&&d<70.){ // (render/artrules.ts WET) the beach: the waves' sheet runs up it, the sand it
+      // covered dark and drying; the waves taken from the nearest sea square, the distance from it standing for how
+      // far up the beach this is
+      float wn=0.,bd=99.;for(int dy=-${WET.FIND};dy<=${WET.FIND};dy++)for(int dx=-${WET.FIND};dx<=${WET.FIND};dx++){ivec2 s2=clamp(t+ivec2(dx,dy),ivec2(0),ivec2(65));
+        if((texelFetch(u_inf,s2,0).a&3u)!=0u){vec2 o2=vec2(dx,dy)+.5-fr;float dd=dot(o2,o2);if(dd<bd){bd=dd;wn=texelFetch(u_fl,s2,0).z;}}}
+      if(bd<99.){vec2 wp=vec2(u_oc)+v_l;ivec2 s8=ivec2(floor(wp*8.));float bay=BAY[((s8.y&3)<<2)|(s8.x&3)],up=max(sqrt(bd)-.5,0.);
+        float ph=wn+u_ring,f=fract(ph),R=${WET.REACH}*(.45+.55*h32(int(floor((wp.x+wp.y)/${WET.LUMP}.)),int(floor(ph)),95));
+        float run=f<${WET.RUN}?sin(f/${WET.RUN}*3.1416)*R:0.;
+        if(up<run)p=run-up<.18?u_SEAF[3]:mixPix(u_SEAS[4],u_SEAF[2],.35); // the sheet, a white line at its front
+        else{float w=(up<R?1.-clamp((f-${WET.RUN}*.5)/(1.-${WET.RUN}*.5),0.,1.):0.)+clamp(1.-up/${WET.DAMP_D},0.,1.)*.8,wb=w*2.+(bay-.5)*.5;
+          if(wb>1.25)p=mulPix(p,vec3(${WET.WET.join(',')}));else if(wb>.55)p=mulPix(p,vec3(${WET.DAMP.join(',')}));}}}}
   o=vec4(fog(cloudMul(p,cl),d),1.);}`;
 
 // ── billboards (trees, hedges, tufts): instance = chunk-local x,y, ground, height + atlas rect

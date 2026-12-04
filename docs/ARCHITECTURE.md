@@ -452,6 +452,12 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   interpolated across the square so crests are lines; the phase plus the clock's ring brings each crest shoreward.
   Foam writes no mirror kind (`g_foam`, `foam.on`). The lace's dashes lie along the camera's sideways direction so
   they read level on screen. Far squares (box tops) use the square's own values and no lace.
+- Waves have height: the near ground mesh's sea corners rise by `waveZ` (render/gl/glsl.ts `WAVEZ`, read in
+  `GROUND_VS` from the wave phase in `u_fl`; render/cpu/water.ts `waveZ` per square in the CPU march), so a crest
+  hides the water behind it. Far box tops stay flat.
+- The beach (`WET`): low land within `FIND` squares of the sea takes the nearest sea square's wave phase; its distance
+  from that square stands for how far up the beach it is; the sheet, then wet and damp shades that dry over the wave.
+- `__SHOWCASE__` is defined for the worker build too (build.mjs), for world-generation trials such as `TREE_AGE`.
 - `render/spray.ts`: finds falls' feet near you every half second from the loaded chunks (neighbouring fresh-water
   squares whose levels differ by more than `CLIFF_SLOPE`), and keeps a fixed pool of mist puffs (`mistSprite`,
   render/cpu/sprites.js, the smoke's dithered puff in the water's ramp) and droplets; render/people.ts draws them,

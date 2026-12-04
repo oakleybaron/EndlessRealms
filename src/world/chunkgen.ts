@@ -15,13 +15,21 @@ import {waterAt} from './water';
 import {buildingsNear,roadsIn,houseOf,BLD_FLAG,MODEL} from './edits';
 import {builtNear} from './lairs';
 
-declare const __ADVENTURE__:boolean;
+declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 let genCount=0;
 const CHAMFER=[[[-1,0,1],[0,-1,1],[-1,-1,1.41],[1,-1,1.41]],[[1,0,1],[0,1,1],[1,1,1.41],[-1,1,1.41]]];
 /** a cobblestone square: grey setts of a few shades, a darker one here and there (snow: white with grey showing) */
 function cobble(x:number,y:number,snowy:boolean){const q=h32(x,y,58),s=h32(x>>1,y,59);
   if(snowy)return q<.2?0xb8b6ae:0xdcdcd4;
   return q<.12?0x6f6b62:mix(s<.5?0x8e897e:0x9c978b,q<.5?0x837e73:0xa8a397,.5);}
+/** (the showcase) a tree's size for its age: woods grow in stands of about the same age (old stands have more old
+ *  trees), and within a stand saplings, young trees, mature ones and the odd giant; TREE_AGE: each class's share at
+ *  an average stand and its height (a range, times the tree's own height), crowns widening a little less */
+export const TREE_AGE={SAPLING:[.1,.45,.62],YOUNG:[.28,.68,.9],MATURE:[.47,.92,1.14],GIANT:[.15,1.3,1.7],STAND:.02};
+function treeAge(tx:number,ty:number,hx:number,gy:number){
+  const stand=vn(tx*TREE_AGE.STAND+31,ty*TREE_AGE.STAND-17),r=h32(hx,gy,14),q=h32(hx,gy,15),A=TREE_AGE,old=(stand-.5)*.2;
+  const c=r<A.SAPLING[0]-old?A.SAPLING:r<A.SAPLING[0]+A.YOUNG[0]-old*1.5?A.YOUNG:r>1-A.GIANT[0]-old?A.GIANT:A.MATURE;
+  return c[1]+(c[2]-c[1])*q;}
 export function genChunk(cx,cy):Chunk{
   cx=wrapI(cx,RING_CHUNKS); // a globe's chunk is made for its one copy (world/shape.ts)
   // east–west frequencies of detail noise: on a globe, ones that repeat round the world (no seam)
@@ -283,7 +291,8 @@ export function genChunk(cx,cy):Chunk{
     if(pmT>.3&&Math.abs(height(tx+2,ty)-h)+Math.abs(height(tx,ty+2)-h)>3)continue;
     const t=tempAt(tx,ty),eff=t-h/230;if(h>46||(h>34&&hp>.2)||(eff<.3&&h>26))continue;
     const hs=h32(hx,gy,10),snowyT=eff<.3,conif=snowyT||h32(hx,gy,11)<clamp(.3+(.56-eff)*2.2+h/90,0,1);
-    const small=stT>.45,rr=(small?1.1+hs*.4:conif?1.6+hs*.9:2.1+hs*1.0)*TREE_W,th=(small?3.4+hs*1.6:conif?6+hs*4.5:4.2+hs*2.6)*TREE_H;
+    const small=stT>.45;let rr=(small?1.1+hs*.4:conif?1.6+hs*.9:2.1+hs*1.0)*TREE_W,th=(small?3.4+hs*1.6:conif?6+hs*4.5:4.2+hs*2.6)*TREE_H;
+    if(__SHOWCASE__){const m=treeAge(tx,ty,hx,gy);th*=m;rr*=Math.pow(m,.8);} // (the showcase: trees of every age, TREE_AGE)
     let tc;
     if(conif)tc=CONIF[(hs*3)|0];
     else{const a=autumnAt(tx,ty),q=h32(hx,gy,12);tc=q<a*.55?AUT[(q*7)%4|0]:DECID[(hs*3)|0];}
@@ -307,7 +316,7 @@ export function genChunk(cx,cy):Chunk{
       if(top[c]<tz&&top[c]>=0)shd[c]=Math.min(shd[c],d>.8?.84:.72);
     }
   }
-  for(let i=0;i<hedgeTrees.length;i+=4){const tx=hedgeTrees[i],ty=hedgeTrees[i+1],h=hedgeTrees[i+2],q=hedgeTrees[i+3],rr=(2.2+q*.8)*TREE_W,th=(4.6+q*2)*TREE_H,tc=DECID[(q*3)|0],R2=Math.ceil(rr);
+  for(let i=0;i<hedgeTrees.length;i+=4){const tx=hedgeTrees[i],ty=hedgeTrees[i+1],h=hedgeTrees[i+2],q=hedgeTrees[i+3],hm=__SHOWCASE__?.8+h32(tx|0,ty|0,16)*.5:1,rr=(2.2+q*.8)*TREE_W*Math.pow(hm,.8),th=(4.6+q*2)*TREE_H*hm,tc=DECID[(q*3)|0],R2=Math.ceil(rr);
     TR.push(tx,ty,h,1,th+TRUNK,rr,tc);
     for(let dy=-R2;dy<=R2;dy++)for(let dx=-R2;dx<=R2;dx++){const ix=Math.floor(tx)+dx,iy=Math.floor(ty)+dy,li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
       const ox=ix+.5-tx,oy=iy+.5-ty,d=Math.hypot(ox,oy)/rr;if(d>1)continue;const z=h+TRUNK+th*(Math.sqrt(1-d*d)*.55+.45),c=lj*CS+li;if(z<=top[c]||occ[c]===4)continue;

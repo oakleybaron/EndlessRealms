@@ -59,4 +59,14 @@ export const SEA_FOAM = [0xcac7c1, 0xd9dee1, 0xe4e8eb, 0xfafcfc];
  *  units long), white at its front and grey behind, and leaves a lace of dashes that thins out over LACE of a wave;
  *  the shallows take their own colours from SHALLOW units deep, the open sea darkening over DEEP units more; at the
  *  water's edge (SWASH deep) a sheet of foam runs up as each wave arrives */
-export const BREAKERS = { BREAK: 2.4, FOAM: .2, LUMP: 1.6, LACE: .4, SHALLOW: 3, DEEP: 10, SWASH: .35 };
+export const BREAKERS = { BREAK: 2.4, FOAM: .2, LUMP: 1.6, LACE: .4, SHALLOW: 3, DEEP: 10, SWASH: .35,
+  /** the waves stand up off the water: a long back from the crest down to the trough (BACK of a wave), a steep face
+   *  (FACE of a wave) rising to it; SWELL units high out deep, building to BUILD where they break, then sinking away
+   *  toward the beach */
+  BACK: .45, FACE: .12, SWELL: .14, BUILD: 1 };
+/** the beach after each wave, as the reference: the wave's sheet runs up the sand for RUN of a wave (up to REACH units
+ *  from the water, how far varying wave to wave and along the shore in stretches of LUMP), then the sand it covered
+ *  stays dark and dries back to its colour over the rest of the wave; the sand right by the water (DAMP_D) stays damp.
+ *  Only sand lower than HIGH; FIND: how far (squares) the beach looks for the sea to take its waves from; WET, DAMP:
+ *  the wet and damp shades */
+export const WET = { REACH: 2.6, RUN: .22, LUMP: 3, DAMP_D: 1.1, HIGH: 1, FIND: 3, WET: [.85, .84, .86], DAMP: [.93, .925, .935] };
