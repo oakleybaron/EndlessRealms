@@ -1,0 +1,73 @@
+// input/gamepad.ts — a game controller, through the browser's Gamepad API ("standard" mapping: the Xbox and
+// PlayStation layouts; others get the same button numbers, best effort). Polled once a frame from main.ts; browsers
+// only report a controller after one of its buttons is pressed.
+//
+// First person: the left stick moves (click it to run, until you stop), the right stick looks. RT or RB cuts, LT or
+// LB holds the shield up, B dodges the way the left stick leans (back when it's centred), A jumps. Flying (D-pad up
+// to take off or land): A rises, B sinks. Y opens and closes your sheet, View (Back, Select) goes to the map.
+// The map: the left stick pans, the right stick turns it (left, right) and zooms (up, down, a step at a time), A
+// drops in at the middle of the screen, View walks again where you were.
+// Fight moves go through input.js's fpvHooks like the touch gestures do; walking through fpvCtl.pad, which
+// game/player.js reads beside the keys and the touch joystick; looking turns the view here.
+import { app } from '../app/state';
+import { enterFPV, enterMap } from '../app/modes';
+import { clamp } from '../core/math';
+import { JUMP, P, fpvCtl } from '../game/player';
+import { MC } from '../render/mapcam';
+import { DPR, S } from '../render/cpu/display';
+import { mapPan } from './mapControls';
+import { zoomStep } from './zoom';
+import { fpvHooks, pickView } from './input';
+import { say, setCruise, setFly } from '../ui/hud';
+
+/** dead zone; look speeds at full tilt (radians a second); how far a trigger counts as pressed; map pan speed (CSS
+ *  pixels a second), turn speed, and how often a held zoom steps */
+export const PAD = { DEAD: .18, YAW: 2.8, PITCH: 1.7, TRIGGER: .35, PAN: 420, TURN: 1.4, ZOOM_EVERY: .28 };
+const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13 };
+let was: boolean[] = [], zoomT = 0, blocking = false, announced = false;
+
+/** a stick past the dead zone, rescaled so it starts from nothing there, and curved for fine aim near the middle */
+function stick(x: number, y: number): [number, number] {
+  const m = Math.hypot(x, y); if (m < PAD.DEAD) return [0, 0];
+  const k = Math.min(1, (m - PAD.DEAD) / (1 - PAD.DEAD)), c = k * k / m; return [x * c, y * c];
+}
+function first(): Gamepad | null {
+  let list: (Gamepad | null)[] = [];
+  try { list = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch (_) { return null; } // (a page may not be allowed)
+  return list.find(g => g && g.connected && g.mapping === 'standard') ?? list.find(g => g && g.connected) ?? null;
+}
+
+export function pollPad(dt: number) {
+  const pad = fpvCtl.pad; pad.fwd = pad.strafe = pad.rise = 0;
+  const g = first(); if (!g) { was = []; return; }
+  if (!announced) { announced = true; say('Controller ready'); }
+  const btn = (i: number) => { const b = g.buttons[i]; return !!b && (b.pressed || b.value > PAD.TRIGGER); };
+  const now = g.buttons.map((_, i) => btn(i)), down = (i: number) => now[i] && !was[i];
+  const [lx, ly] = stick(g.axes[0] ?? 0, g.axes[1] ?? 0), [rx, ry] = stick(g.axes[2] ?? 0, g.axes[3] ?? 0);
+  if (app.atlas) { was = now; return; } // (the atlas has its own controls)
+
+  if (app.mode === 'fpv') {
+    pad.fwd = -ly; pad.strafe = lx;
+    if (down(B.L3)) pad.run = !pad.run; if (Math.hypot(lx, ly) < .1) pad.run = false;
+    P.yaw += rx * PAD.YAW * dt; P.pitch = clamp(P.pitch - ry * PAD.PITCH * dt, -.55, .55);
+    if (down(B.UP)) setFly(!P.fly);
+    if (P.fly) pad.rise = (now[B.A] ? 1 : 0) - (now[B.B] ? 1 : 0);
+    else {
+      if (down(B.A) && P.ground) { P.vz = JUMP; P.ground = false; }
+      if (down(B.RT) || down(B.RB)) fpvHooks.tap?.();
+      const shield = now[B.LT] || now[B.LB];
+      if (shield) { fpvHooks.hold?.(true); blocking = true; } else if (blocking) { fpvHooks.hold?.(false); blocking = false; }
+      if (down(B.B)) fpvHooks.flick?.(Math.abs(lx) > .4 && Math.abs(lx) > Math.abs(ly) ? Math.sign(lx) : 0);
+    }
+    if (down(B.Y)) fpvHooks.sheet?.();
+    if (down(B.VIEW)) enterMap();
+  } else {
+    if (lx || ly) { setCruise(false); const sp = PAD.PAN * dt / (S / DPR); mapPan(-lx * sp, -ly * sp); }
+    MC.a -= rx * PAD.TURN * dt;
+    if (Math.abs(ry) > .5) { if ((zoomT -= dt) <= 0) { zoomStep(ry < 0 ? 1 : -1); zoomT = PAD.ZOOM_EVERY; } } else zoomT = 0;
+    if (down(B.A)) { const hit = pickView(innerWidth / 2, innerHeight / 2); if (hit) { say('Dropping in'); enterFPV(hit[0], hit[1], true); } }
+    else if (down(B.VIEW) && P.placed) enterFPV(P.x, P.y, false);
+  }
+  was = now;
+}
+addEventListener('gamepaddisconnected', () => { announced = false; fpvCtl.pad.run = false; if (blocking) { fpvHooks.hold?.(false); blocking = false; } });

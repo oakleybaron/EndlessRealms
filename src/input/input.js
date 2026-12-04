@@ -18,12 +18,12 @@ export const mapHooks={tap:null,hover:null,key:null,paint:null};
 let painting=null;
 export function clearPointers(all){PTR.clear();if(all)mdrag=pinch=tap=null;}
 /** First person, for the fight (ui/hero.ts sets them): the right thumb's tap, hold (on, then off) and flick (-1 left,
- *  1 right, 0 back, down the screen), and the mouse buttons while the pointer is locked. While armed() (a fight is
- *  on) a touch's first FLICK_MS don't turn the view, so that a flick can dodge without swinging it round first. */
-export const fpvHooks={armed:null,tap:null,hold:null,flick:null,button:null};
+ *  1 right, 0 back, down the screen), the mouse buttons while the pointer is locked, and the sheet (a controller's
+ *  Y, input/gamepad.ts). A flick dodges only while armed() (a fight is on); the view it turned goes back. */
+export const fpvHooks={armed:null,tap:null,hold:null,flick:null,button:null,sheet:null};
 /** a tap: released this soon, moved this little (CSS px); a hold: this still for this long; a flick: released this
  *  soon after moving this far, this much more along one axis than the other */
-export const GESTURE={TAP_MS:240,TAP_PX:12,HOLD_MS:260,FLICK_MS:180,FLICK_PX:60,STRAIGHT:1.4};
+export const GESTURE={TAP_MS:240,TAP_PX:12,HOLD_MS:260,FLICK_MS:200,FLICK_PX:60,STRAIGHT:1.4};
 const look=(dx,dy)=>{P.yaw+=dx*(touchy?.0065:.004);P.pitch=clamp(P.pitch-dy*(touchy?.004:.0025),-.55,.55);};
 /** the world point under a CSS pixel in the map mode (overview or close view) */
 export function pickView(cssX,cssY){const bx=Math.floor(cssX*DPR/S),by=Math.floor(cssY*DPR/S);return app.close?pickPersp(bx,by):pickMap(bx,by,H);}
@@ -55,7 +55,7 @@ view.addEventListener('pointerdown',e=>{
   try{view.setPointerCapture(e.pointerId);}catch(_){}
   const p={id:e.pointerId,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY};PTR.set(e.pointerId,p);
   if(e.clientX<innerWidth*.45&&!fpvCtl.joy){fpvCtl.joy=p;showJoy();}
-  else if(!fpvCtl.look){fpvCtl.look=p;p.t0=performance.now();p.pend=fpvHooks.armed?.()?{dx:0,dy:0}:null;
+  else if(!fpvCtl.look){fpvCtl.look=p;p.t0=performance.now();p.yaw0=P.yaw;p.pitch0=P.pitch;
     p.hold=setTimeout(()=>{if(fpvCtl.look===p&&!p.moved&&fpvHooks.hold){p.held=true;fpvHooks.hold(true);}},GESTURE.HOLD_MS);}
   hint.classList.add('gone');});
 view.addEventListener('pointermove',e=>{
@@ -72,19 +72,17 @@ view.addEventListener('pointermove',e=>{
   const lp=fpvCtl.look;
   if(lp&&lp.id===e.pointerId&&!locked){const dx=e.clientX-lp.x,dy=e.clientY-lp.y;lp.x=e.clientX;lp.y=e.clientY;
     if(!lp.moved&&lp.t0&&Math.hypot(e.clientX-lp.x0,e.clientY-lp.y0)>GESTURE.TAP_PX){lp.moved=true;if(!lp.held)clearTimeout(lp.hold);}
-    // (held back while it may still be a flick; then all at once)
-    if(lp.pend&&performance.now()-lp.t0<GESTURE.FLICK_MS){lp.pend.dx+=dx;lp.pend.dy+=dy;}
-    else{if(lp.pend){look(lp.pend.dx,lp.pend.dy);lp.pend=null;}look(dx,dy);}}
+    look(dx,dy);}
   const p=PTR.get(e.pointerId);if(p){p.x=e.clientX;p.y=e.clientY;if(p===fpvCtl.joy)showJoy();}});
-/** the look touch ends: a tap, the end of a hold, or a flick (else the view takes what was held back) */
+/** the look touch ends: a tap, the end of a hold, or (in a fight) a flick, which puts the view back where it was */
 function endLook(p,e){
   clearTimeout(p.hold);if(!p.t0)return;
   if(p.held){fpvHooks.hold?.(false);return;}
   const dt=performance.now()-p.t0,dx=e.clientX-p.x0,dy=e.clientY-p.y0,ax=Math.abs(dx),ay=Math.abs(dy);
   if(!p.moved&&dt<GESTURE.TAP_MS){fpvHooks.tap?.();return;}
-  if(!p.pend)return;
-  const dir=dt>GESTURE.FLICK_MS*1.4||Math.hypot(dx,dy)<GESTURE.FLICK_PX?null:ax>=ay*GESTURE.STRAIGHT?Math.sign(dx):dy>=ax*GESTURE.STRAIGHT?0:null;
-  if(dir!==null&&e.type==='pointerup'&&fpvHooks.flick)fpvHooks.flick(dir);else look(p.pend.dx,p.pend.dy);}
+  if(e.type!=='pointerup'||!fpvHooks.flick||!fpvHooks.armed?.()||dt>GESTURE.FLICK_MS||Math.hypot(dx,dy)<GESTURE.FLICK_PX)return;
+  const dir=ax>=ay*GESTURE.STRAIGHT?Math.sign(dx):dy>=ax*GESTURE.STRAIGHT?0:null;
+  if(dir!==null){P.yaw=p.yaw0;P.pitch=p.pitch0;fpvHooks.flick(dir);}}
 const lift=e=>{
   if(app.mode==='map'){PTR.delete(e.pointerId);
     if(painting===e.pointerId){mapHooks.paint(null,'end');painting=null;mapGesture();return;}

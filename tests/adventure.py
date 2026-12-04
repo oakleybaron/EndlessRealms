@@ -6,6 +6,8 @@ python3 tests/adventure.py dist/showcase.html
   wolves, gaining XP and swordplay, and comes out alive; touch gestures drive it (tap cuts, hold blocks)
 - a flick dodges without turning the view; a slower drag, or any swipe out of a fight, only looks; standing still gets you beaten: you wake in a settlement, poorer
 - stat points from a level are spent from the sheet; walking into a settlement finds it once (XP by its size)
+- a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
+  sheet, View the map, A on the map drops in
 The clock is stepped by hand (window.__pause, __realm.step) so it doesn't depend on the machine's speed."""
 import os, sys
 from playwright.sync_api import sync_playwright
@@ -16,7 +18,7 @@ def check(ok, what):
     if not ok: fails.append(what)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True); pg = ctx.new_page()
+    browser = p.chromium.launch(); ctx = browser.new_context(viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True); pg = ctx.new_page()
     errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.goto("file://" + HTML + "#cpu"); pg.wait_for_function("window.__realm && document.getElementById('load').classList.contains('gone')", timeout=180000)
     J = lambda c, *a: pg.evaluate(c, list(a))
@@ -110,7 +112,36 @@ with sync_playwright() as p:
     pg.locator("#heroSheet button[data-raise=might]").click(); pg.wait_for_timeout(100)
     check(J("()=>window.__realm.adventure.hero.stats.might") == m0 + 1 and H()["points"] == 1, "a point spent on might from the sheet")
     check(J("()=>getComputedStyle(document.getElementById('weapon')).display") == "block", "the sword overlay is up in first person")
+    pg.locator("#heroBtn").click()
+
+    # 5. a controller (navigator.getGamepads stood in for): sticks walk and look, triggers cut and block, B dodges,
+    #    Y the sheet, View the map, and A on the map drops you in
+    J("""()=>{window.__pad={axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{connected:true,mapping:'standard',axes:window.__pad.axes,buttons:window.__pad.buttons}]})}""")
+    def padset(axes=None, press=()):
+        J("([a,p])=>{if(a)window.__pad.axes.splice(0,4,...a);window.__pad.buttons.forEach((b,i)=>{b.pressed=p.includes(i);b.value=p.includes(i)?1:0})}", axes, list(press))
+    def steps(n):
+        for _ in range(n): J("()=>window.__realm.step(1/30)")
+    where = lambda: J("()=>{const P=window.__realm.P;return [P.x,P.y,P.yaw]}")
+    J("()=>{window.__realm.adventure.hero.stamina=100;window.__realm.adventure.fight.since=0}")
+    a = where(); padset([0, -1, 0, 0]); steps(15); b = where()
+    check(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** .5 > 1, "the left stick walks")
+    padset([0, 0, 1, 0]); steps(10); c = where(); padset([0, 0, 0, 0])
+    check(c[2] - b[2] > .5, f"the right stick looks round ({c[2] - b[2]:.2f})")
+    padset(press=[7]); steps(1); sw = J("()=>window.__realm.adventure.fight.swing"); padset(); steps(20)
+    check(sw > 0, "RT cuts")
+    padset(press=[6]); steps(2); bl = J("()=>window.__realm.adventure.fight.blocking"); padset(); steps(1)
+    check(bl and not J("()=>window.__realm.adventure.fight.blocking"), "LT holds the shield up, letting go lowers it")
+    a = where(); padset([-1, 0, 0, 0], [1]); steps(1); padset([0, 0, 0, 0]); steps(10); b = where()
+    check(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** .5 > 2, "B dodges the way the stick leans")
+    padset(press=[3]); steps(1); padset(); steps(1)
+    check(J("()=>!document.getElementById('heroSheet').hidden"), "Y opens the sheet")
+    padset(press=[3]); steps(1); padset(); steps(1)
+    padset(press=[8]); steps(1); padset(); steps(1)
+    check(J("()=>window.__realm.mode") == "map", "View goes to the map")
+    padset(press=[0]); steps(1); padset(); steps(1)
+    check(J("()=>window.__realm.mode") == "fpv", "A on the map drops in")
     check(not errors, f"no page errors {errors[:2]}")
-    b.close()
+    browser.close()
 print("ADVENTURE OK" if not fails else f"ADVENTURE FAILED: {len(fails)}")
 sys.exit(1 if fails else 0)

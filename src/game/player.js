@@ -13,19 +13,21 @@ export const P={x:0,y:0,z:0,vz:0,ground:true,fly:false,bob:0,bobA:0,dip:0,yaw:0,
 export function treeHit(x,y){const cx=Math.floor(x)>>CSH,cy=Math.floor(y)>>CSH;
   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const ch=chunks.get(ck(cx+i,cy+j));if(!ch)continue;const T=ch.trees;for(let k=0;k<T.length;k+=7){const dx=dX(T[k]-x),dy=T[k+1]-y;if(dx*dx+dy*dy<.42)return true;}}
   return false;}
-export const fpvCtl={btnUp:0,btnDn:0,flySpeed:14,joy:null,look:null};
+/** on-screen buttons, fly speed, the touch joystick and look pointers, and a game controller's walking (input/gamepad.ts) */
+export const fpvCtl={btnUp:0,btnDn:0,flySpeed:14,joy:null,look:null,pad:{fwd:0,strafe:0,run:false,rise:0}};
 export function updateFPV(dt){
   updateShips(dt,P.x,P.y,70,400);
   let fwd=0,strafe=0,turn=0;
   if(keys.has('KeyW')||keys.has('ArrowUp'))fwd+=1;if(keys.has('KeyS')||keys.has('ArrowDown'))fwd-=1;
   if(keys.has('KeyA'))strafe-=1;if(keys.has('KeyD'))strafe+=1;if(keys.has('ArrowLeft'))turn-=1;if(keys.has('ArrowRight'))turn+=1;
   if(fpvCtl.joy){const jx=clamp((fpvCtl.joy.x-fpvCtl.joy.x0)/44,-1,1),jy=clamp((fpvCtl.joy.y-fpvCtl.joy.y0)/44,-1,1);if(Math.hypot(jx,jy)>.15){fwd-=jy;strafe+=jx;}}
+  fwd+=fpvCtl.pad.fwd;strafe+=fpvCtl.pad.strafe;
   P.yaw+=turn*1.8*dt;
-  const run=keys.has('ShiftLeft')||keys.has('ShiftRight');
+  const run=keys.has('ShiftLeft')||keys.has('ShiftRight')||fpvCtl.pad.run;
   const fx=Math.cos(P.yaw),fy=Math.sin(P.yaw),rx=-fy,ry=fx;
   let mx=fx*fwd+rx*strafe,my=fy*fwd+ry*strafe;const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml;}
   if(P.fly){
-    const sp=fpvCtl.flySpeed;P.x+=mx*sp*dt;P.y+=my*sp*dt;let vert=fpvCtl.btnUp-fpvCtl.btnDn;if(keys.has('Space'))vert+=1;if(run)vert-=1;
+    const sp=fpvCtl.flySpeed;P.x+=mx*sp*dt;P.y+=my*sp*dt;let vert=fpvCtl.btnUp-fpvCtl.btnDn+fpvCtl.pad.rise;if(keys.has('Space'))vert+=1;if(run&&!fpvCtl.pad.run)vert-=1;
     P.z+=vert*sp*.7*dt;const g=groundAt(P.x,P.y);if(g!==null&&P.z<g+.3)P.z=g+.3;P.bobA+=(0-P.bobA)*Math.min(1,dt*6);
   }else{
     // wading: slower in water above the knee, slower still above the waist (fresh water: you walk on the bed)

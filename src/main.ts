@@ -57,6 +57,7 @@ import {W,H} from './render/cpu/display';
 import {updateCombat,spawnPack,creatures,fight} from './game/combat';
 import {hero} from './game/hero';
 import {initHeroUI,heroTick} from './ui/hero';
+import {pollPad} from './input/gamepad';
 
 /** Debug flags read by the loop (set by tests): __pause freezes updates, __noAuto keeps the resolution fixed. */
 const dbg=window as unknown as {__pause?:boolean,__noAuto?:boolean,__realm?:unknown};
@@ -110,6 +111,7 @@ let last=0,rt=0,frames=0,checked=false,dtAvg=1/60;
 function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
+  if(__ADVENTURE__)pollPad(dt);
   keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__)updateCombat(dt,clock.time);}
   if(__ADVENTURE__)heroTick(dt);
   game.playTime+=dt;tickRules(dt);tickTool(dt);tickStock(dt);autosave(dt);
@@ -163,7 +165,7 @@ async function boot(){
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */
     get close(){return app.close?close.d:0},closeAt,zoomState:zoom,swoopClose,pickView,
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
-    step(dt:number){clock.time+=dt;keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__)updateCombat(dt,clock.time);}},
+    step(dt:number){clock.time+=dt;if(__ADVENTURE__)pollPad(dt);keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__)updateCombat(dt,clock.time);}},
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
     adventure:{get hero(){return hero()},creatures,fight,spawnPack},gen:genChunk,height,
     /** the water simulation (tests/water.py) */

@@ -104,7 +104,7 @@ function drawArms() {
 // ── controls: gestures and mouse buttons through input.js; keys here
 function initGestures() {
   const fpv = () => app.mode === 'fpv';
-  Object.assign(fpvHooks, { armed: inFight, tap: strike, hold: setBlock, flick: dodge,
+  Object.assign(fpvHooks, { armed: inFight, tap: strike, hold: setBlock, flick: dodge, sheet: () => btn.click(),
     button: (b: number, down: boolean) => { if (b === 0 && down) strike(); else if (b === 2) setBlock(down); } });
   addEventListener('keydown', e => { if (!fpv() || e.repeat) return;
     if (e.code === 'KeyQ') dodge(-1); else if (e.code === 'KeyE') dodge(1); else if (e.code === 'KeyC') dodge(0); else if (e.code === 'KeyF') strike(); else if (e.code === 'KeyV') setBlock(true); });

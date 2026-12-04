@@ -386,9 +386,13 @@ with an old lighthouse, and villages outside the walls).
   superstitious; the player may still come across powerful magical forces.
 - **Combat is real time, made for a phone:** the right thumb taps to cut, holds to raise the shield, flicks to dodge
   (left, right, or down to step back); a slow drag still looks round. A flick dodges only in a fight, and only if
-  it's quick and released (a sixth of a second, 60 px, mostly along one axis); in a fight a touch's first sixth of
-  a second doesn't turn the view, so a flick doesn't swing it round. With a mouse: left click cuts, right button
+  it's quick and released (a fifth of a second, 60 px, mostly along one axis). With a mouse: left click cuts, right button
   blocks; Q, E and C dodge, F cuts, V blocks. The sword and shield show only when there's a fight.
+- **Controllers (2026-12-04):** any standard game controller works (showcase for now). First person: left stick
+  walks (click it to run), right stick looks, RT or RB cuts, LT or LB blocks, B dodges the way the stick leans (back
+  when centred), A jumps, Y the sheet, View the map, D-pad up flies. The map: left stick pans, right stick turns and
+  zooms, A drops in at the middle, View walks again. Touch flicks no longer hold the view back (that felt like a
+  hitch): the view turns as you swipe, and a flick that dodges puts it back.
 - **Clear thumbs (2026-12-04):** the bars and the Level button sit top left; in first person the buttons on the
   right move up out of the right thumb's way.
 - **First enemy: wolves** in the wild (no settlement within 240 units): now and then a pack of two or three. A wolf

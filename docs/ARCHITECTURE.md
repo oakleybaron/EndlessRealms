@@ -387,8 +387,14 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
   screen's short side). Keys are its own (G is taken: the renderer switch).
 - **Gestures** belong to `input.js`, which owns the view's pointers: the look touch (right side) is classified as a
   tap, a hold or a flick (`GESTURE` holds the thresholds) and handed to `fpvHooks` (tap, hold, flick, and the mouse
-  buttons while the pointer is locked), which `ui/hero.ts` fills in. `fpvHooks.armed()` (a fight is on) holds back
-  a touch's first FLICK_MS of looking so a flick can dodge without turning the view; flicks count only then.
+  buttons while the pointer is locked, a controller's Y for the sheet), which `ui/hero.ts` fills in. Flicks count
+  only while `fpvHooks.armed()` (a fight is on), and put back the view the swipe turned (looking is never held
+  back: that read as a hitch).
+- **Controllers** (`input/gamepad.ts`): `pollPad(dt)` runs first in each frame (and in `__realm.step`), reads the
+  first controller (standard mapping), turns the view itself, leaves walking in `fpvCtl.pad` for `game/player.js`,
+  and sends fight moves through the same `fpvHooks`; on the map it pans, turns, zooms a step at a time, drops in.
+  Behind `__ADVENTURE__` for now. Browsers report a controller only after a button press; a page whose host forbids
+  the gamepad feature gets none (no error).
 - **Flag:** `__ADVENTURE__` (build.mjs) is true in the showcase only, like `__CITIES__`; the game build never calls
   `updateCombat` or `initHeroUI`. Tests: `__realm.adventure` {hero, creatures, fight, spawnPack};
   `tests/adventure.py` plays a fight with touch gestures on a stepped clock.
