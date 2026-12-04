@@ -449,6 +449,37 @@ with an old lighthouse, and villages outside the walls).
 - **Not yet:** goblins, cultists and the dead; lairs refilling; the nemesis (a camp's ranks); saving how many are
   left in a half-cleared lair.
 
+## Decisions: how a fight feels (2026-12-04)
+
+- **Hit feedback:** tiered hit-stop (2 frames for a plain cut, 4 for a heavy one, i.e. a cut on a stumbling enemy,
+  6 for a finisher; 3 for a blocked bite), the struck creature flashing white then pale and knocked back the way
+  the cut went (eased, further for heavy cuts), a whole-pixel camera shake that dies away in a third of a second, a
+  slight push forward on a finisher, sparks and debris (fur, cloth, dust; white core, main colour, dark edge) and a
+  damage number rising off it.
+- **Sound** (generated in code, no files): hits in two layers, a low punch and a high crack; a shield's clang; swing
+  and dodge whooshes; the tells as sounds (a wolf's growl, a blade drawn), panned to where they are; a quiet music
+  bed (a slow chord loop, a sparse melody) that gains drums in a fight; it dips half a beat before a heavy cut lands
+  and goes muffled for a moment when you're hurt; a heartbeat at low health. ♪ button or N to mute.
+- **Smooth controls:** a cut or dodge pressed a moment too soon comes out as soon as it can (no eaten inputs); you
+  speed up from a standstill and slow to a stop over a moment (turning has a little weight); coyote time on jumps,
+  a jump pressed just before landing comes out on landing, and letting go early makes a short hop.
+- **The combo ladder** (no runs, no waves, no pick-one-of-three: an open world): cuts in a row without being hurt
+  make a combo; each plays a note a step higher; from three, drums join the music and the sparks grow brighter. Each
+  thing picked up in a row plays a rising note too.
+- **Quiet advantages for the player:** your cut reaches a little further and wider than it looks; bites a little
+  less far; the last fifth of your health takes half damage. **No hidden difficulty adjustment**: the world stays
+  honest (unleveled).
+- **Tension without stealing control:** no full-screen red flash: the edge of the screen on the side a blow came
+  from flares red, and an amber edge brightens where something out of sight is about to strike; at low health the
+  world drains of colour. News (XP, levels, finds) goes in a small banner in the corner; nothing takes control.
+  The weapon wheel (slow motion) waits for bows and a second weapon; stamina already works like an overheat bar.
+- **Steady frame rate:** the fight steps at a fixed 60 a second with creatures drawn between steps; sparks and
+  numbers come from fixed pools with hard caps; three quality tiers chosen as you play (resolution, spark count,
+  smoke); the fight's sprites are made ahead, a little each frame after loading.
+- **Art rules** (from codixel and pixel-vfx-codex): one light direction; few colours in bands, dither only where
+  bands meet and never random grain; outlines take their colour from the sprite; effects are a few big shapes and
+  10–40 crisp particles; impacts are biggest in their first frames; things collapse rather than fade.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

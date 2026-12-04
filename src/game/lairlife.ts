@@ -19,6 +19,7 @@ import { gainXp, heroEvents } from './hero';
 export const LIFE = { WAKE: 150, SLEEP: 230, CHECK: .5, XP: { den: 15, camp: 40 } as Record<string, number> };
 interface State { lair: Lair; alive: number; awake: boolean; stash: Container | null }
 const states = new Map<number, State>();
+const BANDIT_LOOKS = Array.from({ length: 16 }, (_, k) => 101 + k * 257);
 const members = (l: Lair) => 2 + Math.floor(l.danger / 2) + (h32(l.id, 7, 409) < .3 ? 1 : 0) - (l.kind === 'camp' ? 0 : 0);
 const kindOf = (l: Lair): CreatureKind => l.kind === 'camp' ? 'bandit' : 'wolf';
 
@@ -34,7 +35,7 @@ function wake(s: State) {
   if (!s.stash && L.stash) s.stash = addContainer(l.kind === 'camp' ? 'chest' : 'remains', l.kind === 'camp' ? 'The bandits’ stash' : 'Bones in the den', L.stash[0], L.stash[1], rolled(l.kind === 'camp' ? 'stash' : 'den', l.id));
   else if (s.stash && !containers.includes(s.stash)) containers.push(s.stash);
   for (let i = 0; i < s.alive; i++) { const [x, y] = L.spawn[i % L.spawn.length], face = Math.atan2(l.y - y, dX(l.x - x)) + (l.kind === 'camp' ? 0 : Math.PI);
-    addCreature(kindOf(l), x, y, face, { lair: l.id, x, y, leash: l.r + 40 }, (l.id * 31 + i * 977) & 4095); }
+    addCreature(kindOf(l), x, y, face, { lair: l.id, x, y, leash: l.r + 40 }, BANDIT_LOOKS[(l.id * 31 + i * 7) & 15]); } // (sixteen faces: each look is a set of sprites to keep)
 }
 function sleep(s: State) {
   s.awake = false;

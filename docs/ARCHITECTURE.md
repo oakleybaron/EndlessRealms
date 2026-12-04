@@ -409,6 +409,26 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
   `updateCombat` or `initHeroUI`. Tests: `__realm.adventure` {hero, creatures, fight, spawnPack};
   `tests/adventure.py` plays a fight with touch gestures on a stepped clock.
 
+## Combat feel (showcase only)
+
+- `game/combat.ts` emits `fightEvents` (swing, hit with its tier and combo, whiff, block, hurt, dodge, dodged,
+  windup, lunge); the rules know nothing of how they look or sound. `FAVOUR` holds the player's quiet advantages and
+  the input buffer; `fight.queued` is a buffered cut or dodge.
+- `render/fx.ts`: hit-stop (`feel.stop`; main.ts holds you and the fight while it runs), the camera's shake and push
+  (`cameraNudge`, applied round the draw in main.ts), pooled sparks, debris and numbers drawn as billboards with
+  the people (`fxShown`), `feel.alpha` for drawing creatures between fight steps, `feel.density` from the quality
+  tier.
+- `audio/sound.ts`: Web Audio, started on the first touch (`initSound`); sound effects from `fightEvents`,
+  `lootEvents` (game/loot.ts) and `heroEvents`; the music scheduled a beat ahead; the dip and the muffle.
+- main.ts `adventureFrame`: the controller, you, and the fight at a fixed step (`FIGHT_STEP`) with an accumulator;
+  `qualityTiers` (three tiers with hysteresis) replaces the one-off resolution drop in the adventure build.
+  `render/warm.ts` makes the fight's and lairs' sprites ahead, about 2 ms a frame.
+- `game/player.js`: with `P.feel` (set by the adventure UI) movement eases (`MOVE`), and jumps go through
+  `jumpPress`/`jumpRelease` (coyote time, buffer, short hop); without it, movement is as before (the game build).
+- `ui/hero.ts`: edge indicators (`edgesTick`), low-health desaturation (a CSS filter on the view), the combo, the
+  corner banner, the ♪ button. Sprites (`wolfSprite`, `banditSprite`) take hurt 0/1/2 (none, pale, white) and get an
+  outline from their own colours (`outlineIn`).
+
 ## Lairs (showcase only, behind `__ADVENTURE__`)
 
 - **Placement** (`world/lairs.ts`, pure, both threads): cells of `LAIR.CELL`; each cell tries `TRIES` spots, each kind

@@ -124,14 +124,22 @@ export function personSprite(look,cold,view,act,frame){
   s={w,h,px:b};SPR.set(key,s);return s;
 }
 
+/** a dark outline inside the sprite's bounds (codixel: outlines take their colour from the sprite): each clear pixel
+ *  touching the figure becomes a darkened copy of its neighbour, so creatures read against grass and forest */
+function outlineIn(b,w,h){const src=b.slice();
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(src[y*w+x])continue;let n=0;
+    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<w&&Y<h&&src[Y*w+X]){n=src[Y*w+X];break;}}
+    if(n){const r=n&255,g=(n>>8)&255,bb=(n>>16)&255;b[y*w+x]=abgr(mix((r<<16)|(g<<8)|bb,0x14100c,.72));}}
+  return b;}
 // ── a wolf (game/combat.ts), 22×12 from the side (facing right; view 3 mirrors it), 12×12 from the front (view 0) or
-// behind (1). pose: 0 trotting (frame 0/1), 1 crouched to lunge, 2 lunging, 3 lying dead; hurt: a pale flash
+// behind (1). pose: 0 trotting (frame 0/1), 1 crouched to lunge, 2 lunging, 3 lying dead; hurt: 2 white (the first
+// frames of a hit), 1 pale
 const FUR=0x7a7266,FUR_D=0x4e4840,FUR_L=0xa8a090,EYE=0xe0c040,NOSE=0x2a2622;
 export function wolfSprite(view,pose,frame,hurt){
-  const key=-(3e9+view*64+pose*8+frame*2+(hurt?1:0));let s=SPR.get(key);if(s)return s;
+  hurt=hurt===true?1:hurt||0;const key=-(3e9+view*64+pose*12+frame*3+hurt);let s=SPR.get(key);if(s)return s;
   if(view===3){const r=wolfSprite(2,pose,frame,hurt),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
   const side=view===2,w=side?22:12,h=pose===3?7:12,b=new Uint32Array(w*h);
-  const tint=c=>hurt?mix(c,0xffe0d0,.55):c;
+  const tint=c=>hurt===2?0xffffff:hurt?mix(c,0xffe0d0,.55):c; // (struck: a white flash, then pale a moment)
   const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(tint(c));};
   if(side){
     if(pose===3){ // lying on its side: body along the ground, legs out, head down, eye shut
@@ -149,7 +157,7 @@ export function wolfSprite(view,pose,frame,hurt){
   else{ // from behind: back, raised tail, haunches, hind legs, ears over the top
     R(3,3,6,6,FUR);R(3,3,6,1,FUR_D);R(5,1,2,5,FUR_D);R(4,1,1,1,FUR_D);R(7,1,1,1,FUR_D);
     if(pose!==3){R(3,9,2,3,FUR_D);R(7,9,2,3,FUR_D);}}
-  s={w,h,px:b};SPR.set(key,s);return s;
+  outlineIn(b,w,h);s={w,h,px:b};SPR.set(key,s);return s;
 }
 
 // ── things to search (game/loot.ts), seen from any side: a traveller's pack lying on its side (12×8: leather, a
@@ -185,24 +193,27 @@ export function propSprite(kind){
   else{R(1,2,7,3,BONE_D);R(0,3,9,2,BONE_D);R(1,1,3,2,BONE);R(5,2,3,1,BONE);R(2,3,1,1,0x2a2622);R(6,0,2,2,BONE);R(4,4,4,1,BONE);}
   s={w,h,px:b};SPR.set(key,s);return s;
 }
-// ── smoke from a camp's fire (render/people.ts farSights), seen from afar: a dithered grey puff, 10×10, three looks
+// ── smoke from a camp's fire (render/people.ts lairSights), seen from afar: a grey puff in three tones thinning to
+// its edge by ordered dither, 10×10, three looks
+const BAY4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 export function smokeSprite(k){
   const key=-(4.2e9+k);let s=SPR.get(key);if(s)return s;const w=10,h=10,b=new Uint32Array(w*h),r=mulberry32(77+k);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const d=Math.hypot(x-4.5+(r()-.5),y-4.5+(r()-.5))/4.8;if(d>1)continue;const v=r();if(v>1.15-d)continue;
-    b[y*w+x]=abgr(mix(0x7e7a74,0xc4c0b8,Math.max(0,.9-d)*(y<5?1:.6)));}
+  const ox=(r()*3)|0,oy=(r()*3)|0; // (pixel-vfx-codex: thin out by ordered dither, not random grain)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const d=Math.hypot(x-4.5,y-4.5+(x===ox?1:0))/4.8;if(d>1)continue;if(BAY4[((y+oy)&3)*4+((x+ox)&3)]/16>1.25-d*1.1)continue;
+    b[y*w+x]=abgr(d<.45?(y<5?0xd2cec6:0xb0aca4):d<.8?0x9a968e:0x7e7a74);}
   s={w,h,px:b};SPR.set(key,s);return s;
 }
 // ── a bandit: a person (look) in a dark hood with a cloth over the face and a sword. pose: 0 walking (frame 0/1),
-// 1 sword raised (about to strike: the tell), 2 striking, 3 lying dead (24×7), 4 standing about; hurt: a pale flash
+// 1 sword raised (about to strike: the tell), 2 striking, 3 lying dead (24×7), 4 standing about; hurt: 2 white, 1 pale
 const STEEL=0xc4c8ce,STEEL_D=0x8a9098,MASK=0x2e2a26;
 export function banditSprite(look,view,pose,frame,hurt){
-  const key=-(4.3e9+((look%512)*64+view*16+pose*4+frame*2+(hurt?1:0)));let s=SPR.get(key);if(s)return s;
+  hurt=hurt===true?1:hurt||0;const key=-(4.3e9+(((look%512)*4+view)*48+pose*6+frame*3+hurt));let s=SPR.get(key);if(s)return s;
   if(view===3){const r=banditSprite(look,2,pose,frame,hurt),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
-  const q=k=>h32(look,k,97),tint=c=>hurt?mix(c,0xffe0d0,.55):c;
+  const q=k=>h32(look,k,97),tint=c=>hurt===2?0xffffff:hurt?mix(c,0xffe0d0,.55):c;
   if(pose===3){const w=24,h=7,b=new Uint32Array(w*h),R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(tint(c));};
     const sk=SKIN[(q(1)*4)|0],tu=TUNIC[(q(3)*8)|0],lg=LEGS[(q(4)*4)|0],cl=CLOAK[(q(6)*4)|0];
     R(2,3,7,2,lg);R(0,3,2,2,SHOE);R(9,2,8,4,tu);R(10,2,7,2,cl);R(17,2,4,4,sk);R(17,2,4,1,cl);R(18,4,2,1,MASK);R(4,6,9,1,STEEL);R(13,6,2,1,0x4e3520);
-    s={w,h,px:b};SPR.set(key,s);return s;}
+    outlineIn(b,w,h);s={w,h,px:b};SPR.set(key,s);return s;}
   const base=personSprite(look,true,view,pose===1||pose===2?3:pose===4?1:0,pose===2?1:pose===1?0:frame),w=base.w,h=base.h,b=new Uint32Array(base.px);
   const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};
   const wood=abgr(WOOD),iron=abgr(IRON);for(let i=0;i<b.length;i++)if(b[i]===wood||b[i]===iron)b[i]=0; // (no hammer)
@@ -210,6 +221,6 @@ export function banditSprite(look,view,pose,frame,hurt){
   if(view===2){if(pose===1){R(9,0,1,5,STEEL);R(10,1,1,3,STEEL_D);R(8,5,3,1,0xc8a24a);}else if(pose===2){R(9,13,1,1,0xc8a24a);for(let k=0;k<6;k++)R(10+(k>>1),13+k,1,1,STEEL);}else{R(8,13,1,1,0xc8a24a);R(9,14,1,6,STEEL);}}
   else if(view===0){if(pose===1){R(9,0,1,8,STEEL);R(8,8,3,1,0xc8a24a);R(9,9,1,4,TUNIC[(q(3)*8)|0]);}else if(pose===2){R(9,10,1,1,0xc8a24a);R(8,11,1,1,STEEL);R(7,12,1,1,STEEL);R(6,13,1,2,STEEL);}else{R(9,14,1,6,STEEL);R(8,13,3,1,0xc8a24a);}}
   else{if(pose===1)R(9,0,1,6,STEEL_D);else R(9,13,1,5,STEEL_D);}
-  if(hurt)for(let i=0;i<b.length;i++)if(b[i]){const c=b[i],r=c&255,g=(c>>8)&255,bb=(c>>16)&255;b[i]=abgr(mix((r<<16)|(g<<8)|bb,0xffe0d0,.55));}
-  s={w,h,px:b};SPR.set(key,s);return s;
+  if(hurt)for(let i=0;i<b.length;i++)if(b[i]){const c=b[i],r=c&255,g=(c>>8)&255,bb=(c>>16)&255;b[i]=abgr(hurt===2?0xffffff:mix((r<<16)|(g<<8)|bb,0xffe0d0,.55));}
+  outlineIn(b,w,h);s={w,h,px:b};SPR.set(key,s);return s;
 }

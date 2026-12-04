@@ -13,7 +13,7 @@
 import { app } from '../app/state';
 import { enterFPV, enterMap } from '../app/modes';
 import { clamp } from '../core/math';
-import { JUMP, P, fpvCtl } from '../game/player';
+import { P, fpvCtl, jumpPress, jumpRelease } from '../game/player';
 import { MC } from '../render/mapcam';
 import { DPR, S } from '../render/cpu/display';
 import { mapPan } from './mapControls';
@@ -54,7 +54,7 @@ export function pollPad(dt: number) {
     if (down(B.UP)) setFly(!P.fly);
     if (P.fly) pad.rise = (now[B.A] ? 1 : 0) - (now[B.B] ? 1 : 0);
     else {
-      if (down(B.A) && P.ground) { P.vz = JUMP; P.ground = false; }
+      if (down(B.A)) jumpPress(); else if (!now[B.A] && was[B.A]) jumpRelease();
       if (down(B.RT) || down(B.RB)) fpvHooks.tap?.();
       const shield = now[B.LT] || now[B.LB];
       if (shield) { fpvHooks.hold?.(true); blocking = true; } else if (blocking) { fpvHooks.hold?.(false); blocking = false; }

@@ -11,6 +11,7 @@ import {scale} from '../render/cpu/display';
 import {clearCreatures,spawnPack,fight} from '../game/combat';
 import {addContainer,clearContainers,rolled} from '../game/loot';
 import {sleepAll} from '../game/lairlife';
+import {clearFx} from '../render/fx';
 import type {ContainerKind} from '../game/loot';
 import {hero,maxHp,maxStamina} from '../game/hero';
 declare const __ADVENTURE__:boolean;
@@ -75,7 +76,7 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
 /** puts the camera on a view */
 export function go(v: View) {
   if (v.mode === 'fpv') { enterFPV(v.x, v.y, false); P.yaw = v.a; P.pitch = v.pitch ?? 0; updateFPV(0);
-    if (__ADVENTURE__) { sleepAll(); clearCreatures(); clearContainers(); fight.since = 99;
+    if (__ADVENTURE__) { sleepAll(); clearCreatures(); clearContainers(); clearFx(); fight.since = 99;
       if (v.find) { const [kind, name, table, seed] = v.find, a = v.a + .6; addContainer(kind, name, v.x + Math.cos(a) * 5, v.y + Math.sin(a) * 5, rolled(table, seed)); }
       if (v.wolves) { const h = hero(); h.hp = maxHp(h); h.stamina = maxStamina(h); spawnPack(v.wolves, 38); } }
     return; }

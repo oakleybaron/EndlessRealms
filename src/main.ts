@@ -63,6 +63,9 @@ import {lore} from './game/lore';
 import {initHeroUI,heroTick} from './ui/hero';
 import {initLairUI} from './ui/lairs';
 import {pollPad} from './input/gamepad';
+import {tickFx,feel,cameraNudge,clearFx} from './render/fx';
+import {warmStep} from './render/warm';
+import {initSound,soundState} from './audio/sound';
 
 /** Debug flags read by the loop (set by tests): __pause freezes updates, __noAuto keeps the resolution fixed. */
 const dbg=window as unknown as {__pause?:boolean,__noAuto?:boolean,__realm?:unknown};
@@ -117,16 +120,43 @@ function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   if(__ADVENTURE__)pollPad(dt);
-  keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__){updateCombat(dt,clock.time);tickLairs(clock.time);}}
-  if(__ADVENTURE__)heroTick(dt);
+  keepInLap();if(__ADVENTURE__)adventureFrame(dt,false);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);
+  if(__ADVENTURE__){heroTick(dt);warmStep();}
   game.playTime+=dt;tickRules(dt);tickTool(dt);tickStock(dt);autosave(dt);
-  pumpGen();const a=performance.now();if(atlas.open)drawAtlas();else draw();rt=rt*.9+(performance.now()-a)*.1;
+  pumpGen();const a=performance.now();
+  // the fight's camera shake and a finisher's push forward (render/fx.ts), only for the drawing
+  const nudge=__ADVENTURE__&&app.mode==='fpv'?cameraNudge(clock.time):null,nx=nudge?Math.cos(P.yaw)*nudge.fwd:0,ny=nudge?Math.sin(P.yaw)*nudge.fwd:0;
+  if(nudge){P.yaw+=nudge.yaw;P.pitch+=nudge.pitch;P.x+=nx;P.y+=ny;}
+  if(atlas.open)drawAtlas();else draw();rt=rt*.9+(performance.now()-a)*.1;
+  if(nudge){P.yaw-=nudge.yaw;P.pitch-=nudge.pitch;P.x-=nx;P.y-=ny;}
+  if(__ADVENTURE__){if(!dbg.__noAuto)qualityTiers(dt,app.renderer==='gl'?dt*1000:rt);requestAnimationFrame(frame);return;}
   // after ~2 s, drop the internal resolution on slow devices: by script time for the software renderer,
   // by frame interval for WebGL2 (where the work happens on the graphics card)
   if(!checked&&!dbg.__noAuto&&++frames>120){checked=true;
     const slow=app.renderer==='gl'?dtAvg*1000:rt,limit=app.renderer==='gl'?24:18;
     if(slow>limit){scale.perf=Math.max(.35,(limit-5)/slow);resize();}}
   requestAnimationFrame(frame);
+}
+
+/** the adventure's part of a frame (showcase): the controller, then in first person you and the fight. The fight steps
+ *  at a fixed rate (FIGHT_STEP; the creatures are drawn between steps, render/fx.ts feel.alpha), so it plays the
+ *  same at 30, 60 or 120 frames a second; hit-stop holds you and the fight a few frames. fixed: tests step it by hand */
+const FIGHT_STEP=1/60;let fightAcc=0;
+function adventureFrame(dt:number,fixed:boolean){
+  pollPad(dt);if(app.mode==='map'){updateMap(dt);return;}
+  const held=feel.stop>0;tickFx(dt);if(!held)updateFPV(dt);
+  if(fixed){updateCombat(dt,clock.time);feel.alpha=1;}
+  else if(!held){fightAcc=Math.min(fightAcc+dt,.1);while(fightAcc>=FIGHT_STEP){fightAcc-=FIGHT_STEP;updateCombat(FIGHT_STEP,clock.time);}feel.alpha=fightAcc/FIGHT_STEP;}
+  tickLairs(clock.time);
+}
+/** three quality tiers, chosen as you play (adventure build): high, medium, low: the internal resolution and how many
+ *  sparks a hit throws. Down a tier after 3 s over the frame budget, up after 12 s well under it */
+const TIERS=[{perf:1,density:1},{perf:.75,density:.6},{perf:.55,density:.3}];let tier=0,overT=0,underT=0;
+function qualityTiers(dt:number,ms:number){
+  const limit=app.renderer==='gl'?24:18;
+  if(ms>limit){overT+=dt;underT=0;}else if(ms<limit*.55){underT+=dt;overT=0;}else{overT=Math.max(0,overT-dt);underT=0;}
+  const set=(t:number)=>{tier=t;overT=underT=0;scale.perf=TIERS[t].perf;feel.density=TIERS[t].density;resize();};
+  if(overT>3&&tier<2)set(tier+1);else if(underT>12&&tier>0)set(tier-1);
 }
 
 // autosave: every 5 s when anything changed (game state, or where you are), and when the page is hidden
@@ -148,7 +178,7 @@ async function boot(){
   startWorld(session.seed,session.shape);
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
-  if(__ADVENTURE__){initHeroUI();initLairUI();}
+  if(__ADVENTURE__){initHeroUI();initLairUI();initSound();}
   changed('loaded'); // UI picks up the loaded state; also syncs the world edits // the player's buildings and roads, before any chunk is generated
   buildClouds();setRenderer(wantRenderer);atlasAvailable();zoomHooks.farther=openAtlas;
   // 2. where to start: the saved view, else above a stretch of coast
@@ -170,7 +200,8 @@ async function boot(){
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */
     get close(){return app.close?close.d:0},closeAt,zoomState:zoom,swoopClose,pickView,
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
-    step(dt:number){clock.time+=dt;if(__ADVENTURE__)pollPad(dt);keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__){updateCombat(dt,clock.time);tickLairs(clock.time);}}},
+    step(dt:number){clock.time+=dt;keepInLap();if(__ADVENTURE__)adventureFrame(dt,true);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);},
+    get quality(){return{tier,...TIERS[tier]};},get sound(){return soundState();},feel,
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
     adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,get lore(){return lore();}},gen:genChunk,height,
     /** the water simulation (tests/water.py) */

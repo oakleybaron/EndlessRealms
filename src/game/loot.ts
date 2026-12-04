@@ -33,9 +33,11 @@ export function within(): Container | null {
     if (d > 1.2 && (dx * fx + dy * fy) / d < Math.cos(LOOT.FACING)) continue; if (d < bd) { bd = d; best = c; } }
   return best;
 }
+/** something taken (audio/sound.ts plays a note for it, rising with each in a row) */
+export const lootEvents: ((it: Item) => void)[] = [];
 /** takes item i (as much as fits); returns why not, if none of it did */
 export function take(c: Container, i: number): string | null {
-  const it = c.items[i]; if (!it) return null; const left = stow(hero(), it);
+  const it = c.items[i]; if (!it) return null; const left = stow(hero(), it); if (left < it.n) for (const f of lootEvents) f(it);
   if (left === it.n) return 'Your pack is full'; if (left) it.n = left; else c.items.splice(i, 1);
   return left ? 'Your pack is full' : null;
 }

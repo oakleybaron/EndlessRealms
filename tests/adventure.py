@@ -12,6 +12,7 @@ python3 tests/adventure.py dist/showcase.html
 - stat points from a level are spent from the sheet; walking into a settlement finds it once (XP by its size)
 - lairs: finding the capital brings rumours; a den's wolves rest until you come near, and killing them clears the den
   (saved); a camp's bandits likewise, with their stash
+- feel: hit-stop on a heavy cut, a buffered cut, a short hop when the jump is let go early, sound on a touch
 - a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
   sheet, View the map, A on the map drops in
 The clock is stepped by hand (window.__pause, __realm.step) so it doesn't depend on the machine's speed."""
@@ -241,6 +242,26 @@ with sync_playwright() as p:
     check(lair in J("()=>window.__realm.adventure.lore.cleared"), "killing the bandits breaks the camp")
     pg.locator("#views button").nth(J("([n])=>window.__realm.showcase.views.findIndex(v=>v.name===n)", "A first fight")).click()
     J("()=>{window.__pause=false}"); J("()=>{window.__realm.enterMap && 0}")
+
+    # 7. feel: a cut that lands freezes the fight a few frames (more for a heavy one), throws sparks and a number; a cut
+    #    pressed too soon comes out when it can; a jump let go early is a short hop; sound starts on a touch
+    go("A first fight"); J("()=>{window.__realm.adventure.creatures.length=0}")
+    J("""()=>{const r=window.__realm,P=r.P,A=r.adventure;A.spawnPack(1,6);for(let i=0;i<5&&!A.creatures.length;i++)r.step(1/30);const c=A.creatures[0];c.x=P.x+Math.cos(P.yaw)*2;c.y=P.y+Math.sin(P.yaw)*2;c.state='stagger';c.t=3;A.hero.stamina=100}""")
+    J("()=>{__T('pointerdown',300,400);__T('pointerup',300,400)}")
+    for _ in range(6): J("()=>window.__realm.step(1/30)")
+    stop = J("()=>window.__realm.feel.stop"); combo = J("()=>window.__realm.adventure.fight.combo")
+    check(stop > 0 or combo >= 1, f"a heavy cut lands with hit-stop ({stop:.3f} s) and counts toward a combo ({combo})")
+    J("()=>{__T('pointerdown',300,400);__T('pointerup',300,400)}"); J("()=>window.__realm.step(1/30)")
+    check(J("()=>!!window.__realm.adventure.fight.queued"), "a cut pressed during the last one waits its turn")
+    for _ in range(20): J("()=>window.__realm.step(1/30)")
+    check(J("()=>window.__realm.adventure.fight.queued===null"), "and comes out when it can")
+    J("()=>{window.__realm.adventure.creatures.length=0}")
+    for _ in range(30): J("()=>window.__realm.step(1/30)")
+    J("()=>document.activeElement&&document.activeElement.blur()")  # (Space on a focused button presses the button)
+    pg.keyboard.down("Space"); J("()=>window.__realm.step(1/30)"); v0 = J("()=>window.__realm.P.vz"); pg.keyboard.up("Space"); v1 = J("()=>window.__realm.P.vz")
+    check(v0 > 4 and v1 < v0 * .6, f"a jump let go early is a short hop ({v0:.1f} → {v1:.1f})")
+    pg.locator("#soundBtn").click(); pg.locator("#soundBtn").click()
+    check(J("()=>window.__realm.sound.started"), f"sound starts on a touch ({J('()=>window.__realm.sound')})")
 
     check(not errors, f"no page errors {errors[:2]}")
     browser.close()

@@ -1,16 +1,21 @@
 // ui/hero.ts — the adventurer on screen (game/hero.ts, game/combat.ts), first person only: health, stamina and XP
 // bars beside the Level button for your sheet (ui/sheet.ts), top left and clear of both thumbs (the buttons on the
 // right move up out of the right thumb's way); messages (XP, levels, skills, places found, hurts); your sword and
-// shield drawn over the view, swinging and raised as you fight; a red flash when you're hurt; the Search button and
+// shield drawn over the view, swinging and raised as you fight; the screen's edges (red on the side a blow came
+// from, amber where something out of sight is about to strike) and colour draining at low health; the Search button and
 // loot window (ui/loot.ts). Gestures and mouse buttons come from input.js (fpvHooks: the right thumb taps to cut,
 // holds to raise the shield, flicks to dodge; left button cuts, right blocks), a controller's from input/gamepad.ts;
 // the keys are here: Q and E dodge (C back), F cuts, V holds the shield up, R searches, I or Tab opens the sheet.
 import { app } from '../app/state';
 import { fpvHooks } from '../input/input';
+import { view } from '../render/cpu/display';
+import { P } from '../game/player';
+import { dX } from '../world/shape';
+import { soundOn, setSound } from '../audio/sound';
 import { hero, heroEvents, maxHp, maxStamina, xpToLevel } from '../game/hero';
 import { SHEET_CSS, initSheet, toggleSheet, sheetOpen } from './sheet';
 import { LOOT_CSS, initLoot, lootTick, search, close as closeLoot, lootOpen } from './loot';
-import { fight, strike, setBlock, dodge, inFight, MOVES } from '../game/combat';
+import { fight, strike, setBlock, dodge, inFight, MOVES, fightEvents, creatures, KINDS } from '../game/combat';
 import { onChange } from '../game/state';
 
 const CSS = `
@@ -24,39 +29,75 @@ body.showcase #heroHud{top:98px}body.fpv.adventure #heroHud{display:flex}
 #heroBtn b{color:var(--gold)}
 body.fpv.adventure #hint{top:86px}body.showcase.fpv.adventure #hint{top:140px}
 @media (min-height:560px){body.fpv.adventure #pad{bottom:calc(16px + 28vh)}}
-#heroFeed{position:fixed;left:50%;top:28%;width:max-content;max-width:calc(100vw - 24px);text-align:center;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;z-index:15;pointer-events:none}
-#heroFeed div{color:var(--ink);font-size:16px;text-shadow:2px 2px 0 var(--slate);transition:opacity .6s}#heroFeed .level,#heroFeed .find{color:var(--gold);font-size:19px}#heroFeed .hurt{color:#ff9a86}
+#heroFeed{position:fixed;left:12px;top:84px;max-width:min(300px,calc(100vw - 24px));display:flex;flex-direction:column;align-items:flex-start;gap:3px;z-index:15;pointer-events:none}
+body.showcase #heroFeed{top:138px}body:not(.fpv) #heroFeed{display:none}
+#heroFeed div{color:var(--ink);font-size:13px;background:#1f2c38c8;padding:3px 8px;box-shadow:inset 0 0 0 1px #f1ece055;transition:opacity .5s,transform .5s}
+#heroFeed .level,#heroFeed .find{color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}#heroFeed .new{transform:translateX(-8px);opacity:0}
+body.fpv.adventure #hint{top:180px}body.showcase.fpv.adventure #hint{top:230px}
+#combo{position:fixed;left:50%;top:36%;transform:translateX(-50%);z-index:15;pointer-events:none;color:var(--ink);font-size:15px;text-shadow:2px 2px 0 var(--slate);opacity:0;transition:opacity .3s}
+#combo.hot{color:var(--gold);font-size:19px}
+#soundBtn{font-size:15px;color:var(--ink);background:#1f2c38d0;border:0;width:32px;height:30px;box-shadow:inset 0 0 0 2px var(--ink),3px 3px 0 #0006;cursor:pointer}
+#soundBtn[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.edge{position:fixed;pointer-events:none;z-index:6;opacity:0;transition:opacity .12s}
+#edgeL{left:0;top:0;bottom:0;width:22vw;background:linear-gradient(90deg,var(--c),transparent)}#edgeR{right:0;top:0;bottom:0;width:22vw;background:linear-gradient(270deg,var(--c),transparent)}
+#edgeB{left:0;right:0;bottom:0;height:22vh;background:linear-gradient(0deg,var(--c),transparent)}#edgeF{left:0;right:0;top:0;height:16vh;background:linear-gradient(180deg,var(--c),transparent)}
+body:not(.fpv) .edge{display:none}
 #weapon{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:5;display:none}
 body.fpv.adventure #weapon{display:block}
-#hurtFlash{position:fixed;inset:0;pointer-events:none;z-index:6;box-shadow:inset 0 0 120px 40px #b0201880;opacity:0;transition:opacity .25s}` + SHEET_CSS + LOOT_CSS;
+` + SHEET_CSS + LOOT_CSS;
 
-let bars: HTMLElement, sheet: HTMLElement, feed: HTMLElement, btn: HTMLButtonElement, flash: HTMLElement, cv: HTMLCanvasElement, cx: CanvasRenderingContext2D;
+let bars: HTMLElement, sheet: HTMLElement, feed: HTMLElement, btn: HTMLButtonElement, combo: HTMLElement, cv: HTMLCanvasElement, cx: CanvasRenderingContext2D;
+const edges: Record<'L' | 'R' | 'B' | 'F', HTMLElement> = {} as never, hurtAt: Record<string, number> = { L: 0, R: 0, B: 0, F: 0 };
 export function initHeroUI() {
-  document.body.classList.add('adventure');
+  document.body.classList.add('adventure'); P.feel = true; // (smoother movement: game/player.js MOVE)
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const el = (html: string) => { const d = document.createElement('div'); d.innerHTML = html.trim(); const e = d.firstElementChild as HTMLElement; document.body.appendChild(e); return e; };
   const hud = el(`<div id="heroHud" class="px"><button id="heroBtn" aria-expanded="false" aria-controls="heroSheet"></button>
-    <div id="heroBars"><div class="bar hp"><i></i></div><div class="bar st"><i></i></div><div class="bar xp"><i></i></div></div></div>`);
+    <button id="soundBtn" aria-label="Sound" aria-pressed="${soundOn()}" title="Sound (N)">♪</button><div id="heroBars"><div class="bar hp"><i></i></div><div class="bar st"><i></i></div><div class="bar xp"><i></i></div></div></div>`);
   btn = hud.querySelector('#heroBtn')!; bars = hud.querySelector('#heroBars')!;
   sheet = el(`<div id="heroSheet" class="px" role="dialog" aria-label="Your adventurer" hidden></div>`); initSheet(sheet);
   initLoot(el(`<button id="lootPrompt" class="px"></button>`) as HTMLButtonElement, el(`<div id="lootWin" class="px" role="dialog" aria-label="Searching" hidden></div>`));
   feed = el(`<div id="heroFeed" class="px" aria-live="polite"></div>`);
-  flash = el(`<div id="hurtFlash"></div>`);
+  for (const k of ['L', 'R', 'B', 'F'] as const) edges[k] = el(`<div class="edge" id="edge${k}"></div>`);
+  combo = el(`<div id="combo" class="px" aria-hidden="true"></div>`);
+  const sb = hud.querySelector('#soundBtn') as HTMLButtonElement; sb.addEventListener('click', () => { setSound(!soundOn()); sb.setAttribute('aria-pressed', String(soundOn())); });
+  addEventListener('keydown', e => { if (e.code === 'KeyN') setTimeout(() => sb.setAttribute('aria-pressed', String(soundOn()))); });
+  // hurt: the edge on the side the blow came from flares red (no full-screen flash)
+  fightEvents.push(e => { if (e.kind === 'hurt' || e.kind === 'block') hurtAt[sideOf(e.dx, e.dy)] = performance.now() + (e.kind === 'hurt' ? 420 : 200); });
   cv = document.createElement('canvas'); cv.id = 'weapon'; document.body.appendChild(cv); cx = cv.getContext('2d')!;
   btn.addEventListener('click', () => toggleSheet());
-  heroEvents.push((text, kind) => { const d = document.createElement('div'); d.className = kind; d.textContent = text; feed.appendChild(d);
-    while (feed.children.length > 4) feed.firstChild!.remove(); setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, kind === 'hurt' ? 700 : 2600); });
+  // news (XP, levels, finds) in a small banner in the corner: never over the fight, never in the way
+  heroEvents.push((text, kind) => { const d = document.createElement('div'); d.className = kind + ' new'; d.textContent = text; feed.appendChild(d); requestAnimationFrame(() => d.classList.remove('new'));
+    while (feed.children.length > 4) feed.firstChild!.remove(); setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 600); }, kind === 'level' ? 4000 : 2400); });
   onChange(w => { if (w === 'hero' || w === 'loaded') drawButton(); });
   initGestures(); drawButton();
 }
 function drawButton() { const h = hero(); btn.innerHTML = `Level <b>${h.level}</b>${h.points ? ` · <b>${h.points}</b> to spend` : ''}`; }
-// ── each frame: bars, the hurt flash, the sword and shield
+/** which edge of the screen a world direction comes from: front (top), left, right or behind (bottom) */
+function sideOf(dx: number, dy: number): 'L' | 'R' | 'B' | 'F' {
+  let a = Math.atan2(dy, dx) - P.yaw; a -= Math.PI * 2 * Math.round(a / (Math.PI * 2));
+  return Math.abs(a) < Math.PI / 4 ? 'F' : Math.abs(a) > Math.PI * .75 ? 'B' : Math.sin(-a) > 0 ? 'R' : 'L';
+}
+/** the edges: red where a blow just came from; amber, brightening as it's about to spring, where something out of
+ *  sight is getting ready to strike (a crouch, a raised sword: the tell you can't see) */
+function edgesTick() {
+  const warn: Record<string, number> = { L: 0, R: 0, B: 0, F: 0 }, t = performance.now();
+  for (const c of creatures) { if (c.state !== 'windup' && c.state !== 'lunge') continue; const dx = dX(c.x - P.x), dy = c.y - P.y, side = sideOf(dx, dy); if (side === 'F') continue;
+    const k = c.state === 'lunge' ? 1 : 1 - Math.max(0, c.t) / KINDS[c.kind].WINDUP; warn[side] = Math.max(warn[side], .35 + .6 * k); }
+  for (const k of ['L', 'R', 'B', 'F'] as const) { const hurt = Math.max(0, (hurtAt[k] - t) / 420), v = Math.max(hurt, warn[k]);
+    edges[k].style.setProperty('--c', hurt >= warn[k] ? '#c8301ecc' : '#f0b030aa'); edges[k].style.opacity = v.toFixed(2); }
+}
+/** low health: the world drains of colour (and audio/sound.ts plays a heartbeat) */
+let sat = 1;
+function lowHealth(k: number) { const want = k < .3 ? .25 + 2.5 * k : 1; if (Math.abs(want - sat) < .01) return; sat += (want - sat) * .15; view.style.filter = sat > .99 ? '' : `saturate(${sat.toFixed(2)})`; }
+// ── each frame: bars, the edges, the combo, the sword and shield
 let shown = 0, fills: Record<string, HTMLElement> = {};
 export function heroTick(dt: number) {
   if (app.mode !== 'fpv') return;
   const h = hero(), q = (n: string, v: number) => (fills[n] ??= bars.querySelector(n + ' i') as HTMLElement).style.width = Math.max(0, Math.min(100, v * 100)).toFixed(1) + '%';
   q('.hp', h.hp / maxHp(h)); q('.st', h.stamina / maxStamina(h)); q('.xp', h.xp / xpToLevel(h.level));
-  flash.style.opacity = fight.hurt > 0 ? '1' : '0'; lootTick();
+  lootTick(); edgesTick(); lowHealth(h.hp / maxHp(h));
+  combo.textContent = fight.combo >= 2 ? `×${fight.combo}` : ''; combo.style.opacity = fight.combo >= 2 && fight.comboT < 2 ? '1' : '0'; combo.classList.toggle('hot', fight.combo >= 3);
   shown += ((inFight() || fight.swing > 0 || fight.blocking ? 1 : 0) - shown) * Math.min(1, dt * 6);
   drawArms();
 }

@@ -12,6 +12,7 @@ import type {Tex} from './gl/models';
 import {nearX} from '../world/shape';
 import {builtNear} from '../world/lairs';
 import {cleared} from '../game/lore';
+import {fxShown,feel} from './fx';
 
 declare const __ADVENTURE__:boolean;
 /** how tall a person stands, units (a house wall is 2.6) */
@@ -32,12 +33,14 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
   for(const st of nearSettlements(x-r,y-r,x+r,y+r))each(puppetsOf(st));
   each(settlers());
   // creatures (game/combat.ts): a wolf's sprite by which way it faces on screen and what it's doing
-  for(const c of creatures){const cx=nearX(c.x,x);if(Math.abs(cx-x)>r||Math.abs(c.y-y)>r)continue;const z=groundAt(cx,c.y);if(z===null)continue;
+  for(const c of creatures){const al=feel.alpha,lx=c.px===undefined?c.x:c.px+(c.x-c.px)*al,ly=c.py===undefined?c.y:c.py+(c.y-c.py)*al; // (between fight steps)
+    const cx=nearX(lx,x),cy=ly;if(Math.abs(cx-x)>r||Math.abs(cy-y)>r)continue;const z=groundAt(cx,cy);if(z===null)continue;const hurt=c.hurt<.05?2:c.hurt<.15?1:0;
     const dx=Math.cos(c.yaw),dy=Math.sin(c.yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
-    if(c.kind==='bandit'){const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:c.state==='rest'?4:0,tex=banditSprite(c.look??0,view,pose,Math.floor(c.anim*1.4)&1,c.hurt<.15);
-      out.push({x:cx,y:c.y,z,tex,h:PERSON_H*tex.h/24});continue;}
-    const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:0,tex=wolfSprite(view,pose,Math.floor(c.anim*1.6)&1,c.hurt<.15);
-    out.push({x:cx,y:c.y,z,tex,h:WOLF_H*tex.h/12});}
+    if(c.kind==='bandit'){const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:c.state==='rest'?4:0,tex=banditSprite(c.look??0,view,pose,Math.floor(c.anim*1.4)&1,hurt);
+      out.push({x:cx,y:cy,z,tex,h:PERSON_H*tex.h/24});continue;}
+    const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:0,tex=wolfSprite(view,pose,Math.floor(c.anim*1.6)&1,hurt);
+    out.push({x:cx,y:cy,z,tex,h:WOLF_H*tex.h/12});}
+  if(__ADVENTURE__)for(const b of fxShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sparks, debris, numbers (render/fx.ts)
   // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels
   if(__ADVENTURE__)for(const{L}of builtNear(x-r,y-r,x+r,y+r))for(const p of L.props){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;
     out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});}
@@ -52,7 +55,8 @@ export const SIGHTS={REACH:460,PUFFS:14,RISE:32,SPEED:.12};
 export function lairSights(x:number,y:number,t:number):{fires:[number,number,number][],puffs:Shown[]}{
   const fires:[number,number,number][]=[],puffs:Shown[]=[],R=SIGHTS.REACH;if(!__ADVENTURE__)return{fires,puffs};
   for(const{l,L}of builtNear(x-R,y-R,x+R,y+R)){if(!L.fire||cleared(l))continue;const fx=nearX(L.fire[0],x),fy=L.fire[1],fz=groundAt(fx,fy)??L.fire[2];fires.push([fx,fy,fz]);
-    for(let i=0;i<SIGHTS.PUFFS;i++){const ph=(t*SIGHTS.SPEED+i/SIGHTS.PUFFS)%1,drift=ph*ph*7;
+    const n=Math.max(5,Math.round(SIGHTS.PUFFS*feel.density)); // (fewer on a slower device)
+    for(let i=0;i<n;i++){const ph=(t*SIGHTS.SPEED+i/n)%1,drift=ph*ph*7;
       puffs.push({x:fx+drift*.8+Math.sin(t*.7+i*1.9)*.5*ph,y:fy+drift*.3,z:fz+1+ph*SIGHTS.RISE,tex:smokeSprite(i%3),h:1.2+ph*7});}}
   return{fires,puffs};
 }

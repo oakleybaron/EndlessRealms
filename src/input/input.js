@@ -2,7 +2,7 @@
 import {enterFPV,enterMap} from '../app/modes';
 import {app} from '../app/state';
 import {TAU,clamp} from '../core/math';
-import {JUMP,P,fpvCtl} from '../game/player';
+import {P,fpvCtl,jumpPress,jumpRelease} from '../game/player';
 import {mapCtl,mapPan,vel} from './mapControls';
 import {DPR,S,H,resize,touchy,view,scale} from '../render/cpu/display';
 import {MC,pickMap} from '../render/mapcam';
@@ -36,9 +36,9 @@ addEventListener('keydown',e=>{
   if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
   if(e.code==='KeyM'&&!e.repeat){if(app.mode==='fpv')enterMap();else if(P.placed)enterFPV(P.x,P.y,false);}
   if(app.mode==='map'){if(e.code==='Space'&&!e.repeat)setCruise(!mapCtl.cruise);if(e.code==='Equal'||e.code==='NumpadAdd')zoomStep(1);if(e.code==='Minus'||e.code==='NumpadSubtract')zoomStep(-1);}
-  else if(e.code==='Space'&&!e.repeat){const now=performance.now();if(now-lastSpace<320){lastSpace=0;setFly(!P.fly);}else{lastSpace=now;if(!P.fly&&P.ground){P.vz=JUMP;P.ground=false;}}}
+  else if(e.code==='Space'&&!e.repeat){const now=performance.now();if(now-lastSpace<320){lastSpace=0;setFly(!P.fly);}else{lastSpace=now;jumpPress();}}
   keys.add(e.code);hint.classList.add('gone');});
-addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();fpvCtl.btnUp=fpvCtl.btnDn=0;mapCtl.btnRot=0;});
+addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Space')jumpRelease();});addEventListener('blur',()=>{keys.clear();fpvCtl.btnUp=fpvCtl.btnDn=0;mapCtl.btnRot=0;});
 let locked=false;
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===view;});
 document.addEventListener('mousemove',e=>{if(locked&&app.mode==='fpv'){P.yaw+=e.movementX*.0025;P.pitch=clamp(P.pitch-e.movementY*.0016,-.55,.55);}});
@@ -104,6 +104,6 @@ const holdBtn=(id,fn)=>{const el=$(id);el.addEventListener('pointerdown',e=>{e.p
   const off=()=>fn(0);el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);el.addEventListener('lostpointercapture',off);return el;};
 holdBtn('rl',v=>mapCtl.btnRot=v).addEventListener('click',e=>{if(e.detail===0)MC.a+=.3;});
 holdBtn('rr',v=>mapCtl.btnRot=-v).addEventListener('click',e=>{if(e.detail===0)MC.a-=.3;});
-holdBtn('up',v=>{fpvCtl.btnUp=v;if(v&&!P.fly&&P.ground){P.vz=JUMP;P.ground=false;}}).addEventListener('click',e=>{if(e.detail===0&&!P.fly&&P.ground){P.vz=JUMP;P.ground=false;}});
+holdBtn('up',v=>{fpvCtl.btnUp=v;if(v)jumpPress();else jumpRelease();}).addEventListener('click',e=>{if(e.detail===0){jumpPress();jumpRelease();}});
 holdBtn('dn',v=>fpvCtl.btnDn=v);
 addEventListener('resize',resize);
