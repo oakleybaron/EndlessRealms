@@ -7,6 +7,7 @@ import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import type {Program} from './glutil';
 import {FRESHW,HEAD,COMMON,WATER} from './glsl';
+import {SWELL,FALLS} from '../artrules';
 import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
 import type {NearMesh} from './nearchunk';
@@ -107,7 +108,7 @@ void main(){float d=v_d;if(d>FAR)discard;o_w=vec4(0.);
     bool w0=inf.b==11u,w1=i1.b==11u,w2=i2.b==11u,w3=i3.b==11u;
     if(w0||w1||w2||w3){vec4 f1=texelFetch(u_fl,t+ivec2(1,0),0),f2=texelFetch(u_fl,t+ivec2(0,1),0),f3=texelFetch(u_fl,t+ivec2(1,1),0);
       float a=fl.x,b=f1.x,c=f2.x,e=f3.x,lv=max(max(w0?a:-99.,w1?b:-99.),max(w2?c:-99.,w3?e:-99.));
-      vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x),wp=vec2(u_oc)+v_l;float rs=d<9.?12.:d<40.?8.:4.;
+      vec2 g=vec2((b-a)+(a-b-c+e)*fr.y,(c-a)+(a-b-c+e)*fr.x),wp=vec2(u_oc)+v_l;float rs=d<${FALLS.NEAR[0]}.?${FALLS.RES[0]}.:d<${FALLS.NEAR[1]}.?${FALLS.RES[1]}.:${FALLS.RES[2]}.;
       if(length(g)>${CLIFF_SLOPE.toFixed(2)}){float hi=max(max(a,b),max(c,e)),lo=min(min(a,b),min(c,e));
         bool top=(w0&&a==hi)||(w1&&b==hi)||(w2&&c==hi)||(w3&&e==hi),foot=(w0&&a==lo)||(w1&&b==lo)||(w2&&c==lo)||(w3&&e==lo);
         if(top&&foot){o=vec4(fog(cloudMul(u_rules==1?fallRules(wp,v_z,g,rs,lo,hi):fallColor(wp,v_z,g,rs),cl),d),1.);return;}
@@ -166,14 +167,6 @@ const PTS_FS=HEAD+`in vec4 v_c;out vec4 o;void main(){o=v_c;}`;
 // what its mirrored view meets, else the sky at the mirrored height (where the frame shows it there, else its colour
 // without clouds), wavering in short runs (more on running water and the sea)
 const gf=(v:number)=>v.toFixed(4);
-/** the water's swell, with the art rules (render/artrules.ts): the big layer's tile (world units) and its drift
- *  (world units a second), the small one's; how strong it is on the sea and on running water (still water 1); its
- *  sideways wobble of the reflection (world units at full swell; at most 3 pixels) and up and down (the big layer;
- *  2 pixels); the big layer's share of the sum; the sum's troughs and crests (where its bands start), the dither
- *  where they meet (its spread); how much of the mirror is left (everywhere, and again in a trough); a trough's shade,
- *  a crest's share of the water's light colour */
-export const SWELL={A_SIZE:28,A_WIND:[.45,.16],B_SIZE:9,B_WIND:[-.22,.5],SEA:.85,FLOW:.55,WOB:.3,WOB_Y:.15,MIX:.6,
-  TROUGH_AT:-.12,CREST_AT:.14,DITH:.05,MIRROR:.85,TROUGH_MIRROR:.55,TROUGH:[.9,.93,.95],CREST:.3};
 // With the art rules (render/artrules.ts) the water swells: two layers of smooth noise (render/artrules.ts
 // waterNoise), a big slow one and a small quicker one, scroll across the water's surface in different directions
 // (laid on the water in the world, so they shrink into the distance; filtered by how much water a pixel covers, so

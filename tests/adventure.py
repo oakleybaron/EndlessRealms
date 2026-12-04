@@ -288,8 +288,13 @@ with sync_playwright() as p:
     for _ in range(40): J("()=>window.__realm.step(1/30)")
     sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray,document.getElementById('artBtn').getAttribute('aria-pressed')]")
     check(sp[0] and sp[1] > 5 and sp[2] == 'true', f"the falls by the art rules spray at their foot ({sp})")
+    # (the CPU view draws the falls from the rules' ramp: its white core shows)
+    core = "()=>{const r=window.__realm;r.render();const v=document.getElementById('view'),d=v.getContext('2d').getImageData(0,0,v.width,v.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]===0xf8&&d[i+1]===0xfb&&d[i+2]===0xf3)n++;return n}"
+    white_on = J(core)
     J("()=>{window.__pause=false}"); pg.locator("#artBtn").click(); J("()=>{window.__pause=true}")
     for _ in range(5): J("()=>window.__realm.step(1/30)")
+    white_off = J(core)
+    check(white_on > 200 and white_off < white_on / 10, f"the CPU view draws the falls by the rules ({white_on} white-core pixels, {white_off} without)")
     sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray,document.getElementById('artBtn').getAttribute('aria-pressed')]")
     check(not sp[0] and sp[1] == 0 and sp[2] == 'false', f"and the button switches them off ({sp})")
     J("()=>{window.__pause=false}"); pg.locator("#artBtn").click(); J("()=>{window.__pause=true}")

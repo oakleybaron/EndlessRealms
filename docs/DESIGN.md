@@ -486,7 +486,7 @@ with an old lighthouse, and villages outside the walls).
   of smooth noise, a big slow one and a small quicker one, scrolling different ways across the surface (so they
   shrink into the distance and give it depth), cut into three bands (darker, less mirroring troughs; crests lit with
   the water's light colour), dithered only where they meet, the reflections wobbling with them; lily pads not
-  mirrored. Next: the CPU renderer, then the game build.
+  mirrored. Both renderers draw it. Next: the game build (after the full test suite and the director's word).
 
 ## Open questions
 

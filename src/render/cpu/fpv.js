@@ -23,6 +23,8 @@ import {SIDEPAL} from '../../world/palette';
 import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/stream';
 import {L3,LXY} from '../../world/sun';
 import {dX,ringCell} from '../../world/shape';
+import {art,SWELL,FALL_RAMP} from '../artrules';
+import {fallLane,fallAt,fallRes,freshRules,swellRow,swellAt,pad} from './water';
 
 // ════════════════════════════════ FIRST-PERSON VIEW
 const FAR=420,TREE_R=150,BUILD_R=130,HEDGE_R=60,T0=.35,OFF=1<<22;
@@ -35,6 +37,8 @@ export const STEEP_SIDE=[0,1,1,3,4,1,4,1,1,1,1,11];
 /** trees and hedges dissolve (ordered dither) between FADE0 and FADE1 units from the camera, so one you walk up
  *  to doesn't fill the screen */
 export const FADE0=1.2,FADE1=3;
+/** a square's side-face palette index (11: fresh water), or 0 where not loaded */
+const sideAt=(x,y)=>{const c=chunkAt(x,y);return c?c.side[((y&CM)<<CSH)|(x&CM)]:0;};
 let RF,RFX,RFY,RRX,RRY,RHZ;const FSIDE=new Uint32Array(16);
 function drawFace(F,cloudK,cache){
   const n=F.n,p0=F.pts[0];if(n[0]*dX(cam.x-p0[0])+n[1]*(cam.y-p0[1])+n[2]*(cam.z-p0[2])<=0)return;
@@ -85,19 +89,29 @@ export const reflStats={water:0,open:0,hit:0};
  *  mirrored view meets, else the sky at the mirrored height (where the frame shows it there, else its colour without
  *  clouds), wavering in short runs (more on running water and the sea) */
 function reflectFPV(hz,f,t){
-  const rq=Math.floor(t*6),zc=cam.z,TH=MIRROR.THICK,TK=MIRROR.THICK_K;reflStats.water=reflStats.open=reflStats.hit=0;
-  for(let y=Math.max(0,hz);y<H;y++){const a=y+.5-hz;if(a<=0)continue;const row=y*W;
+  const rq=Math.floor(t*6),zc=cam.z,TH=MIRROR.THICK,TK=MIRROR.THICK_K,rules=art.rules;reflStats.water=reflStats.open=reflStats.hit=0;
+  for(let y=Math.max(0,hz);y<H;y++){const a=y+.5-hz;if(a<=0)continue;const row=y*W;let sh=-1e9; // (sh: the height the swell's filtering was set for on this row)
     for(let x=0;x<W;x++){const i=row+x,kind=wkind[i];if(!kind)continue;const h=zc-wlev[i];if(h<=.05)continue;reflStats.water++;
       const dw=h*f/a;if(zb[i]<dw-Math.max(.6,dw*.04))continue; // something in front of the water here
       reflStats.open++;
-      const ph=y*5+rq+(x>>3)*3,tri=(ph>>2)&7;let xo=tri<2?0:tri<4?1:tri<6?0:-1;if(kind!==MIRROR.STILL)xo*=2;const xs=Math.max(0,Math.min(W-1,x+xo));
+      const ph=y*5+rq+(x>>3)*3,tri=(ph>>2)&7;let xo=tri<2?0:tri<4?1:tri<6?0:-1,yo=0;if(kind!==MIRROR.STILL)xo*=2;
+      if(rules){const lat=(x+.5-W/2)/f*dw,amp=kind===MIRROR.STILL?1:kind===MIRROR.SEA?SWELL.SEA:SWELL.FLOW;if(Math.abs(h-sh)>.05){sh=h;swellRow(dw/f,dw*dw/(h*f));}
+        swellAt(cam.x+RFX*dw+RRX*lat,cam.y+RFY*dw+RRY*lat,t,SW);SW[0]*=amp;SW[1]*=amp;
+        const px=f/dw;xo=Math.floor(clamp((SW[0]+SW[1])*SWELL.WOB*px,-3,3)+.5);yo=Math.floor(clamp(SW[0]*SWELL.WOB_Y*px,-2,2)+.5);}
+      const xs=Math.max(0,Math.min(W-1,x+xo));
       let rc=-1,tn=TINT;
       for(let k=1;k<=MIRROR.ROWS;k++){const yy=y-k;if(yy<0)break;const den=yy+.5-hz+a;if(den<=0)break;const D=2*h*f/den;if(D>FAR)break;
-        const s=zb[yy*W+xs];if(s<=D&&s>=D-(TH+D*TK)){rc=img32[yy*W+xs];reflStats.hit++;break;}}
+        const s=zb[yy*W+xs];if(s<=D&&s>=D-(TH+D*TK)){rc=img32[(yo?Math.max(0,Math.min(y-1,yy+yo)):yy)*W+xs];reflStats.hit++;break;}}
       if(rc<0){const ym=2*hz-1-y;tn=SKY_TINT;
         rc=ym>=0&&zb[ym*W+xs]>=1e9?img32[ym*W+xs]:abgr(mix(SKYH,SKYT,clamp((hz-ym)/(H*.5),0,1)));}
-      img32[i]=mixPix(img32[i],mulPix(rc,tn[0],tn[1],tn[2]),mirrorK(a,f,kind));}}
+      const m=mulPix(rc,tn[0],tn[1],tn[2]),c=img32[i];let k=mirrorK(a,f,kind);
+      if(rules){ // the swell's bands (render/artrules.ts SWELL; the GL view's SSR_FS): troughs, crests, dithered where they meet
+        const n=SW[0]*SWELL.MIX+SW[1]*(1-SWELL.MIX)+(BAY[((y&3)<<2)|(x&3)]-.5)*SWELL.DITH;k*=SWELL.MIRROR;
+        if(n<SWELL.TROUGH_AT){img32[i]=mixPix(mulPix(c,SWELL.TROUGH[0],SWELL.TROUGH[1],SWELL.TROUGH[2]),m,k*SWELL.TROUGH_MIRROR);continue;}
+        if(n>SWELL.CREST_AT){img32[i]=mixPix(mixPix(c,m,k),CREST,SWELL.CREST);continue;}}
+      img32[i]=mixPix(c,m,k);}}
 }
+const SW=[0,0],CREST=abgr(FALL_RAMP[2]),SKYHA=abgr(SKYH);
 export function renderFPV(overlay=null){
   const{fx,fy,rx,ry,f,hz}=perspFrame(W,H);
   RF=f;RFX=fx;RFY=fy;RRX=rx;RRY=ry;RHZ=hz;
@@ -129,7 +143,7 @@ export function renderFPV(overlay=null){
       const step=tt<3.2?.03:tt*.0095;
       if(ch===null){tt+=step;continue;}
       const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx,tp=ch.top[ci],sdc=ch.side[ci],near=tt<TREE_R&&!(sdc===10&&tt>HEDGE_R),bld=sdc>=8&&sdc<10&&tp>=0;
-      let z,p,water=false,steep=false,smooth=false;
+      let z,p,water=false,steep=false,smooth=false,fall=false,fgx=0,fgy=0,flo=0,fhi=0; // (fall…fhi: a near falls, its slope, foot and lip)
       if(tp<0||(near&&ch.gnd[ci]<0)){water=true;z=0;}
       else if(bld&&tt<BUILD_R){z=ch.gnd[ci];p=FOUND;}
       else if(!near||bld){z=tp;p=ch.col[ci];}
@@ -137,7 +151,11 @@ export function renderFPV(overlay=null){
         const fxr=px-ix,fyr=py-iy,g=ch.gnd,a=g[ci];
         const b=lx<CM?g[ci+1]:gndAt(ix+1-OFF,iy-OFF),c=ly<CM?g[ci+CS]:gndAt(ix-OFF,iy+1-OFF),d=(lx<CM&&ly<CM)?g[ci+CS+1]:gndAt(ix+1-OFF,iy+1-OFF);
         z=Math.max(0,a+(b-a)*fxr+(c-a)*fyr+(a-b-c+d)*fxr*fyr);smooth=true;
-        steep=Math.hypot((b-a)+(a-b-c+d)*fyr,(c-a)+(a-b-c+d)*fxr)>CLIFF_SLOPE&&ch.gnd[ci]>=0;
+        fgx=(b-a)+(a-b-c+d)*fyr;fgy=(c-a)+(a-b-c+d)*fxr;steep=Math.hypot(fgx,fgy)>CLIFF_SLOPE&&ch.gnd[ci]>=0;flo=Math.min(a,b,c,d);fhi=Math.max(a,b,c,d);
+        // (art rules: a steep face of fresh water is a falls only where its lip and its foot are both water, as the GL view
+        // draws it; else rock, like a bank)
+        if(steep&&sdc===11&&art.rules){const sd=[11,sideAt(ix+1-OFF,iy-OFF),sideAt(ix-OFF,iy+1-OFF),sideAt(ix+1-OFF,iy+1-OFF)],lv=[a,b,c,d];
+          fall=lv.some((v,k)=>v===fhi&&sd[k]===11)&&lv.some((v,k)=>v===flo&&sd[k]===11);}
         let cj=ci,cc=ch;
         if(tt<40){const sx8=(px*6)|0,sy8=(py*6)|0,o=BAY[((sy8&3)<<2)|(sx8&3)]-.5,jx=fxr+o*.9,jy=fyr+o*.9;
           const nx=lx+(jx>=1?1:jx<0?-1:0),ny=ly+(jy>=1?1:jy<0?-1:0);
@@ -155,19 +173,29 @@ export function renderFPV(overlay=null){
       }
       let sy=Math.floor(hz+(cam.z-z)*f/tt);
       if(sy<yb){
+        // fresh water by the art rules (render/cpu/water.ts): its colour by depth, streaks and foam dashes along the current
+        pad.on=false;
+        if(art.rules&&sdc===11&&!steep&&!water){p=freshRules(px-OFF,py-OFF,ch.wf[ci],ch.wh[ci],ch.wn[ci],BAY[((iy&3)<<2)|(ix&3)],fallRes(tt),t);
+          const fr=clamp((tt-12)/180,0,.55);if(fr>0)p=mixPix(p,SKYHA,fr);}
         // the water's kind and level, for the reflections (render/perspcam.ts MIRROR)
         let wk=0,wlv=0;
         if(water)wk=-Math.min(tp,ch.gnd[ci])<.3?0:MIRROR.SEA;
-        else if(sdc===11&&!steep){wk=ch.wh[ci]>=255?MIRROR.STILL:MIRROR.FLOW;wlv=tp;}
+        else if(sdc===11&&!steep&&!(art.rules&&pad.on)){wk=ch.wh[ci]>=255?MIRROR.STILL:MIRROR.FLOW;wlv=tp;}
         const cv=CLOUD[((((iy+coy)>>2)&255)<<8)|(((ix-cox)>>2)&255)]+BAY[((iy&3)<<2)|(ix&3)]*22;
         if(cv>114)p=cv>140?mulPix(p,.72,.77,.85):mulPix(p,.86,.88,.92);
         const fg=tt>70?Math.pow((tt-70)/(FAR-70),1.25):0;if(fg>0)p=mixPix(p,FOGC,fg);
         if(sy<0)sy=0;
-        if(steep&&!water){ // near rock face: strata by world height, so it looks the same from any distance
-          const q0=FSIDE[STEEP_SIDE[ch.side[ci]]??1],off=((ix*7+iy*3)&3)*.25,k=tt/f;
+        if(steep&&!water&&fall){ // a falls by the art rules (render/cpu/water.ts): lanes along the world axis nearest the face
+          const k=tt/f,res=fallRes(tt),lane=Math.floor((Math.abs(fgx)>Math.abs(fgy)?py-OFF:px-OFF)*res);fallLane(lane,flo,fhi,res,t);
+          for(let y=sy;y<yb;y++){let q=fallAt(cam.z-(y+.5-hz)*k);if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
+            const i=y*W+x;img32[i]=q;zb[i]=tt;}}
+        else if(steep&&!water){ // near rock face: strata by world height, so it looks the same from any distance
+          const q0=FSIDE[art.rules&&sdc===11?1:STEEP_SIDE[ch.side[ci]]??1],off=((ix*7+iy*3)&3)*.25,k=tt/f;
           for(let y=sy;y<yb;y++){const t=(cam.z-(y+.5-hz)*k)/STRATA+off,bnd=Math.floor(t),kf=.92+h32(ix,iy*131+bnd,23)*.12;
             let q=mulPix(q0,kf,kf,kf);if(t-bnd<.1)q=mulPix(q,.82,.82,.88);if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
             const i=y*W+x;img32[i]=q;zb[i]=tt;}}
+        else if(yb-sy>4&&!water&&!smooth&&z-lz>Math.max(.5,step*1.5)&&art.rules&&sdc===11){const k=tt/f;fallLane(Math.floor(px-OFF),lz,z,1,t); // a far falls, by the art rules
+          for(let y=sy;y<yb;y++){const i=y*W+x;zb[i]=tt;if(y-sy<2){img32[i]=p;continue;}let q=fallAt(cam.z-(y+.5-hz)*k);if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);img32[i]=q;}}
         else if(yb-sy>4&&!water&&!smooth&&z-lz>Math.max(.5,step*1.5)){let q=FSIDE[ch.side[ci]];if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
           const q2=mulPix(q,.88,.88,.92),stripe=(ix*7+iy*3)&3;for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=(y-sy)<2?p:((y+stripe)&7)===0?q2:q;zb[i]=tt;}}
         else for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=p;zb[i]=tt;if(wk){wkind[i]=wk;wlev[i]=wlv;}}

@@ -432,10 +432,10 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 
 ## Art rules on water (showcase only, behind `__SHOWCASE__`)
 
-The art rules (docs/DESIGN.md, combat feel) on water in first person, GL renderer only so far.
-- `render/artrules.ts`: the switch (`art.rules`: on in the showcase, off in the game) and the water's ramp
-  (`FALL_RAMP`: dark edge, main, light, white core). The showcase's "Art rules" button (`#artBtn`, app/showcase.ts)
-  flips it, to compare.
+The art rules (docs/DESIGN.md, combat feel) on water in first person, in both renderers.
+- `render/artrules.ts`: the switch (`art.rules`: on in the showcase, off in the game), the water's ramp
+  (`FALL_RAMP`: dark edge, main, light, white core) and the numbers both renderers draw from (`FALLS`, `FOAM_DASH`,
+  `SWELL`, `waterNoise`). The showcase's "Art rules" button (`#artBtn`, app/showcase.ts) flips it, to compare.
 - `render/gl/fpvgl.ts` `SSR_FS`: with the rules, `swell()` samples two layers of `waterNoise` (artrules.ts; core.ts
   uploads it filtered, mipmapped and tiling, `u_wnoise` on unit 6) at the pixel's place on the water (from its row and
   column; `u_cxy` the camera), each scrolling its own way (`SWELL`), with `textureGrad` given the water a pixel covers
@@ -451,7 +451,12 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, GL rendere
   squares whose levels differ by more than `CLIFF_SLOPE`), and keeps a fixed pool of mist puffs (`mistSprite`,
   render/cpu/sprites.js, the smoke's dithered puff in the water's ramp) and droplets; render/people.ts draws them,
   main.ts ticks them while the rules are on.
-- The CPU renderer is unchanged. If the director takes it, it goes to both renderers and to the game build.
+- `render/cpu/water.ts`: the same for the CPU view, with the same hash: `freshRules` (fresh water's colour by depth,
+  streaks, foam dashes, glints, lily pads; `pad.on` where it drew a pad, which then isn't mirrored), `fallLane` and
+  `fallAt` (a falls a column at a time), `swellRow` and `swellAt` (the swell a row at a time: the level of detail is
+  set once a row; the nearest mipmap level, where GL blends two). render/cpu/fpv.js calls them only for samples it
+  draws. A steep face of fresh water is a falls only where its lip and its foot are both water (`sideAt`), as in the
+  GL view; else it is drawn as rock. Costs a few milliseconds a frame at the showcase's resolution.
 
 ## Lairs (showcase only, behind `__ADVENTURE__`)
 
