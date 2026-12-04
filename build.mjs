@@ -7,7 +7,8 @@
 import * as esbuild from 'esbuild';
 import fs from 'fs';
 const dev=process.argv.includes('--dev'),glTest=process.argv.includes('--gl-test'),showcase=process.argv.includes('--showcase');
-// walled cities are generated in the showcase only, until they're approved for the game (world/settlements.ts)
+// the city update (walled cities, and villages gathering round towns) is in the showcase only, until it's approved
+// for the game (world/settlements.ts)
 const common={bundle:true,format:'iife',target:'es2022',minify:!dev,write:false,legalComments:'none',logLevel:'warning',define:{__CITIES__:String(showcase)}};
 // 1. the generation worker, inlined into the page as a string
 const worker=await esbuild.build({...common,entryPoints:['src/world/worker.ts']});

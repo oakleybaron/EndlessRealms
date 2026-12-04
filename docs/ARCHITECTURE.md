@@ -113,7 +113,9 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
 - **Settlements (`world/settlements.ts`):** each grid cell's *anchor* comes from the land alone and decides whether
   a settlement exists, its tier (`TIERS`: farmstead, hamlet, village; proportionate sizes) and where roads between
   settlements run. An anchor gives way to a stronger one (higher tier, then the higher draw) closer than the
-  stronger tier's spacing, so big villages have room. The settlement is then sited within 110 units of its anchor,
+  stronger tier's spacing, so big villages have room (farmsteads and hamlets keep only out of a town's or city's
+  fields, `room`; with the city update villages do too, and the village and town shares are a little bigger:
+  `VILLAGE_ABOVE`, `TOWN_ABOVE`). The settlement is then sited within 110 units of its anchor,
   beside water but clear of it and of the buildings of every stronger settlement nearby (computed first: the order
   is strict, so there is no cycle); a village with no room for its houses settles for a hamlet.
 - **Towns** (`TIERS.town`, `plan.ts planTown`; in the game since 2026-12-03). A town is a market square
@@ -146,6 +148,7 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
   houses packed along every street inside (two storeys; the street along the wall from its inner side only), each
   front following its street from corner to corner, a narrower one tried where a wider won't fit; forges and an
   inn by the first gate; one-storey houses along the roads outside the gates, and farmsteads among the fields.
+  The cathedral's forecourt is kept clear by a blocker in the grid only (kind -1, never in the plan).
   About 1,000 buildings and 150 streets, so its overlap and clearance tests use grids (`Blds`, `Segs`; same rules
   as `plan.ts overlaps`/`clearOf`). `tools/city-proto.ts` plans one in node and writes a picture.
 - **Roads** (`world/roads.ts`): roads prefer roads. Main roads join each village or town to its two nearest

@@ -211,7 +211,10 @@ export function planCity(s:Site,reach:number):Plan{
   cathedral:for(const extra of[0,6])for(const f of[1,.75,1.25,.5,1.5,.25,1.75,.625,1.375]){const ang=da0+f*Math.PI,d=sr+8.4+PAINT+extra,cx=x+Math.cos(ang)*d,cy=y+Math.sin(ang)*d;
     const ch:Bld={x:cx,y:cy,a:8.4,b:4.2,rot:ang+Math.PI,roof:SLATE,wall:STONE,h:0,kind:KIND.CHURCH,role:'cathedral'};
     const tw:Bld={x:cx+Math.cos(ang)*11.2,y:cy+Math.sin(ang)*11.2,a:2.6,b:2.6,rot:ang,roof:SLATE,wall:STONE,h:0,kind:KIND.BELL_TOWER,role:'cathedral'};
-    if(fits(ch)&&fits(tw)){ch.h=tw.h=height(cx,cy);put(ch);put(tw);break cathedral;}}
+    if(fits(ch)&&fits(tw)){ch.h=tw.h=height(cx,cy);put(ch);put(tw);
+      // its forecourt: nothing is built between the square and the cathedral's door (a blocker in the grid only)
+      const f0=sr-1,f1=d-8.4,fm=(f0+f1)/2;if(f1>f0)B.add({x:x+Math.cos(ang)*fm,y:y+Math.sin(ang)*fm,a:(f1-f0)/2,b:5,rot:ang,roof:0,wall:0,h:0,kind:-1});
+      break cathedral;}}
   const onSquare=(ang:number,a:number,b:number,extra:number):Bld=>{const d=sr+b+PAINT+EAVE+VERGE+extra;return{x:x+Math.cos(ang)*d,y:y+Math.sin(ang)*d,a,b,rot:ang+Math.PI/2,roof:0,wall:0,h:0,kind:KIND.HOUSE,door:1};};
   for(const[role,ha,hb,roof,wall]of[['hall',5.2,3.4,SLATE,STONE],['inn',4.6,3.2,0x7c5a3e,0xdcd5c2]] as [string,number,number,number,number][])
     spot:for(const extra of[0,6])for(const f of[-.25,.25,-.5,.5,-.75,.75,0,-.125,.125,-.375,.375,-.625,.625])

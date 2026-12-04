@@ -337,7 +337,17 @@ with an old lighthouse, and villages outside the walls).
 - **Next steps (not built):** districts (a rich quarter by the castle, a market and port on the water, a harbour
   for coastal cities), capitals' bigger castle and the kingdom's colours, king's roads between capitals.
 - **Performance:** a city puts ~300 buildings in view in first person; for now the model cache grows to fit. The
-  lasting fix is shared building textures and merged meshes per chunk (docs/ARCHITECTURE.md, Known debt).
+  lasting fix is shared building textures and merged meshes per chunk (docs/ARCHITECTURE.md, Known debt). The
+  director saw no big slowdown on a phone, so it waits until a full-size capital shows one.
+- **First look:** "feels awesome"; it felt like a big city but not a capital without the other districts. So
+  capitals get the districts (castle, rich quarter, cathedral close, market and craft quarter, port), planned as
+  one district map up front (districts claim land before streets and houses), then filled in steps.
+- **Settlement pyramid (with the city update, showcase first):** before, villages were barely more common than
+  towns (towns and cities kept them a kilometre away) and towns came every ~2.4 km. Now villages keep only out of
+  a town's or city's fields, so they gather round it, and a few more anchors become villages and towns. Per 100 km²
+  of land: about 58 farmsteads, 36 hamlets, 28 villages (was 11–13), 11 towns (was 8), 5 cities; roughly two towns
+  to a city and two or three villages to a town. Villages outnumbering hamlets would break the pyramid, so not
+  further. Most people still live in towns and cities (they are much bigger).
 
 ## Open questions
 

@@ -173,7 +173,8 @@ export function planSettlement(s:Site,reach:number):Plan{
     // in a village, one in a bigger hamlet
     const lanes=big?2+Math.min(2,Math.floor((s.houses-25)/8)):s.houses>=9?1:0,main=fronts[0],mid=nearestOn(main,cx,cy)[3];
     for(let k=0;k<lanes;k++){const at=along(main,mid+(k&1?-1:1)*(sr+8+(k>>1)*30+h32(id,k,72)*10));if(!at)continue;
-      const side=h32(id,k,73)<.5?1:-1,lane=walkStreet(at[0],at[1],at[2]+side*(Math.PI/2+(h32(id,k,74)-.5)*.5),(big?30:22)+h32(id,k,75)*(big?24:14),x,y,R,id+31*k+5);
+      const side=h32(id,k,73)<.5?1:-1,walked=walkStreet(at[0],at[1],at[2]+side*(Math.PI/2+(h32(id,k,74)-.5)*.5),(big?30:22)+h32(id,k,75)*(big?24:14),x,y,R,id+31*k+5);
+      const lane=walked&&cutAt(walked,out.buildings); // cut short of the church, as a town's lanes are
       if(lane){out.streets.push(lane);fronts.push(lane);}}
     // plots along the streets, nearest the square first, both sides; each house faces its street, a verge and a
     // front garden back from it

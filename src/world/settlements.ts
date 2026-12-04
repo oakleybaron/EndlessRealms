@@ -31,11 +31,14 @@ export const SITE_R=110,SPREAD=300;
  *  the anchors: world/kingdoms.ts places them (cityIn), and the anchor cell a city stands in is the city's */
 export type Tier='farm'|'hamlet'|'village'|'town'|'city';
 
+/** how big an anchor's draw must be for a village or a town (the city update makes more of both: villages
+ *  gather round the market towns) */
+const VILLAGE_ABOVE=__CITIES__?.77:.86,TOWN_ABOVE=__CITIES__?.945:.955;
 export const TIERS:Record<Tier,{rank:number,above:number,houses:[number,number],min:number,reach:number,field:[number,number],apart:number,room?:number}>={
   farm:{rank:0,above:0,houses:[2,4],min:1,reach:60,field:[36,4],apart:170},
   hamlet:{rank:1,above:.5,houses:[5,10],min:4,reach:84,field:[38,1.8],apart:260},
-  village:{rank:2,above:.86,houses:[25,45],min:18,reach:140,field:[50,1.45],apart:560},
-  town:{rank:3,above:.955,houses:[140,220],min:80,reach:200,field:[95,.28],apart:950,room:380},
+  village:{rank:2,above:VILLAGE_ABOVE,houses:[25,45],min:18,reach:140,field:[50,1.45],apart:560},
+  town:{rank:3,above:TOWN_ABOVE,houses:[140,220],min:80,reach:200,field:[95,.28],apart:950,room:380},
   city:{rank:4,above:2,houses:[450,550],min:260,reach:SPREAD,field:[230,0],apart:1100,room:460},
 };
 /** settlements stay this far from the nearest river or lake cell, and prefer to sit within REACH_W of it */
@@ -57,12 +60,14 @@ function rawAnchor(gx,gy){
  *  stronger of two never depends on the weaker) */
 const outranks=(A,B)=>TIERS[A.tier].rank!==TIERS[B.tier].rank?TIERS[A.tier].rank>TIERS[B.tier].rank:A.big!==B.big?A.big>B.big:A.id>B.id;
 /** the anchor of grid cell (gx, gy), or null: decided by the land alone. An anchor too near a stronger one (closer
- *  than the stronger tier's spacing) gives way, so big villages have room round them */
+ *  than the stronger tier's spacing) gives way, so big villages have room round them. Farmsteads and hamlets (and,
+ *  with the city update, villages too) keep only out of a town's or city's own fields (room), so they gather round
+ *  it: many villages to a market town */
 export function anchor(gx,gy){
   const key=gx*100003+gy;if(ANCH.has(key))return ANCH.get(key);let a=rawAnchor(gx,gy);
   if(a){const M=Math.ceil(Math.max(...Object.values(TIERS).map(t=>t.apart))/sg())+1;
     search:for(let j=-M;j<=M;j++)for(let i=-M;i<=M;i++){if(!i&&!j)continue;const B=rawAnchor(gx+i,gy+j);
-      const keep=TIERS[a.tier].rank<TIERS.village.rank?TIERS[B?.tier as Tier]?.room??TIERS[B?.tier as Tier]?.apart:TIERS[B?.tier as Tier]?.apart;
+      const keep=TIERS[a.tier].rank<(__CITIES__?TIERS.town.rank:TIERS.village.rank)?TIERS[B?.tier as Tier]?.room??TIERS[B?.tier as Tier]?.apart:TIERS[B?.tier as Tier]?.apart;
       if(B&&outranks(B,a)&&Math.hypot(B.x-a.x,B.y-a.y)<keep!){a=null;break search;}}}
   ANCH.set(key,a);return a;}
 /** the settlements that outrank an anchor and could reach its site (already settled: they never depend on it) */
