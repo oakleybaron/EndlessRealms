@@ -479,6 +479,15 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   nearchunk.ts `billboards`, 32-byte instances, attribute 2 `a_r2`; 0 wide for every other list, set each frame) and
   `BB_VS` picks. Switching the rules rebuilds the near chunks (fpvgl.ts `sweepNear`). A sprite takes about 8 ms to
   draw, the first time it's needed (some sixty in all).
+- Everything else drawn twice, for review (render/cpu/twice.ts; tools/art-twice.ts writes the sheet, now beside
+  twice, for the review page): people, bandits, the wolf, things and lair litter from `rig`, a puppet of parts
+  (`cap` tapered capsules, `ell` ellipses, `face` flat faces, `clip`), each pixel the nearest part, lit as a solid by
+  its ramp (`soft` lights a part flatter: faces), a shadow line where a nearer part crosses a farther (`line: false`
+  for masses that run together, thin blades), an outline in the parts' own darks; `personTwice` keeps the look
+  system (`lookOf`, the same hashes as personSprite). Hedges as the river trees (masses packed with leaf clumps);
+  reeds, tufts, puffs, the campfire's flame; `wallTwice` and `roofTwice` the building textures at `TX2` = 24 texels
+  a unit (render/cpu/models.js wallTex and roofTex, now exported for the sheet); `iconTwice` doubles an icon by
+  Scale2x only. Not used by either renderer yet.
 - `render/spray.ts`: finds falls' feet near you every half second from the loaded chunks (neighbouring fresh-water
   squares whose levels differ by more than `CLIFF_SLOPE`), and keeps a fixed pool of mist puffs (`mistSprite`,
   render/cpu/sprites.js, the smoke's dithered puff in the water's ramp) and droplets; render/people.ts draws them,

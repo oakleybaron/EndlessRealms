@@ -15,7 +15,7 @@ function styleOf(wall,roof){
   const rs=roof===0x5b5e68?'slate':(roof===0xb08f52||roof===0x7d7f86||roof===0x6e6a62)?'thatch':(roof===0x7c5a3e||roof===0x8a6a48||roof===0x6e5440)?'shingle':'tile';
   return[ws,rs];
 }
-function wallTex(ws,lenU,hTop,hWall,o){ // o: {door,windows,gable,church,tower,seed,shutter,storeys}
+export function wallTex(ws,lenU,hTop,hWall,o){ // o: {door,windows,gable,church,tower,seed,shutter,storeys}
   const w=Math.max(4,Math.round(lenU*TX)),h=Math.max(4,Math.round(hTop*TX)),px=new Int32Array(w*h),R=mulberry32(o.seed);
   const gTop=Math.round((hTop-hWall)*TX); // rows above the eaves (gable)
   const plinth=Math.round(.35*TX);
@@ -63,7 +63,7 @@ function wallTex(ws,lenU,hTop,hWall,o){ // o: {door,windows,gable,church,tower,s
     rect(x0-1,y1-dh-1,x0+dw+1,y1-dh,0x3e2c1e);for(const hy of[.25,.7])rect(x0,y1-dh+Math.round(dh*hy),x0+dw-2,y1-dh+Math.round(dh*hy)+1,0x2b2b2b);set(x0+dw-3,y1-Math.round(dh*.45),0xc9a24a);}
   return{w,h,px};
 }
-function roofTex(rs,col,lenU,slope,snow,seed){
+export function roofTex(rs,col,lenU,slope,snow,seed){
   const w=Math.max(4,Math.round(lenU*TX)),h=Math.max(4,Math.round(slope*TX)),px=new Int32Array(w*h);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let c;const n=h32(x+seed,y,11);
     if(rs==='thatch'){const band=y%7;c=mix(0xb59656,0x9c7f45,n*.7);if(h32(x,seed,12)>.7)c=mix(c,0xc9ad6c,.5);if(band===6)c=0x7c6436;if(y<3)c=0x7a6236;if(y>=h-2)c=0x6e5830;}

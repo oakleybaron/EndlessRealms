@@ -110,7 +110,7 @@ export function treeTwice(kind: number, color: number, variant: number): Spr {
 // mass), dark grey-brown trunks that fork into thick limbs under the canopy. Twice the resolution.
 /** six steps from a base: three cool darks (toward blue-black green), the base, two warm lights (toward yellow-green) */
 export const ramp6 = (c: number) => [mix(c, 0x0a1412, .78), mix(c, 0x0e1c16, .58), mix(c, 0x142618, .34), c, mix(c, 0xa8b850, .38), mix(c, 0xc8d468, .62)];
-const STEPS6 = [-.42, -.2, 0, .22, .42];
+export const STEPS6 = [-.42, -.2, 0, .22, .42];
 export function treeRiver(kind: number, color: number, variant: number): Spr {
   const conif = (kind & 1) === 0, snowy = kind >= 2, RAMP = ramp6(color);
   const BARK = 0x443c32, BARKL = 0x5e5446, BARKD = 0x2d2822, SNOW = [0x8a9ab4, 0xb4c4d4, 0xdde6ea, 0xf6f8f4];

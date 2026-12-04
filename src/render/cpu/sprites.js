@@ -51,7 +51,7 @@ export function hedgeSprite(v){
     if(best>.18){if(v===2&&cl>.94)c=fn>.5?0xf2ede0:0xd8d2c2;if(v===3&&fn>.975)c=fn>.99?0xe0705a:0xb03a2a;if(v===1&&fn>.985)c=0xe9d36a;}
     b[y*w+x]=abgr(c);}
   s={w,h,px:b};SPR.set(key,s);return s;}
-const TUFT=[[0x8fa452,0x6f8640,0xaabd68],[0xa3a65e,0x828a46,0xbcbf78],[0x6b8a3c,0x4f6a2e,0x86a64e],[0xc9c29a,0xa39c6e,0xe2dbb6],[0x6a4f80,0x4c3a62,0x8f6aa6]];
+export const TUFT=[[0x8fa452,0x6f8640,0xaabd68],[0xa3a65e,0x828a46,0xbcbf78],[0x6b8a3c,0x4f6a2e,0x86a64e],[0xc9c29a,0xa39c6e,0xe2dbb6],[0x6a4f80,0x4c3a62,0x8f6aa6]];
 export function tuftSprite(cls,variant){
   const key=-(cls*8+variant+1);let s=SPR.get(key);if(s)return s;
   const R=mulberry32(cls*53+variant*7+3),pal=TUFT[cls],w=11,h=cls===3?12:cls===4?7:9,b=new Uint32Array(w*h);
@@ -62,7 +62,7 @@ export function tuftSprite(cls,variant){
   s={w,h,px:b};SPR.set(key,s);return s;
 }
 /** plants by the water (world/chunk.ts PLANT): 0 reeds, 1 cattails (reeds with brown seed heads), 2 a few stones */
-const REED=[0x6f7f3a,0x58682e,0x8f9a52],REEDTIP=[0xb2a868,0xc4b67a],STONE=[0x8a8d88,0x75776f,0xa6a69c];
+export const REED=[0x6f7f3a,0x58682e,0x8f9a52],REEDTIP=[0xb2a868,0xc4b67a],STONE=[0x8a8d88,0x75776f,0xa6a69c];
 export function plantSprite(kind,variant){
   const key=-(1000+kind*8+variant);let s=SPR.get(key);if(s)return s;
   const R=mulberry32(kind*131+variant*17+5);let w,h,b;
@@ -83,9 +83,9 @@ export function plantSprite(kind,variant){
 // ── people (world/people.ts puppets): 12×24 pixel figures. view: 0 front, 1 back, 2 facing right, 3 facing left
 // (a mirror of 2); act: 0 walking, 1 standing, 2 hoeing, 3 hammering; frame 0/1 (a step, or the tool up/down).
 // look picks skin, hair, tunic, legs or a long dress; cold adds a hooded cloak.
-const SKIN=[0xf0c8a0,0xd9a878,0xb07d52,0x8a5a3a],HAIR=[0x3a2a1e,0x5a3a22,0x8a6a3a,0xc8a25a,0x2a2a2a,0x9a9a92];
-const TUNIC=[0x6a7a3a,0x8a4a32,0x4a5a7a,0x9a8a5a,0x6a5a4a,0x7a3a3a,0x5a6a6a,0xb0a080],LEGS=[0x4a3a2a,0x5a4a3a,0x3a3a3a,0x6a5a40];
-const CLOAK=[0x6a5a4a,0x5a5a5a,0x7a6a50,0x4a4a5a],SHOE=0x33261a,WOOD=0x7a5634,IRON=0x6a6e72;
+export const SKIN=[0xf0c8a0,0xd9a878,0xb07d52,0x8a5a3a],HAIR=[0x3a2a1e,0x5a3a22,0x8a6a3a,0xc8a25a,0x2a2a2a,0x9a9a92];
+export const TUNIC=[0x6a7a3a,0x8a4a32,0x4a5a7a,0x9a8a5a,0x6a5a4a,0x7a3a3a,0x5a6a6a,0xb0a080],LEGS=[0x4a3a2a,0x5a4a3a,0x3a3a3a,0x6a5a40];
+export const CLOAK=[0x6a5a4a,0x5a5a5a,0x7a6a50,0x4a4a5a],SHOE=0x33261a,WOOD=0x7a5634,IRON=0x6a6e72;
 export function personSprite(look,cold,view,act,frame){
   const key=-(2e9+((look%4096)*2+(cold?1:0))*64+view*8+act*2+frame);let s=SPR.get(key);if(s)return s;
   if(view===3){const r=personSprite(look,cold,2,act,frame),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
@@ -138,7 +138,7 @@ function outlineIn(b,w,h){const src=b.slice();
 // ── a wolf (game/combat.ts), 22×12 from the side (facing right; view 3 mirrors it), 12×12 from the front (view 0) or
 // behind (1). pose: 0 trotting (frame 0/1), 1 crouched to lunge, 2 lunging, 3 lying dead; hurt: 2 white (the first
 // frames of a hit), 1 pale
-const FUR=0x7a7266,FUR_D=0x4e4840,FUR_L=0xa8a090,EYE=0xe0c040,NOSE=0x2a2622;
+export const FUR=0x7a7266,FUR_D=0x4e4840,FUR_L=0xa8a090,EYE=0xe0c040,NOSE=0x2a2622;
 export function wolfSprite(view,pose,frame,hurt){
   hurt=hurt===true?1:hurt||0;const key=-(3e9+view*64+pose*12+frame*3+hurt);let s=SPR.get(key);if(s)return s;
   if(view===3){const r=wolfSprite(2,pose,frame,hurt),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
@@ -167,7 +167,7 @@ export function wolfSprite(view,pose,frame,hurt){
 // ── things to search (game/loot.ts), seen from any side: a traveller's pack lying on its side (12×8: leather, a
 // rolled blanket on top, a strap), a dropped bundle (8×6: cloth knotted at the top) and a chest (12×9: planks, iron
 // bands, a lock). Billboards like the people.
-const LEATHER=0x6e4a2c,LEATHER_D=0x4c321e,BLANKET=0x8a3a32,BLANKET_L=0xa85a48,CLOTH=0xb8a880,CLOTH_D=0x8e7f5c,PLANK=0x7a5634,PLANK_D=0x5a3e24,BAND=0x55585c,BRASS=0xc8a24a;
+export const LEATHER=0x6e4a2c,LEATHER_D=0x4c321e,BLANKET=0x8a3a32,BLANKET_L=0xa85a48,CLOTH=0xb8a880,CLOTH_D=0x8e7f5c,PLANK=0x7a5634,PLANK_D=0x5a3e24,BAND=0x55585c,BRASS=0xc8a24a;
 export function lootSprite(kind){
   if(kind==='remains')return propSprite('remains');
   const key=-(4e9+(kind==='pack'?1:kind==='bundle'?2:3));let s=SPR.get(key);if(s)return s;
@@ -181,7 +181,7 @@ export function lootSprite(kind){
 
 // ── the litter round a lair (world/lairs.ts Layout props) and a den's remains: bones (8×3), a skull (5×4), a deer
 // carcass picked half clean (16×6), a log to sit on (10×3), a barrel (5×7), a crate (6×6), a heap of bones (9×5)
-const BONE=0xe6dcc0,BONE_D=0xa89e84,HIDE=0x8a6440,HIDE_D=0x5e4430,RIB=0xd8ccb0,FLESH=0x8a3a30;
+export const BONE=0xe6dcc0,BONE_D=0xa89e84,HIDE=0x8a6440,HIDE_D=0x5e4430,RIB=0xd8ccb0,FLESH=0x8a3a30;
 export const PROP_H={bones:.22,skull:.28,carcass:.6,log:.32,barrel:.95,crate:.72,remains:.42};
 export function propSprite(kind){
   const K=['bones','skull','carcass','log','barrel','crate','remains'].indexOf(kind),key=-(4.1e9+K);let s=SPR.get(key);if(s)return s;
@@ -214,7 +214,7 @@ function puffSprite(key,seed,cols){
 }
 // ── a bandit: a person (look) in a dark hood with a cloth over the face and a sword. pose: 0 walking (frame 0/1),
 // 1 sword raised (about to strike: the tell), 2 striking, 3 lying dead (24×7), 4 standing about; hurt: 2 white, 1 pale
-const STEEL=0xc4c8ce,STEEL_D=0x8a9098,MASK=0x2e2a26;
+export const STEEL=0xc4c8ce,STEEL_D=0x8a9098,MASK=0x2e2a26;
 export function banditSprite(look,view,pose,frame,hurt){
   hurt=hurt===true?1:hurt||0;const key=-(4.3e9+(((look%512)*4+view)*48+pose*6+frame*3+hurt));let s=SPR.get(key);if(s)return s;
   if(view===3){const r=banditSprite(look,2,pose,frame,hurt),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
