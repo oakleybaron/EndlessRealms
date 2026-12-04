@@ -18,16 +18,19 @@ with sync_playwright() as p:
     J = lambda c, *a: pg.evaluate(c, list(a))
     def settle(ms=600):
         pg.evaluate("window.__pause=false"); pg.wait_for_timeout(300); pg.wait_for_function("window.__realm.queue===0", timeout=90000); pg.wait_for_timeout(ms)
-    # 1. rules, on the reference world (a visit: nothing is saved)
+    # 1. rules, on the reference world (a visit: nothing is saved), round the hamlet nearest the start
     load("#seed=7331&cpu")
     check(J("()=>window.__realm.store.where") == "none", "a #seed visit is not saved")
-    J("()=>{const r=window.__realm;r.setCruise(false);r.MC.x=302;r.MC.y=-339;r.zoom(3)}"); settle()
-    v = J("()=>window.__realm.foundingCheck(330,-330)"); check(not v["ok"] and "neighbouring hamlet" in v["reason"], f"too close to a hamlet: {v}")
-    sea = J("()=>{const r=window.__realm;for(let i=0;i<4000;i++){const a=i*2.4,d=20+i*3,x=Math.round(302+Math.cos(a)*d),y=Math.round(-339+Math.sin(a)*d);if(r.probe(x+.5,y+.5).h<-3)return[x,y];}return null}")
+    B = J("""()=>{const r=window.__realm,x=r.MC.x,y=r.MC.y,R=3000,s=r.settlements.near(x-R,y-R,x+R,y+R).filter(s=>s.tier==='hamlet').sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];return s?[Math.round(s.x),Math.round(s.y)]:null}""")
+    check(B is not None, f"a hamlet near the start: {B}")
+    J("([x,y])=>{const r=window.__realm;r.setCruise(false);r.MC.x=x;r.MC.y=y;r.zoom(3)}", *B); settle()
+    v = J("""([bx,by])=>{const r=window.__realm;let v=null;for(let i=0;i<200;i++){const a=i*2.39996,d=25+i*.4,x=Math.round(bx+Math.cos(a)*d),y=Math.round(by+Math.sin(a)*d);v=r.foundingCheck(x,y);if(!v.ok&&/neighbouring hamlet/.test(v.reason))return v;}return v}""", *B)
+    check(not v["ok"] and "neighbouring hamlet" in v["reason"], f"too close to a hamlet: {v}")
+    sea = J("([bx,by])=>{const r=window.__realm;for(let i=0;i<6000;i++){const a=i*2.4,d=20+i*3,x=Math.round(bx+Math.cos(a)*d),y=Math.round(by+Math.sin(a)*d);if(r.probe(x+.5,y+.5).h<-3)return[x,y];}return null}", *B)
     v = J("([x,y])=>window.__realm.foundingCheck(x,y)", *sea); check(not v["ok"] and "water" in v["reason"], f"water: {v}")
     # a valid spot that the map camera can see (trees can hide a square): try candidates until one is on screen
-    cands = J("""()=>{const r=window.__realm,out=[];for(let i=0;i<6000&&out.length<12;i++){const a=i*2.39996,d=110+i*.6,x=Math.round(302+Math.cos(a)*d),y=Math.round(-339+Math.sin(a)*d);
-        if(r.foundingCheck(x,y).ok&&out.every(o=>Math.hypot(o[0]-x,o[1]-y)>12))out.push([x,y]);}return out}""")
+    cands = J("""([bx,by])=>{const r=window.__realm,out=[];for(let i=0;i<6000&&out.length<12;i++){const a=i*2.39996,d=110+i*.6,x=Math.round(bx+Math.cos(a)*d),y=Math.round(by+Math.sin(a)*d);
+        if(r.foundingCheck(x,y).ok&&out.every(o=>Math.hypot(o[0]-x,o[1]-y)>12))out.push([x,y]);}return out}""", *B)
     check(len(cands) > 0, f"found valid spots near the village: {len(cands)}")
     spot = target = None; started = False
     for c in cands:

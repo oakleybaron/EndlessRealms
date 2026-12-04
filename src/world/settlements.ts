@@ -17,7 +17,6 @@ import {gridOf,ringCell,fq} from './shape';
 const sg=()=>gridOf(250),SETS=new Map(),ANCH=new Map();
 /** the anchor grid's size and an anchor by cell, for the road network (world/roads.ts) */
 export const anchorGrid=sg,anchorAt=(gx:number,gy:number)=>anchor(gx,gy);
-/** towns are generated only where the build allows them (the showcase, until they're approved for the game) */
 /** how far from its anchor a settlement may be sited, and how far from that centre its buildings and fields reach
  *  (the biggest tier's) */
 export const SITE_R=110,SPREAD=200;
@@ -83,7 +82,7 @@ export function settlement(gx,gy){
     tiers:for(const tier of(an.tier==='town'?['town','village','hamlet']:an.tier==='village'?['village','hamlet']:[an.tier]) as Tier[])for(const[,x,y,h]of scored.slice(0,4)){
       const T=TIERS[tier],houses=tier===an.tier?n:T.houses[1];
       const site={x,y,h,id:an.id,village,tier,houses,cold:tempAt(x,y)-h/230<.3,from:(Math.hypot(x-an.x,y-an.y)>1?[an.x,an.y]:null) as [number,number]|null,roads,linked};
-      const p=planSettlement(site,T.reach);if((tier==='town'?p.buildings.filter(b=>b.kind===0).length:p.buildings.length)<T.min)continue; // a town counts its houses, not its stalls
+      const p=planSettlement(site,T.reach);if(p.buildings.filter(b=>b.kind===0).length<T.min)continue; // houses count, not the church, stalls or barns
       const sq=p.square,cx=sq?sq.x:x,cy=sq?sq.y:y,rf=T.field[0]+T.field[1]*p.buildings.length+h32(hx,gy,36)*12;
       if(tier!=='farm'||h32(hx,gy,37)<.3)placeMill(p,cx,cy,rf,an.id,hx,gy,roads);
       // how far it reaches: its fields, or its furthest building or street if those go further (chunks look this far)

@@ -1,5 +1,5 @@
 // main.ts — boot sequence and frame loop.
-import {SEED,startWorld,urlSeed,urlShape} from './app/world';
+import {SEED,startWorld,urlSeed} from './app/world';
 import {openSession,saveNow,tickCloud,whenConflict,store} from './app/storage';
 import {currentView,applyView} from './app/session';
 import {game,newGameState,takeDirty,changed} from './game/state';
@@ -25,7 +25,7 @@ import {computeRegion,HY} from './world/hydro';
 import {waterAt,waterDist,ensureRegions,stats as waterStats} from './world/water';
 import {SHOWCASE,showcaseUI,go as goView} from './app/showcase';
 import {nearSettlements,roadsNear} from './world/settlements';
-import {drawnNear,MAX_BRIDGE} from './world/roads';
+import {drawnNear,networkNear,MAX_BRIDGE} from './world/roads';
 import {probe,findSet,genChunk} from './world/generator';
 import {chunks,queue,inflight,WORKERS,pumpGen} from './world/stream';
 import {buildClouds} from './render/cpu/clouds';
@@ -46,7 +46,7 @@ import {keepInLap,POLE_LIMIT} from './app/lap';
 import {atlas,drawAtlas,openAtlas,closeAtlas,atlasAvailable,atlasDebug,zoomTo as atlasZoom} from './ui/atlas';
 import {zoomHooks} from './input/zoom';
 import {worldRealms} from './world/kingdoms';
-import {world,GLOBE} from './world/shape';
+import {world,GLOBE,wrapX} from './world/shape';
 import {keys} from './input/input';
 import {$,showHint,setCruise,setFly} from './ui/hud';
 import {enterFPV,enterMap} from './app/modes';
@@ -91,7 +91,15 @@ function draw(full=false){
 }
 
 /** a stretch of coast to start over: low land with sea to the north and higher ground inland */
-function findStart(){for(let i=0;i<4000;i++){const a=i*2.39996,r=40+i*9,x=Math.cos(a)*r,y=Math.sin(a)*r;const h=height(x,y);if(h>.5&&h<3&&height(x,y-90)<-4&&height(x+60,y+40)>2)return[x,y];}return[0,0];}
+/** where a new game starts: a low coast with the sea to the north and land behind it (the opening view looks out to
+ *  sea), searched outward from the world's origin. On a round world only in the temperate band (never in the polar
+ *  ice), round the world if need be; failing a coast, the first low dry land. */
+function findStart():[number,number]{
+  const yMax=world.shape==='globe'?GLOBE.Y*.55:Infinity;let land:[number,number]|null=null;
+  for(let i=0;i<16000;i++){const a=i*2.39996,r=40+i*4,x=Math.cos(a)*r,y=Math.sin(a)*r;if(Math.abs(y)>yMax)continue;const h=height(x,y);
+    if(h>.5&&h<3&&height(x,y-90)<-4&&height(x+60,y+40)>2)return[wrapX(x),y];
+    if(!land&&h>2&&h<12)land=[wrapX(x),y];}
+  return land??[0,0];}
 
 /** the game rules' clock: the economy, building sites, the steward */
 function tickRules(dt:number){economy.tickEconomy(dt);tickConstruction(dt);tickSteward(dt);}
@@ -124,7 +132,7 @@ async function boot(){
   // 1. which realm: the newest save (this browser or your account), a #seed=N visit, or a new world
   $('pct').textContent='';
   // the showcase build opens its own world as a visit (app/showcase.ts): nothing is saved, no realm menu
-  const session=__SHOWCASE__?{seed:SHOWCASE.seed,save:null,shape:'plane' as const}:await openSession(urlSeed(),urlShape());
+  const session=__SHOWCASE__?{seed:SHOWCASE.seed,save:null,shape:'globe' as const}:await openSession(urlSeed());
   if(__SHOWCASE__){store.where='none';$('menuBtn').style.display='none';}
   startWorld(session.seed,session.shape);
   Object.assign(game,newGameState(session.seed));
@@ -158,7 +166,7 @@ async function boot(){
     /** settlements and their plans (tests/towns.py) */
     settlements:{near:nearSettlements,roads:roadsNear},
     /** the roads as drawn, with their ways round water (world/roads.ts; tests/roads.py) */
-    roads:{drawn:drawnNear,MAX_BRIDGE},
+    roads:{drawn:drawnNear,network:networkNear,MAX_BRIDGE},
     /** the software view's last reflections (render/cpu/fpv.js) */
     reflStats,
     /** round worlds (world/shape.ts, app/lap.ts; tests/globe.py) */

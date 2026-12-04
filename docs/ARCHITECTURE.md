@@ -84,14 +84,16 @@ Rivers and lakes come from a simulation on the land, not from noise. `world/hydr
 has and answers questions about a point (`waterAt`: level, reshaped ground, flow, foam, bank distance; `waterDist`;
 `groundInfo`: the ground as chunks show it and whether it is wet, for game rules).
 
-- **No stitching.** A region is computed on a window reaching 3,072 units past its core. Drainage basins here stay
-  under ~2,700 units across (`tests/water.py` measures the widest on two worlds each run), so every basin touching
-  a core lies wholly inside the window and comes out exactly as an infinite computation would. Ties in the flood are
-  broken by global cell position, so nothing depends on where a window starts. The test compares neighbouring
-  regions cell for cell along their shared edge.
+- **No stitching.** A region is computed on a window reaching 3,072 units past its core. On the old endless worlds
+  drainage basins stayed under ~2,700 units across, so every basin touching a core lay wholly inside the window. Round
+  worlds have wider ones (5.6 km seen), so that no longer proves it; what is checked instead is the property itself:
+  `tests/water.py` compares neighbouring regions cell for cell along the twelve borders of the three by three regions
+  round the start, on two worlds each run (80 borders on two worlds agreed when this changed). Ties in the flood
+  are broken by global cell position, so nothing depends on where a window starts.
 - **Steps:** sample the land (`terrain.ts height`, which no longer has rivers of its own) → priority flood (spill
   levels, downstream links) → lake caps (a capped lake's outlet is cut, and only the boxes around changes are
-  flooded again: identical to a full re-flood, and twice as fast) → drained area → river levels (a steep run drops in
+  flooded again: identical to a full re-flood, and twice as fast; up to eight passes, as lowering one lake can leave
+  another over its cap, which round worlds' broad basins do) → drained area → river levels (a steep run drops in
   one waterfall at its top, with a gorge below cut to the run's bottom) → river pieces for core cells → distance
   field to water.
 - **Output** is plain typed arrays (core plus a 2-cell ring), so a region worked out once can be posted to every
@@ -191,16 +193,19 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
 
 ## Showcase
 
-`node build.mjs --showcase` builds `dist/showcase.html`: the game opened on a fixed world (`app/showcase.ts`, seed
-4038400) as a visit, with a strip of named views (first person, close view or map) and a note for each. It is
-published as its own page for reviewing assets and scenery. Views are picked with small search scripts over generated
-chunks (find the spots that have what is to be shown, then a dry place to stand facing them); update the list,
-rebuild, republish. The real game is published separately, once the director has seen the showcase.
+`node build.mjs --showcase` builds `dist/showcase.html`: the game opened on a fixed round world (`app/showcase.ts`,
+seed 4038400, round the kingdom of Elamark) as a visit, with a strip of named views (first person, close view or map)
+and a note for each. It is published as its own page for reviewing assets and scenery. Views are picked with
+`tools/showcase/views.py` (it runs `views.js` in the page: water features from the water regions, reeds and lily
+pads from chunks, settlements and roads near a centre, each with a dry place to stand facing it) and checked with
+`tools/showcase/render.py` (a picture of each view); update the list, rebuild, republish. The real game is
+published separately, once the director has seen the showcase.
 
 ## World shape (round worlds)
 
-`world/shape.ts` holds the world's shape: `'plane'` (endless: worlds from before, #seed visits) or `'globe'` (new
-worlds: wraps east–west every `GLOBE.C` = 61,440 units, ice past `±GLOBE.Y`), set by `initWorld(seed, shape)` on
+`world/shape.ts` holds the world's shape: `'globe'` (every world made since 2026-12-03, #seed visits too: wraps
+east–west every `GLOBE.C` = 61,440 units, ice past `±GLOBE.Y`) or `'plane'` (endless: only worlds saved before
+round ones, which still open), set by `initWorld(seed, shape)` on
 every thread (workers get it with the seed) and stored in the save (`SaveFile.shape`; missing means plane). Every
 helper there is the identity on a plane, so plane worlds stay bit for bit (the goldens).
 

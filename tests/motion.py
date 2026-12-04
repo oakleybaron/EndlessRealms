@@ -22,16 +22,16 @@ with sync_playwright() as p:
         rec[name] = J(SNAP)
     J("()=>{const r=window.__realm;r.setCruise(false);}")
     # map camera
-    J("()=>{const r=window.__realm;r.MC.x=300;r.MC.y=-340;r.MC.a=.35;r.zoom(3);}"); settle(); J("()=>{window.__realm.setTime(5);window.__realm.MC.z=0;}")
+    J("()=>{const r=window.__realm;r.MC.x=-3302.1;r.MC.y=2566.1;r.MC.a=.35;r.zoom(3);}"); settle(); J("()=>{window.__realm.setTime(5);window.__realm.MC.z=0;}")
     run("map_pan_w", ["KeyW"], 60); run("map_rot_q", ["KeyQ"], 45); run("map_pan_ad", ["KeyA", "KeyS"], 50)
     run("map_cruise", [], 120, "r.setCruise(true)"); J("()=>window.__realm.setCruise(false)")
-    # walking on a slope near the village, running, jumping, flying
-    J("()=>{const r=window.__realm;r.enterFPV(331.5-7,-331.5+3,false);r.P.yaw=.3;r.P.pitch=0;}"); settle(); J("()=>window.__realm.setTime(5)")
+    # walking near the village (seed 7331, round), running, jumping, flying
+    J("()=>{const r=window.__realm;r.enterFPV(-3322.1,2558.1,false);r.P.yaw=.3;r.P.pitch=0;}"); settle(); J("()=>window.__realm.setTime(5)")
     run("walk", ["KeyW"], 120); run("strafe_run", ["KeyD", "ShiftLeft"], 90); run("jump", ["KeyW"], 70, "r.P.vz=7.2;r.P.ground=false;")
     run("idle_settle", [], 60); run("fly", ["KeyW", "Space"], 90, "r.setFly(true)"); run("fly_down", ["KeyS", "ShiftLeft"], 60)
     run("land", [], 120, "r.setFly(false)")
     # walking into a tree / building edge: head toward the village centre for a while
-    run("into_village", ["KeyW"], 240, "r.P.yaw=Math.atan2(-373.52-r.P.y,299.74-r.P.x)")
+    run("into_village", ["KeyW"], 240, "r.P.yaw=Math.atan2(2546.14-r.P.y,-3362.14-r.P.x)")
     rec["errors"] = errs
     json.dump(rec, open(OUT, "w"), indent=1)
     b.close()

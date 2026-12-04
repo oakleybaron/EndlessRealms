@@ -150,7 +150,7 @@ export function computeRegion(rx:number,ry:number,keepWindow=false):WaterRegion&
   let H=new Float32Array(NW*NW) as Float32Array;
   for(let j=0;j<NW;j++)for(let i=0;i<NW;i++)H[j*NW+i]=height((gi0+i+.5)*CELL,(gj0+j+.5)*CELL);
   const{F,down}=flood(H,NW,gi0,gj0);
-  for(let it=0;it<3;it++){const c=capLakes(H,F,down,NW);if(!c)break;H=c.H2;for(const b of mergeBoxes(c.boxes))refloodBox(H,F,down,NW,gi0,gj0,b);}
+  for(let it=0;it<8;it++){const c=capLakes(H,F,down,NW);if(!c)break;H=c.H2;for(const b of mergeBoxes(c.boxes))refloodBox(H,F,down,NW,gi0,gj0,b);}
   const NN=NW*NW,acc=accumulate(down,NN);
   const lake=(k:number)=>isLake(F,H,k);
   const river=(k:number)=>acc[k]>=T&&H[k]>=0&&!lake(k)&&down[k]>=0;

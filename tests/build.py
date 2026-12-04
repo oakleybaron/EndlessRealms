@@ -23,10 +23,10 @@ with sync_playwright() as p:
     load("#cpu")
     J("()=>window.__realm.setCruise(false)")
     check(J("()=>window.__realm.placementCheck('house',[0,0],0).reason") == "Plant your banner first.", "building needs a settlement")
-    # find a flat meadow and found there
+    # find a flat meadow with no stream or pond in the claim (the automatic road can't cross water) and found there
     spot = J("""()=>{const r=window.__realm;for(let i=0;i<20000;i++){const a=i*2.39996,d=150+i*1.3,x=Math.round(r.MC.x+Math.cos(a)*d),y=Math.round(r.MC.y+Math.sin(a)*d);
       let lo=1e9,hi=-1e9;for(let k=0;k<16;k++){const an=k/16*6.283;for(const rr of[0,10,20]){const h=r.probe(x+Math.cos(an)*rr,y+Math.sin(an)*rr).h;lo=Math.min(lo,h);hi=Math.max(hi,h);}}
-      if(lo>1.5&&hi-lo<2.5&&hi<20)return[x,y];}return null}""")
+      if(lo>1.5&&hi-lo<2.5&&hi<20&&r.water.waterDist(x,y)>32)return[x,y];}return null}""")
     check(spot is not None, f"found a meadow {spot}")
     J("([x,y])=>{const r=window.__realm;r.MC.x=x;r.MC.y=y;r.zoom(5)}", *spot); settle()
     ban = J("""([x,y])=>{const r=window.__realm;for(let i=0;i<4000;i++){const a=i*2.39996,d=i*.3,X=Math.round(x+Math.cos(a)*d),Y=Math.round(y+Math.sin(a)*d);if(r.foundingCheck(X,Y).ok){r.foundSettlement(X,Y);return[X,Y];}}return null}""", *spot)

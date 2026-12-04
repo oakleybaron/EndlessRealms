@@ -1,5 +1,6 @@
 """Reflections in the perspective views (render/perspcam.ts MIRROR), checked in the software renderer, which counts
-them (render/cpu/fpv.js reflStats): standing on the shore of a forest lake (seed 7331) and looking across it, most
+them (render/cpu/fpv.js reflStats): standing on the shore of the showcase's reed pond (seed 4038400, app/showcase.ts)
+and looking across it, most
 of the water in view is open (nothing standing in front of it) and much of that mirrors the trees on the far shore;
 looking up at the sky there is no water to mirror.
 usage: python3 tests/reflect.py <html>"""
@@ -15,14 +16,12 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 900, "height": 560}); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.add_init_script("window.__noAuto=true;")
-    pg.goto("file://" + os.path.abspath(HTML) + "#seed=7331&cpu")
+    pg.goto("file://" + os.path.abspath(HTML) + "#seed=4038400&cpu")
     pg.wait_for_function("window.__realm && document.getElementById('load').classList.contains('gone')", timeout=180000)
     J = lambda c, *a: pg.evaluate(c, list(a))
     J("()=>window.__realm.setCruise(false)")
-    # out of the lake eastwards until dry ground, then look back west across it
-    pos = J("""()=>{const r=window.__realm,W=r.water,x=-1040,y=-1110;let dry=0;
-      for(let s=0;s<400;s++){const px=x+s,h=r.height(px,y),w=h<0?{wet:true}:W.waterAt(px,y,h);if(w&&w.wet)dry=0;else if(++dry>=4)return[px,y];}return null}""")
-    check(pos is not None, f"a shore east of the forest lake {pos}")
+    # the reed pond's view: on its east shore, looking west across it
+    pos = [-27644.1, 4273.7]
     J("([x,y])=>{const r=window.__realm;r.enterFPV(x,y,false);r.P.yaw=Math.PI;r.P.pitch=-.03;}", pos[0], pos[1])
     pg.evaluate("window.__pause=false"); pg.wait_for_timeout(400); pg.wait_for_function("window.__realm.queue===0", timeout=300000); pg.wait_for_timeout(800)
     pg.evaluate("window.__pause=true"); pg.wait_for_timeout(100)

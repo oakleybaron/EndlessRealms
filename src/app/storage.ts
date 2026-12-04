@@ -35,17 +35,17 @@ async function connectCloud():Promise<Doc|null>{
 }
 
 /**
- * Decides which realm to open. A #seed=N in the URL opens that world as a visit (nothing is saved) unless
- * the saved realm is on the same seed: an endless world, or a round one with #globe. Otherwise the newest save
- * (browser or cloud) is opened, with the shape it was made with, or a new world, which is round.
+ * Decides which realm to open. A #seed=N in the URL opens that round world as a visit (nothing is saved) unless the
+ * saved realm is on the same seed. Otherwise the newest save (browser or cloud) is opened, with the shape it was
+ * made with (flat, endless worlds are no longer made, but those saved before still open), or a new round world.
  */
-export async function openSession(urlSeed:number|null,urlShape:Shape='plane'):Promise<{seed:number,save:SaveFile|null,shape:Shape}>{
+export async function openSession(urlSeed:number|null):Promise<{seed:number,save:SaveFile|null,shape:Shape}>{
   const local=readLocal();
   cloudDoc=urlSeed===null||(local&&local.seed===urlSeed)?await connectCloud():null;
   let cloud:SaveFile|null=null;
   if(cloudDoc){try{const snap=await timeout(cloudDoc.get(),6000,null);if(snap&&snap.exists)cloud=readSave(JSON.stringify(snap.data())).save;}catch{cloudDoc=null;}}
   const newest=[local,cloud].filter(Boolean).sort((a,b)=>(b!.savedAt>a!.savedAt?1:-1))[0]||null;
-  if(urlSeed!==null&&(!newest||newest.seed!==urlSeed)){store.where='none';return{seed:urlSeed,save:null,shape:urlShape};}
+  if(urlSeed!==null&&(!newest||newest.seed!==urlSeed)){store.where='none';return{seed:urlSeed,save:null,shape:'globe'};}
   store.where=cloudDoc?'cloud':'local';
   if(newest)lastWrittenAt=newest.savedAt;
   if(cloudDoc)watchCloud();

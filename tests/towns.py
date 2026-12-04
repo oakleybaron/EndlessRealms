@@ -1,4 +1,5 @@
-"""Settlement layouts (world/plan.ts) on two worlds, over every settlement within 2,000 units of the origin:
+"""Settlement layouts (world/plan.ts) on two worlds, over every settlement within 3,000 units of the start (the
+showcase: 2,600 of the Elamark capital, app/showcase.ts):
 - no two buildings overlap (a church and its bell tower are one building)
 - no building stands in water, and no eave reaches the drawn edge of a road, street or spur (roadsNear: what
   chunks paint, within ROAD_HALF of a line plus half a square's diagonal)
@@ -11,7 +12,7 @@ usage: python3 tests/towns.py <html> [showcase]"""
 import sys, os
 from playwright.sync_api import sync_playwright
 HTML = sys.argv[1]; URL = "file://" + os.path.abspath(HTML)
-CHECK = """([R])=>{const r=window.__realm,W=r.water,sets=r.settlements.near(-R,-R,R,R),PAINT=1.6+.71,EAVE=.35;
+CHECK = """([R,cx,cy])=>{const r=window.__realm,W=r.water;if(cx===null){cx=r.MC.x;cy=r.MC.y;}const sets=r.settlements.near(cx-R,cy-R,cx+R,cy+R),PAINT=1.6+.71,EAVE=.35;
   const cs=h=>{const c=Math.cos(h.rot),s=Math.sin(h.rot),b=h.kind===4?h.a:h.b;return[[h.a,b],[-h.a,b],[-h.a,-b],[h.a,-b]].map(([u,v])=>[h.x+u*c-v*s,h.y+u*s+v*c]);};
   const ov=(A,B)=>{const ca=cs(A),cb=cs(B);for(const R of[A,B])for(const t of[R.rot,R.rot+Math.PI/2]){const ax=Math.cos(t),ay=Math.sin(t),pa=ca.map(p=>p[0]*ax+p[1]*ay),pb=cb.map(p=>p[0]*ax+p[1]*ay);if(Math.max(...pa)<=Math.min(...pb)||Math.max(...pb)<=Math.min(...pa))return false;}return true;};
   // nearest point of road segments [ax,ay,bx,by,...]: [distance, segment angle, x, y]
@@ -47,7 +48,7 @@ with sync_playwright() as p:
     for seed in ([4038400] if SHOW else [4038400, 7331]):
         pg = b.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(f"{URL}#seed={seed}&cpu"); pg.wait_for_function("window.__realm", timeout=120000)
-        r = pg.evaluate(CHECK, [2600 if SHOW else 2000])
+        r = pg.evaluate(CHECK, [2600, -30048, 2208] if SHOW else [3000, None, None])
         ok = ((not SHOW or r["tiers"].get("town", 0) >= 2) and r["sets"] > 8 and r["villages"] >= 1 and r["spurs"] > 2 and r["small"] == 0 and r["overlaps"] == 0 and r["cross"] == 0 and r["wet"] == 0
               and r["onRoad"] == 0 and r["facing"] <= r["houses"] * .1 and r["door"] == 0
               and r["people"] >= r["homes"] * .9 and r["pin"] == 0 and r["pwet"] == 0 and not errs)
