@@ -482,9 +482,11 @@ with an old lighthouse, and villages outside the walls).
   Tried first on water in first person (showcase only, GL renderer; the "Art rules" button switches them off to
   compare): a falls' sheet in lanes that keep their tone, white heads speeding up as they drop with tails breaking
   into dashes, a white churn at the foot, all from one hue-shifted ramp of four colours; foam as dashes carried along
-  the current; spray and droplets at the foot of falls (approved by the director); the water a little less of a
-  mirror, broken up by wavelets: short level dashes, a light row over a dark one, that grow and shrink away and drift
-  with the wind; lily pads not mirrored. Next: the CPU renderer, then the game build.
+  the current; spray and droplets at the foot of falls (approved by the director); a swell on the water: two layers
+  of smooth noise, a big slow one and a small quicker one, scrolling different ways across the surface (so they
+  shrink into the distance and give it depth), cut into three bands (darker, less mirroring troughs; crests lit with
+  the water's light colour), dithered only where they meet, the reflections wobbling with them; lily pads not
+  mirrored. Next: the CPU renderer, then the game build.
 
 ## Open questions
 

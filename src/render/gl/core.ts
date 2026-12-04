@@ -1,5 +1,5 @@
 // render/gl/core.ts — WebGL2 context, low-res render targets, shared textures and the final upscale to the screen.
-import {art,FALL_RAMP} from '../artrules';
+import {art,FALL_RAMP,NT,waterNoise} from '../artrules';
 import {program,emptyTex,nearest,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import {FRESH,BED} from '../../world/palette';
 import type {GL,Program} from './glutil';
@@ -14,7 +14,7 @@ export let gl:GL=null as unknown as GL;
 export let canvas:HTMLCanvasElement;
 /** world-cell offset that keeps integer cell maths positive (same as the CPU renderer) */
 export const OFF=1<<22;
-let cloudTex:WebGLTexture;
+let cloudTex:WebGLTexture,noiseTex:WebGLTexture;
 
 /** Creates the GL canvas on top of the CPU one (input still goes to #view underneath). Returns false if WebGL2 is unavailable. */
 export function initGL():boolean{
@@ -26,6 +26,10 @@ export function initGL():boolean{
   gl=g;
   cloudTex=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,cloudTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,CT,CT,0,gl.RED,gl.UNSIGNED_BYTE,CLOUD);nearest(gl);
+  // the water's swell (render/artrules.ts waterNoise): smooth, so filtered, mipmapped and tiling
+  noiseTex=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,noiseTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,NT,NT,0,gl.RED,gl.UNSIGNED_BYTE,waterNoise());
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);
   blitProg=program(gl,FULLSCREEN_VS,BLIT_FS,'blit');
   return true;
 }
@@ -59,6 +63,7 @@ export function commonUniforms(p:Program,t:number){
   const u=p.u;
   if(u.u_seed)gl.uniform1ui(u.u_seed,SEED>>>0);
   if(u.u_cloud){gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,cloudTex);gl.uniform1i(u.u_cloud,7);}
+  if(u.u_wnoise){gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,noiseTex);gl.uniform1i(u.u_wnoise,6);}
   if(u.u_co)gl.uniform2i(u.u_co,Math.floor(t*7),Math.floor(t*3.2));
   if(u.u_t)gl.uniform1f(u.u_t,t);if(u.u_ring)gl.uniform1f(u.u_ring,t*.3);if(u.u_tq)gl.uniform1i(u.u_tq,Math.floor(t*3));
   const set=(n:string,list:number[])=>{if(u[n])gl.uniform3fv(u[n],flatRGB(list.map(rgbOfABGR)));};

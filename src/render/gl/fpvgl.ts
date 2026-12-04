@@ -166,27 +166,28 @@ const PTS_FS=HEAD+`in vec4 v_c;out vec4 o;void main(){o=v_c;}`;
 // what its mirrored view meets, else the sky at the mirrored height (where the frame shows it there, else its colour
 // without clouds), wavering in short runs (more on running water and the sea)
 const gf=(v:number)=>v.toFixed(4);
-/** wavelets on the water, with the art rules (render/artrules.ts): the wind they drift with (world units a second);
- *  how many screen pixels a cell is across (a wavelet is up to LEN of its cell long); the share of cells with one on
- *  still water, the sea and running water; past FAR they thin out and lose their dark row; how fast each grows and
- *  shrinks (cycles per step, 8 steps a second); how much of the mirror is left; the light row's share of the water's
- *  light colour, the dark row's shade */
-export const WAVELET={WIND:[.15,.06],PX:9,LEN:.3,STILL:.3,SEA:.3,FLOW:.2,FAR:70,LIFE:.035,MIRROR:.82,LIGHT:.45,DARK:.93};
-// With the art rules (render/artrules.ts) the water is a little less of a mirror, and wavelets break it up: short
-// dashes level across the screen, each a light row (its far side, catching the sky) over a dark one (its near side,
-// showing the water's own colour), anchored to places on the water (cells sized to look about the same on screen at
-// any distance; the whole field drifting with the wind) so they stay put as you turn. Each grows and then shrinks
-// away (it collapses, it doesn't fade), stepping 8 times a second; fewer far off, and only the light row there
-const SSR_FS=HEAD+COMMON+`uniform sampler2D u_col,u_win,u_dep;uniform vec4 u_pp,u_fr;uniform vec3 u_cz,u_SKYT,u_SKYH,u_FW[4];uniform int u_rq,u_rules;uniform vec2 u_cxy;uniform float u_t;out vec4 o;
-// a wavelet at a water pixel d ahead, lat to the side, h below the eye: 1 its light row, -1 its dark row, else 0
-int wavelet(float d,float lat,float h,float f,int kind){
-  vec2 wp=u_cxy+u_fr.xy*d+u_fr.zw*lat-vec2(${WAVELET.WIND.map(gf).join(',')})*u_t;
-  float sz=exp2(clamp(floor(log2(${gf(WAVELET.PX)}*d/f)+.5),-2.,3.));ivec2 cl=ivec2(floor(wp/sz));int band=int(log2(sz))+4;
-  float r=h32(cl.x,cl.y,90+band),dens=(kind==${MIRROR.STILL}?${gf(WAVELET.STILL)}:kind==${MIRROR.SEA}?${gf(WAVELET.SEA)}:${gf(WAVELET.FLOW)})*clamp(1.6-d/${gf(WAVELET.FAR)},.25,1.);
-  if(r>=dens)return 0;
-  vec2 rel=wp-(vec2(cl)+.3+.4*vec2(h32(cl.x,cl.y,91),h32(cl.x,cl.y,92)))*sz;float along=abs(dot(rel,u_fr.zw)),across=dot(rel,u_fr.xy),rw=d*d/(h*f);
-  float ph=fract(floor(u_t*8.)*${gf(WAVELET.LIFE)}+r*13.7),len=floor(min(ph,1.-ph)*8.+.999)*.25*sz*${gf(WAVELET.LEN)};
-  if(along>=len)return 0;if(across>=0.&&across<rw)return 1;if(across<0.&&across>=-rw&&d<${gf(WAVELET.FAR)})return -1;return 0;}
+/** the water's swell, with the art rules (render/artrules.ts): the big layer's tile (world units) and its drift
+ *  (world units a second), the small one's; how strong it is on the sea and on running water (still water 1); its
+ *  sideways wobble of the reflection (world units at full swell; at most 3 pixels) and up and down (the big layer;
+ *  2 pixels); the big layer's share of the sum; the sum's troughs and crests (where its bands start), the dither
+ *  where they meet (its spread); how much of the mirror is left (everywhere, and again in a trough); a trough's shade,
+ *  a crest's share of the water's light colour */
+export const SWELL={A_SIZE:28,A_WIND:[.45,.16],B_SIZE:9,B_WIND:[-.22,.5],SEA:.85,FLOW:.55,WOB:.3,WOB_Y:.15,MIX:.6,
+  TROUGH_AT:-.12,CREST_AT:.14,DITH:.05,MIRROR:.85,TROUGH_MIRROR:.55,TROUGH:[.9,.93,.95],CREST:.3};
+// With the art rules (render/artrules.ts) the water swells: two layers of smooth noise (render/artrules.ts
+// waterNoise), a big slow one and a small quicker one, scroll across the water's surface in different directions
+// (laid on the water in the world, so they shrink into the distance; filtered by how much water a pixel covers, so
+// far off they even out to calm). Their sum is cut into three bands, dithered only where bands meet: troughs darker
+// and less of a mirror, crests lit by the water's light colour, the rest a little less of a mirror than before. The
+// reflection wobbles with them (sideways with both, up and down with the big one), less far off
+const SSR_FS=HEAD+COMMON+`uniform sampler2D u_col,u_win,u_dep,u_wnoise;uniform vec4 u_pp,u_fr;uniform vec3 u_cz,u_SKYT,u_SKYH,u_FW[4];uniform int u_rq,u_rules;uniform vec2 u_cxy;uniform float u_t;out vec4 o;
+// the swell at a water pixel d ahead, lat to the side, h below the eye (f: the focal length): the big layer in x, the
+// small in y, each -.5 to .5; a pixel covers about d/f of water across and a row d²/(h·f) of it along
+vec2 swell(float d,float lat,float h,float f){
+  vec2 wp=u_cxy+u_fr.xy*d+u_fr.zw*lat,dx=u_fr.zw*(d/f),dy=u_fr.xy*(d*d/(h*f));
+  const float A=${gf(SWELL.A_SIZE)},B=${gf(SWELL.B_SIZE)};
+  vec2 a=(wp+vec2(${SWELL.A_WIND.map(gf).join(',')})*u_t)/A,b=(wp+vec2(${SWELL.B_WIND.map(gf).join(',')})*u_t)/B+.37;
+  return vec2(textureGrad(u_wnoise,a,dx/A,dy/A).r,textureGrad(u_wnoise,b,dx/B,dy/B).r)-.5;}
 float lin(float z){float n=u_cz.y,fa=u_cz.z;return 2.*fa*n/((fa+n)-(z*2.-1.)*(fa-n));}
 ivec2 at(int x,int yd){return ivec2(x,int(u_pp.w)-1-yd);}
 void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=int(u_pp.w)-1-p.y;vec3 c=texelFetch(u_col,p,0).rgb;
@@ -195,17 +196,20 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=int(u_pp.w)-1-p.y;vec3 c
   if(kind==0||a<=0.||h<=.05){o=vec4(c,1.);return;}
   // something in front of the water here (a tree, a house): nearer than the water would be
   float dw=h*f/a;if(lin(texelFetch(u_dep,p,0).r)<dw-max(.6,dw*.04)){o=vec4(c,1.);return;}
-  int ph=yd*5+u_rq+(x>>3)*3,tri=(ph>>2)&7,xo=tri<2?0:tri<4?1:tri<6?0:-1;if(kind!=${MIRROR.STILL})xo*=2;int xs=clamp(x+xo,0,int(u_pp.z)-1);
+  int ph=yd*5+u_rq+(x>>3)*3,tri=(ph>>2)&7,xo=tri<2?0:tri<4?1:tri<6?0:-1,yo=0;if(kind!=${MIRROR.STILL})xo*=2;
+  vec2 sw=vec2(0);if(u_rules==1){sw=swell(dw,(float(x)+.5-u_pp.z*.5)/f*dw,h,f)*(kind==${MIRROR.STILL}?1.:kind==${MIRROR.SEA}?${gf(SWELL.SEA)}:${gf(SWELL.FLOW)});
+    float px=f/dw;xo=int(floor(clamp((sw.x+sw.y)*${gf(SWELL.WOB)}*px,-3.,3.)+.5));yo=int(floor(clamp(sw.x*${gf(SWELL.WOB_Y)}*px,-2.,2.)+.5));}
+  int xs=clamp(x+xo,0,int(u_pp.z)-1);
   vec3 rc,tint=vec3(${MIRROR.TINT.map(gf).join(',')});bool hit=false;
   for(int k=1;k<=${MIRROR.ROWS};k++){int y=yd-k;if(y<0)break;float den=float(y)+1.-hz+a;if(den<=0.)break;float D=2.*h*f/den;if(D>${FAR}.)break;
-    float s=lin(texelFetch(u_dep,at(xs,y),0).r);if(s<=D&&s>=D-(${gf(MIRROR.THICK)}+D*${gf(MIRROR.THICK_K)})){rc=texelFetch(u_col,at(xs,y),0).rgb;hit=true;break;}}
+    float s=lin(texelFetch(u_dep,at(xs,y),0).r);if(s<=D&&s>=D-(${gf(MIRROR.THICK)}+D*${gf(MIRROR.THICK_K)})){rc=texelFetch(u_col,at(xs,clamp(y+yo,0,yd-1)),0).rgb;hit=true;break;}}
   if(!hit){int ym=int(2.*hz)-2-yd;tint=vec3(${MIRROR.SKY_TINT.map(gf).join(',')});
     if(ym>=0&&texelFetch(u_dep,at(xs,ym),0).r>=1.)rc=texelFetch(u_col,at(xs,ym),0).rgb;
     else rc=floor(mix(u_SKYH,u_SKYT,clamp((hz-float(ym))/(u_pp.w*.5),0.,1.))*255.+.5)/255.;}
   float g=1.-min(1.,a/f/${gf(MIRROR.FLAT_TAN)}),k=(${gf(MIRROR.K_DOWN)}+${gf(MIRROR.K_FLAT-MIRROR.K_DOWN)}*g*g)*(kind==${MIRROR.SEA}?${gf(MIRROR.K_SEA)}:kind==${MIRROR.FLOW}?${gf(MIRROR.K_FLOW)}:1.);
-  if(u_rules==1){int wv=wavelet(dw,(float(x)+.5-u_pp.z*.5)/f*dw,h,f,kind);k*=${gf(WAVELET.MIRROR)};
-    if(wv==1){o=vec4(mixPix(mixPix(c,mulPix(rc,tint),k),u_FW[2],${gf(WAVELET.LIGHT)}),1.);return;}
-    if(wv==-1){o=vec4(mulPix(mixPix(c,mulPix(rc,tint),k*.2),vec3(${gf(WAVELET.DARK)})),1.);return;}}
+  if(u_rules==1){float n=sw.x*${gf(SWELL.MIX)}+sw.y*${gf(1-SWELL.MIX)}+(BAY[((yd&3)<<2)|(x&3)]-.5)*${gf(SWELL.DITH)};k*=${gf(SWELL.MIRROR)};
+    if(n<${gf(SWELL.TROUGH_AT)}){o=vec4(mixPix(mulPix(c,vec3(${SWELL.TROUGH.map(gf).join(',')})),mulPix(rc,tint),k*${gf(SWELL.TROUGH_MIRROR)}),1.);return;}
+    if(n>${gf(SWELL.CREST_AT)}){o=vec4(mixPix(mixPix(c,mulPix(rc,tint),k),u_FW[2],${gf(SWELL.CREST)}),1.);return;}}
   o=vec4(mixPix(c,mulPix(rc,tint),k),1.);}`;
 
 let P_sky:Program,P_top:Program,P_wall:Program,P_gnd:Program,P_bb:Program,P_model:Program,P_pts:Program,P_ssr:Program,ready=false;
