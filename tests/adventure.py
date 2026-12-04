@@ -1,0 +1,98 @@
+"""The adventurer, first pass (game/hero.ts, game/combat.ts, ui/hero.ts), on the showcase (the only build with it):
+python3 tests/adventure.py dist/showcase.html
+- the "A first fight" view brings a pack of wolves (once the ground there exists) and heals you first
+- a bot that fights like a careful player (shield up when a wolf crouches close, a cut while it recovers) beats two
+  wolves, gaining XP and swordplay, and comes out alive; touch gestures drive it (tap cuts, hold blocks)
+- a flick dodges without turning the view; standing still gets you beaten: you wake in a settlement, poorer
+- stat points from a level are spent from the sheet; walking into a settlement finds it once (XP by its size)
+The clock is stepped by hand (window.__pause, __realm.step) so it doesn't depend on the machine's speed."""
+import os, sys
+from playwright.sync_api import sync_playwright
+HTML = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "dist/showcase.html")
+fails = []
+def check(ok, what):
+    print(("ok   " if ok else "FAIL ") + what)
+    if not ok: fails.append(what)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True); pg = ctx.new_page()
+    errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto("file://" + HTML + "#cpu"); pg.wait_for_function("window.__realm && document.getElementById('load').classList.contains('gone')", timeout=180000)
+    J = lambda c, *a: pg.evaluate(c, list(a))
+    check(J("()=>!!window.__realm.adventure"), "the showcase has the adventurer")
+    J("""()=>{window.__T=(type,x,y,id=7)=>document.getElementById('view').dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:id,clientX:x,clientY:y,bubbles:true,isPrimary:true}))}""")
+    view = J("()=>window.__realm.showcase.views.findIndex(v=>v.name==='A first fight')")
+    check(view >= 0, "there is a fight view")
+    def enter():
+        pg.locator("#views button").nth(view).click()
+        pg.wait_for_timeout(800); pg.wait_for_function("window.__realm.queue===0", timeout=90000)
+        J("()=>{window.__pause=true}")
+        # the pack may still be waiting for its ground: step until it's here
+        for _ in range(60):
+            if J("()=>window.__realm.adventure.creatures.length"): break
+            J("()=>window.__realm.step(1/30)")
+    H = lambda: J("()=>{const h=window.__realm.adventure.hero;return {hp:h.hp,max:40+h.stats.grit*10+h.level*4,st:h.stamina,xp:h.xp,level:h.level,points:h.points,gold:h.gold,beaten:h.beaten.length,sw:h.skills.swordplay.level*100+h.skills.swordplay.xp,bl:h.skills.block.level*100+h.skills.block.xp,found:h.found.length}}")
+    near = """()=>{const r=window.__realm,P=r.P;let b=null,bd=1e9;for(const c of r.adventure.creatures){if(c.state==='dead'||c.state==='flee')continue;const d=Math.hypot(c.x-P.x,c.y-P.y);if(d<bd){bd=d;b=c}}
+      const crouch=r.adventure.creatures.some(c=>(c.state==='windup'&&c.t<.45||c.state==='lunge')&&Math.hypot(c.x-P.x,c.y-P.y)<4);
+      if(b)P.yaw=Math.atan2(b.y-P.y,b.x-P.x);return b?{d:bd,s:b.state,crouch}:null}"""
+
+    # 1. a careful fight
+    enter(); h0 = H()
+    n = J("()=>window.__realm.adventure.creatures.length")
+    check(n == 2, f"the view brings two wolves ({n})"); check(h0["hp"] == h0["max"], "and heals you first")
+    holding = False
+    for k in range(1200):
+        w = J(near)
+        if w is None and k > 30: break
+        if w:
+            if w["crouch"] and not holding:
+                J("()=>__T('pointerdown',300,400)"); holding = True; pg.wait_for_timeout(300)  # (a hold is 260 ms of real time)
+            elif holding and not w["crouch"]:
+                J("()=>__T('pointerup',300,400)"); holding = False
+            elif not holding and w["d"] < 2.6 and w["s"] in ("recover", "chase"):
+                J("()=>{__T('pointerdown',300,400);__T('pointerup',300,400)}")
+        J("()=>window.__realm.step(1/30)")
+    if holding: J("()=>__T('pointerup',300,400)")
+    h1 = H(); dead = J("()=>window.__realm.adventure.creatures.filter(c=>c.state==='dead').length")
+    check(J(near) is None, f"the pack is beaten or gone after {k / 30:.0f} s")
+    check(dead >= 1 and h1["xp"] >= 20, f"wolves killed ({dead}), XP gained ({h1['xp']})")
+    check(h1["sw"] > 0 and h1["bl"] > 0, f"swordplay and block learnt by use ({h1['sw']:.1f}, {h1['bl']:.1f})")
+    check(0 < h1["hp"] < h1["max"] and h1["beaten"] == 0, f"hurt but standing ({h1['hp']:.0f} of {h1['max']})")
+    feed = J("()=>[...document.querySelectorAll('#heroFeed div')].map(d=>d.textContent).join(' | ')")
+    check("XP" in feed, f"the messages show it: {feed}")
+
+    # 2. a flick dodges and leaves the view where it was
+    J("()=>{window.__realm.adventure.hero.stamina=100}")
+    x0 = J("()=>[window.__realm.P.x,window.__realm.P.y,window.__realm.P.yaw]")
+    J("()=>{__T('pointerdown',260,400,9);__T('pointermove',290,400,9);__T('pointermove',340,402,9)}")
+    for _ in range(10): J("()=>window.__realm.step(1/30)")
+    J("()=>__T('pointerup',340,402,9)")
+    x1 = J("()=>[window.__realm.P.x,window.__realm.P.y,window.__realm.P.yaw]")
+    moved = ((x1[0] - x0[0]) ** 2 + (x1[1] - x0[1]) ** 2) ** .5
+    check(moved > 2 and abs(x1[2] - x0[2]) < 1e-9, f"a flick dodges {moved:.1f} units, the view unturned")
+
+    # 3. standing still: beaten, you wake in a settlement, a quarter of your gold gone
+    J("()=>{window.__pause=false}"); enter(); g0 = H()["gold"]
+    for k in range(1800):
+        J("()=>{const r=window.__realm,P=r.P,c=r.adventure.creatures.find(c=>c.state!=='dead');if(c)P.yaw=Math.atan2(c.y-P.y,c.x-P.x)+Math.PI}")
+        J("()=>window.__realm.step(1/30)")
+        if H()["beaten"]: break
+    h2 = H(); where = J("()=>{const r=window.__realm,P=r.P;return r.settlements.near(P.x-40,P.y-40,P.x+40,P.y+40).filter(s=>s.tier!=='farm').length}")
+    check(h2["beaten"] == 1, f"beaten after {k / 30:.0f} s")
+    check(where > 0 and abs(h2["hp"] - h2["max"] * .5) < 1, f"woke in a settlement at half health ({h2['hp']:.0f})")
+    check(h2["gold"] == g0 - g0 // 4, f"a quarter of the gold gone ({g0} → {h2['gold']})")
+    check(J("()=>window.__realm.adventure.creatures.length") == 0, "no wolves followed")
+    for _ in range(40): J("()=>window.__realm.step(1/30)")
+    check(H()["found"] >= 1, "the settlement you woke in is found")
+
+    # 4. the sheet: points from a level are spent with its buttons
+    J("()=>{const h=window.__realm.adventure.hero;h.points=2}")
+    pg.locator("#heroBtn").click(); pg.wait_for_timeout(100)
+    m0 = J("()=>window.__realm.adventure.hero.stats.might")
+    pg.locator("#heroSheet button[data-raise=might]").click(); pg.wait_for_timeout(100)
+    check(J("()=>window.__realm.adventure.hero.stats.might") == m0 + 1 and H()["points"] == 1, "a point spent on might from the sheet")
+    check(J("()=>getComputedStyle(document.getElementById('weapon')).display") == "block", "the sword overlay is up in first person")
+    check(not errors, f"no page errors {errors[:2]}")
+    b.close()
+print("ADVENTURE OK" if not fails else f"ADVENTURE FAILED: {len(fails)}")
+sys.exit(1 if fails else 0)

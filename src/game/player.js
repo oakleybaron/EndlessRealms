@@ -10,7 +10,7 @@ import {dX} from '../world/shape';
 
 export const EYE=1.6,WALK=3.2,RUN=6.4,GRAV=22,JUMP=7.2;
 export const P={x:0,y:0,z:0,vz:0,ground:true,fly:false,bob:0,bobA:0,dip:0,yaw:0,pitch:0,placed:false};
-function treeHit(x,y){const cx=Math.floor(x)>>CSH,cy=Math.floor(y)>>CSH;
+export function treeHit(x,y){const cx=Math.floor(x)>>CSH,cy=Math.floor(y)>>CSH;
   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const ch=chunks.get(ck(cx+i,cy+j));if(!ch)continue;const T=ch.trees;for(let k=0;k<T.length;k+=7){const dx=dX(T[k]-x),dy=T[k+1]-y;if(dx*dx+dy*dy<.42)return true;}}
   return false;}
 export const fpvCtl={btnUp:0,btnDn:0,flySpeed:14,joy:null,look:null};

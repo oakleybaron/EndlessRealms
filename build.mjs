@@ -7,9 +7,10 @@
 import * as esbuild from 'esbuild';
 import fs from 'fs';
 const dev=process.argv.includes('--dev'),glTest=process.argv.includes('--gl-test'),showcase=process.argv.includes('--showcase');
-// the city update (walled cities, and villages gathering round towns) is in the showcase only, until it's approved
+// the city update (walled cities, and villages gathering round towns) and the adventurer (game/hero.ts, game/combat.ts)
+// are in the showcase only, until they're approved
 // for the game (world/settlements.ts)
-const common={bundle:true,format:'iife',target:'es2022',minify:!dev,write:false,legalComments:'none',logLevel:'warning',define:{__CITIES__:String(showcase)}};
+const common={bundle:true,format:'iife',target:'es2022',minify:!dev,write:false,legalComments:'none',logLevel:'warning',define:{__CITIES__:String(showcase),__ADVENTURE__:String(showcase)}};
 // 1. the generation worker, inlined into the page as a string
 const worker=await esbuild.build({...common,entryPoints:['src/world/worker.ts']});
 const workerSrc=worker.outputFiles[0].text;

@@ -370,6 +370,26 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 - **Input:** a map tool with `paint` takes one-finger (left-button) drags (`input.js`); a second finger, or the
   right button, moves the map as before.
 
+## The adventurer (showcase only, behind `__ADVENTURE__`)
+
+- **Rules, no DOM** (portable): `game/hero.ts` is the hero (stats, skills, level and XP, health, stamina, gold, gear,
+  places found, times beaten), the numbers in `HERO` and the derived values (`maxHp`, `strikeDamage`, `blockShare`…),
+  and the only ways it changes (`gainXp`, `useSkill`, `raise`, `discover`, `recover`). It lives in `game.hero`, made
+  on first use, and is saved with the game (`readHero` repairs old or broken saves). `heroEvents` tells the UI.
+  `game/combat.ts` is the fight: `creatures` (wolves), `fight` (your swing, shield, dodge), tuning in `WOLF`, `MOVES`
+  and `WILD`, and `updateCombat(dt, t)`, called from the frame loop in first person (and `__realm.step`). A wolf is a
+  small state machine (prowl → chase → windup → lunge → recover; flee; dead); a pack takes turns through one check
+  (nobody else winding up or lunging, and a short rest after a bite). `spawnPack` waits for its ground to exist.
+- **Drawing:** `render/people.ts` adds creatures to the people list (`wolfSprite` in `render/cpu/sprites.js`, each
+  entry with its own height), so both renderers draw them like people.
+- **UI** (`ui/hero.ts`): bars, the Level button and sheet (first person only), the message feed, a red flash when
+  hurt, and the sword and shield on their own canvas over the view (pixels about a hundredth of the screen's short
+  side). Its gestures listen on the view beside `input.js`: touches on the right side (the look side) only, the
+  mouse only when the pointer is locked (the first click locks it). G is taken (the renderer switch).
+- **Flag:** `__ADVENTURE__` (build.mjs) is true in the showcase only, like `__CITIES__`; the game build never calls
+  `updateCombat` or `initHeroUI`. Tests: `__realm.adventure` {hero, creatures, fight, spawnPack};
+  `tests/adventure.py` plays a fight with touch gestures on a stepped clock.
+
 ## People
 
 - **Puppets, not agents** (`world/people.ts`): a person is a route (door → destination, flat x,y pairs), what

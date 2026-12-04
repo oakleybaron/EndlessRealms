@@ -26,6 +26,8 @@ py(f"{T}/economy.py", HTML)
 py(f"{T}/towns.py", HTML)
 # the showcase's fixed world: further out, and at least two towns
 py(f"{T}/towns.py", os.path.join(ROOT, "dist/showcase.html"), "showcase")
+# the adventurer (showcase only for now): a fight, a dodge, being beaten, the sheet
+py(f"{T}/adventure.py", os.path.join(ROOT, "dist/showcase.html"))
 # roads go round water too wide to bridge, the same from any chunk
 py(f"{T}/roads.py", HTML)
 # reflections in the perspective views

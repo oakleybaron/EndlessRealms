@@ -309,7 +309,7 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
     gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tufts),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,tufts.length/8);}
   // people (render/people.ts): billboards like the tufts, each turned to its own view and never mirrored for the sun
   {const det=cam.closeView,ppl=peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry);
-    if(ppl.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),xs:number[]=[];for(const p of ppl)xs.push(p.x-bx,p.y-by,p.z,PERSON_H,...spriteRect(p.tex));
+    if(ppl.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),xs:number[]=[];for(const p of ppl)xs.push(p.x-bx,p.y-by,p.z,p.h??PERSON_H,...spriteRect(p.tex));
       gl.uniform1f(P_bb.u.u_cut,det?det.cut:0);gl.uniform1i(P_bb.u.u_flip,0);gl.uniform2f(P_bb.u.u_org,bx-cam.x,by-cam.y);gl.uniform2i(P_bb.u.u_oc,bx,by);
       gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(xs),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,ppl.length);
       gl.uniform1f(P_bb.u.u_cut,0);}}

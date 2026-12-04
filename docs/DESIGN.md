@@ -42,8 +42,10 @@ with an old lighthouse, and villages outside the walls).
 - **Economy** includes treasure brought back from dungeons and sold for gold.
 - **Adventure:** start with abstract expeditions (send a party, auto-battle over real time, loot returns).
   First-person dungeon combat comes later; dungeon definitions are shared so the auto-battle can remain as
-  an auto-resolve option.
-- **No character stats or inventory yet**; revisit when first-person combat becomes playable.
+  an auto-resolve option. *(Superseded 2026-12-03: you play the adventurer yourself, see "the adventurer" below;
+  expeditions may come back for once you've settled.)*
+- **No character stats or inventory yet**; revisit when first-person combat becomes playable. *(Superseded
+  2026-12-03.)*
 - **NPCs (later):** believable daily routines and reactions to the player. This needs a world clock and an
   agent system in the game rules (homes, jobs, schedules, perception).
 - **Platforms:** desktop browser first; phone is nice to have. Saves are local to the device, with
@@ -367,6 +369,30 @@ with an old lighthouse, and villages outside the walls).
 - **Cities are 200+ houses** (a castle and a rich quarter take room); city ground must be buildable lowland some
   130 units round, so fewer sites (24 on the showcase world, 19 of them cities, the rest cramped towns).
 - **Testing:** the full suite runs only before something moves from the showcase into the game.
+
+## Decisions: the adventurer, first pass (2026-12-03)
+
+- **You play the adventurer** in first person: travel, find places, fight what lives in the wild. XP comes from fights
+  and from finding places (by their size, a capital more).
+- **Four stats:** Might (how hard you hit), Finesse (quickness, a light hand), Grit (health, stamina, taking a blow),
+  Wits (noticing, talking, learning); all start at 3. **Levels give 2 points** to spend on them.
+- **Nine skills in four groups,** each leaning on a stat: Fighting (swordplay, block, archery), Exploring (survival,
+  scouting), Sneaking (stealth, lockpicking), Talking (persuasion, haggling). **Skills grow only by use,** damped so
+  that repeating one action quickly teaches little.
+- **Beaten:** you wake in a nearby settlement at half health, a quarter of your gold gone. With bandits, goblins and
+  cults (next): the enemy who beat you gets stronger, remembers you and may rise in its organisation (a nemesis),
+  and you may lose gear.
+- **Low fantasy:** undead, dragons and strong magic exist, but ordinary people have no easy access to magic and are
+  superstitious; the player may still come across powerful magical forces.
+- **Combat is real time, made for a phone:** the right thumb taps to cut, holds to raise the shield, flicks to dodge
+  (left, right, or down to step back); a slow drag still looks round. With a mouse: left click cuts, right button
+  blocks; Q, E and C dodge, F cuts, V blocks. The sword and shield show only when there's a fight.
+- **First enemy: wolves** in the wild (no settlement within 240 units): now and then a pack of two or three. A wolf
+  circles, crouches before it lunges (the tell: block or dodge), recovers after (the moment to cut), and runs when
+  badly hurt (less XP if it gets away). The pack takes turns, one lunging at a time.
+- **Built so far (showcase only):** the hero and the sheet, health/stamina/XP bars, messages, sword and shield,
+  wolves, finding places. Not yet: bandits and the nemesis, loot and using gear, archery and the other skills' uses,
+  the hero's own look, rests and inns.
 
 ## Open questions
 

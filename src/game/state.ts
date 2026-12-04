@@ -33,6 +33,8 @@ export interface GameState {
   nextId: number;
   /** seconds played in this world */
   playTime: number;
+  /** the adventurer (game/hero.ts Hero), made the first time it's needed */
+  hero?: unknown;
 }
 
 export function newGameState(seed: number): GameState {

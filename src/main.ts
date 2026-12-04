@@ -54,6 +54,9 @@ import {initGL,showGL} from './render/gl/core';
 import {initMapGL,renderMapGL} from './render/gl/mapgl';
 import {renderFPVGL,bldStats} from './render/gl/fpvgl';
 import {W,H} from './render/cpu/display';
+import {updateCombat,spawnPack,creatures,fight} from './game/combat';
+import {hero} from './game/hero';
+import {initHeroUI,heroTick} from './ui/hero';
 
 /** Debug flags read by the loop (set by tests): __pause freezes updates, __noAuto keeps the resolution fixed. */
 const dbg=window as unknown as {__pause?:boolean,__noAuto?:boolean,__realm?:unknown};
@@ -66,7 +69,7 @@ function setRenderer(r:string){
   app.renderer=r==='gl'&&glReady?'gl':'cpu';
 }
 /** build-time defaults (see build.mjs --gl-test) */
-declare const __DEFAULT_RENDERER__:string, __DEBUG_HUD__:boolean, __SHOWCASE__:boolean;
+declare const __DEFAULT_RENDERER__:string, __DEBUG_HUD__:boolean, __SHOWCASE__:boolean, __ADVENTURE__:boolean;
 const wantRenderer=/(^|[#&])gl\b/.test(location.hash)?'gl':/(^|[#&])cpu\b/.test(location.hash)?'cpu':__DEFAULT_RENDERER__;
 
 // frame-time overlay (F3, #debug, or always on in the GL test build)
@@ -107,7 +110,8 @@ let last=0,rt=0,frames=0,checked=false,dtAvg=1/60;
 function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
   const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;hudTick(now);dtAvg=dtAvg*.95+dt*.05;
-  keepInLap();if(app.mode==='map')updateMap(dt);else updateFPV(dt);
+  keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__)updateCombat(dt,clock.time);}
+  if(__ADVENTURE__)heroTick(dt);
   game.playTime+=dt;tickRules(dt);tickTool(dt);tickStock(dt);autosave(dt);
   pumpGen();const a=performance.now();if(atlas.open)drawAtlas();else draw();rt=rt*.9+(performance.now()-a)*.1;
   // after ~2 s, drop the internal resolution on slow devices: by script time for the software renderer,
@@ -137,6 +141,7 @@ async function boot(){
   startWorld(session.seed,session.shape);
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
+  if(__ADVENTURE__)initHeroUI();
   changed('loaded'); // UI picks up the loaded state; also syncs the world edits // the player's buildings and roads, before any chunk is generated
   buildClouds();setRenderer(wantRenderer);atlasAvailable();zoomHooks.farther=openAtlas;
   // 2. where to start: the saved view, else above a stretch of coast
@@ -158,7 +163,9 @@ async function boot(){
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */
     get close(){return app.close?close.d:0},closeAt,zoomState:zoom,swoopClose,pickView,
     render(){draw(true);},setRenderer,get renderer(){return app.renderer},
-    step(dt:number){clock.time+=dt;keepInLap();if(app.mode==='map')updateMap(dt);else updateFPV(dt);},gen:genChunk,height,
+    step(dt:number){clock.time+=dt;keepInLap();if(app.mode==='map')updateMap(dt);else{updateFPV(dt);if(__ADVENTURE__)updateCombat(dt,clock.time);}},
+    /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
+    adventure:{get hero(){return hero()},creatures,fight,spawnPack},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */

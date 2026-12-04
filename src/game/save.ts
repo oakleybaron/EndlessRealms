@@ -3,6 +3,7 @@
 import { game, newGameState } from './state';
 import type { GameState, Settlement } from './state';
 import { world } from '../world/shape';
+import { readHero } from './hero';
 
 /** a world's shape (world/shape.ts): saves from before round worlds have none and stay 'plane' */
 export type Shape = 'plane' | 'globe';
@@ -46,6 +47,7 @@ export function readSave(text: string): { save: SaveFile | null; error?: string 
       labour: st.labour && typeof st.labour === 'object' ? Object.fromEntries(Object.entries(st.labour).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [k, Math.max(0, Math.round(v as number))])) : {},
       zones: st.zones && typeof st.zones === 'object' ? Object.fromEntries(Object.entries(st.zones).filter(([, v]) => Array.isArray(v))) as Record<string, number[]> : {},
       settings: { roadMode: st.settings?.roadMode === 'manual' ? 'manual' : 'auto' }, playTime: Number(st.playTime) || 0,
+      hero: st.hero ? readHero(st.hero) : undefined,
       nextId: Math.max(Number(st.nextId) || 1, 1 + (Array.isArray(st.buildings) ? st.buildings.reduce((m: number, b: any) => Math.max(m, Number(b?.id) || 0), 0) : 0)) },
     view: s.view && s.view.player && s.view.camera ? s.view : { mode: 'map', player: { x: 0, y: 0, z: 0, yaw: 0, placed: false }, camera: { x: 0, y: 0, a: .35, zoom: 0 } },
   };

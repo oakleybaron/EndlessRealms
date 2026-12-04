@@ -123,3 +123,31 @@ export function personSprite(look,cold,view,act,frame){
     else{R(3,0,6,7,cl);R(2,7,8,8,cl);}}
   s={w,h,px:b};SPR.set(key,s);return s;
 }
+
+// ── a wolf (game/combat.ts), 22×12 from the side (facing right; view 3 mirrors it), 12×12 from the front (view 0) or
+// behind (1). pose: 0 trotting (frame 0/1), 1 crouched to lunge, 2 lunging, 3 lying dead; hurt: a pale flash
+const FUR=0x7a7266,FUR_D=0x4e4840,FUR_L=0xa8a090,EYE=0xe0c040,NOSE=0x2a2622;
+export function wolfSprite(view,pose,frame,hurt){
+  const key=-(3e9+view*64+pose*8+frame*2+(hurt?1:0));let s=SPR.get(key);if(s)return s;
+  if(view===3){const r=wolfSprite(2,pose,frame,hurt),w=r.w,h=r.h,b=new Uint32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[y*w+x]=r.px[y*w+w-1-x];s={w,h,px:b};SPR.set(key,s);return s;}
+  const side=view===2,w=side?22:12,h=pose===3?7:12,b=new Uint32Array(w*h);
+  const tint=c=>hurt?mix(c,0xffe0d0,.55):c;
+  const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(tint(c));};
+  if(side){
+    if(pose===3){ // lying on its side: body along the ground, legs out, head down, eye shut
+      R(4,2,12,3,FUR);R(4,2,12,1,FUR_D);R(5,5,10,1,FUR_L);R(15,1,5,3,FUR);R(19,2,2,2,FUR);R(20,2,1,1,NOSE);R(17,2,1,1,FUR_D);R(16,0,1,1,FUR_D);
+      R(1,3,3,1,FUR_D);R(0,4,1,1,FUR_D);for(const x of[6,8,12,14])R(x,6,2,1,FUR_D);}
+    else{const dy=pose===1?1:0,hx=pose===2?1:0; // crouched: lower; lunging: head thrust forward
+      R(4,4+dy,12,4,FUR);R(4,4+dy,12,1,FUR_D);R(5,8+dy,10,1,FUR_L);                       // body: back darker, belly lighter
+      R(15+hx,2+dy*2,5,4,FUR);R(19+hx,4+dy*2,2,2,FUR);R(21+hx,4+dy*2,1,1,NOSE);R(18+hx,3+dy*2,1,1,EYE);R(16+hx,1+dy*2,1,1,FUR_D);R(18+hx,1+dy*2,1,1,FUR_D); // head, snout, eye, ears
+      R(3,4+dy,1,1,FUR_D);R(2,5+dy,1,1,FUR_D);R(1,5+dy,1,2,FUR_D);R(0,6+dy,1,1,FUR_D);    // tail
+      const legs=pose===2?[[4,8],[6,9],[15,8],[17,7]]:pose===1?[[5,9],[7,9],[13,9],[15,9]]:frame?[[4,9],[7,9],[13,9],[16,9]]:[[5,9],[6,9],[14,9],[15,9]];
+      for(const[x,y]of legs)R(x,y,1,12-y,FUR_D);}}
+  else if(view===0){ // from the front: head, ears up, eyes, snout, chest, forelegs
+    const dy=pose===1?1:0;R(3,2+dy,6,5,FUR);R(3,0+dy,1,2,FUR_D);R(8,0+dy,1,2,FUR_D);R(4,3+dy,1,1,EYE);R(7,3+dy,1,1,EYE);R(5,5+dy,2,2,FUR_L);R(5,6+dy,2,1,NOSE);
+    if(pose===3){R(2,4,8,3,FUR);}else{R(3,7+dy,6,3,FUR_L);R(4,10,1,2,FUR_D);R(7,10,1,2,FUR_D);}}
+  else{ // from behind: back, raised tail, haunches, hind legs, ears over the top
+    R(3,3,6,6,FUR);R(3,3,6,1,FUR_D);R(5,1,2,5,FUR_D);R(4,1,1,1,FUR_D);R(7,1,1,1,FUR_D);
+    if(pose!==3){R(3,9,2,3,FUR_D);R(7,9,2,3,FUR_D);}}
+  s={w,h,px:b};SPR.set(key,s);return s;
+}
