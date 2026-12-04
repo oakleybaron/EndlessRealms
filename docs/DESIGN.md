@@ -524,6 +524,22 @@ with an old lighthouse, and villages outside the walls).
 - **Reeds keep to fresh water's edges:** never on the sea's floor, and a river running out into the sea (or flats)
   is no edge, so no reeds stand across its mouth.
 
+## Decisions: traversal, landmarks and the order of work (2026-12-04)
+
+From the director's open-world principles (traversal that's engaging, no tedious backtracking, sightlines and
+landmarks, a varied horizon, mechanics that interact, stories told by the world):
+- **Order:** first day and night (lit windows; wolves hunt at night, bandits sleep round the fire) with high points
+  and lair shapes (climb a tower or crest to see the question marks round it; each kind of lair its own silhouette
+  from afar). Then the horse, ground that matters (roads quick; woods, snow and marsh slow) and selling in every
+  settlement. Then standing with settlements, sights along the roads (ruins, shrines, travellers), weather.
+- **Travel on the map is allowed, at speeds you choose, and faster is riskier.** It plays on the map: your marker
+  moves along the way, the clock runs, and the way can be interrupted (an ambush, wolves at night) by what's near the
+  route, the hour and the pace; an interruption drops you in first person where it happens.
+- **Carts and ships:** hired passage between settlements on roads and between ports, also shown moving on the map;
+  they cost coin, are slower than riding hard, and are safer.
+- **Horses: rent or buy** at a town's stable. Losing a rented horse (killed, left behind, not brought back) costs
+  dearly: the deposit, what's owed for the horse, and the stable's and the town's goodwill.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,
