@@ -47,3 +47,16 @@ export const FOAM_DASH = { LANES: [.3, .6, .9], LEN: [.22, .4, .7], WHITE: .72, 
  *  a crest's share of the water's light colour */
 export const SWELL={A_SIZE:28,A_WIND:[.45,.16],B_SIZE:9,B_WIND:[-.22,.5],SEA:.85,FLOW:.55,WOB:.3,WOB_Y:.15,MIX:.6,
   TROUGH_AT:-.12,CREST_AT:.14,DITH:.05,MIRROR:.85,TROUGH_MIRROR:.55,TROUGH:[.9,.93,.95],CREST:.3};
+
+/** the sea after the director's beach reference: open water (deep to light), the shallows (deep to light) and foam
+ *  (shadow to white) */
+export const SEA_OPEN = [0x06546c, 0x0d5971, 0x1c637b, 0x266b81, 0x307288];
+export const SEA_SHALLOW = [0x006876, 0x04747e, 0x0e8485, 0x259191, 0x60b0ac];
+export const SEA_FOAM = [0xcac7c1, 0xd9dee1, 0xe4e8eb, 0xfafcfc];
+/** breakers, as the reference: waves roll in along the wave phase (world/chunkgen.ts wn, which grows out to sea; the
+ *  clock moves it at the rate the map's crest lines use). Out deep a crest is a light line with a dark trough before
+ *  it; shallower than BREAK it breaks into a band of foam up to FOAM of a wave deep, lumpy along the crest (lumps LUMP
+ *  units long), white at its front and grey behind, and leaves a lace of dashes that thins out over LACE of a wave;
+ *  the shallows take their own colours from SHALLOW units deep, the open sea darkening over DEEP units more; at the
+ *  water's edge (SWASH deep) a sheet of foam runs up as each wave arrives */
+export const BREAKERS = { BREAK: 2.4, FOAM: .2, LUMP: 1.6, LACE: .4, SHALLOW: 3, DEEP: 10, SWASH: .35 };

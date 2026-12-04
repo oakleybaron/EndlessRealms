@@ -483,7 +483,9 @@ with an old lighthouse, and villages outside the walls).
   compare): a falls after the director's reference (six grey-teals; the sheet in two-pixel clumps that fall and
   stretch as they speed up, each its own tone, darker at the lip and paler as it falls; a white curl at the lip and a
   lumpy white churn at the foot; round lumps of foam carried off where it lands; mist and droplets); foam elsewhere as
-  dashes carried along the current; a swell on the water: two layers
+  dashes carried along the current; the sea after the director's beach reference (teal ramps for the open sea and
+  the shallows; waves rolling in along the wave phase, a light crest line and a dark trough out deep, breaking into a
+  lumpy band of foam over the shallows and leaving a lace of level dashes; a sheet of foam at the water's edge); a swell on the water: two layers
   of smooth noise, a big slow one and a small quicker one, scrolling different ways across the surface (so they
   shrink into the distance and give it depth), cut into three bands (darker, less mirroring troughs; crests lit with
   the water's light colour), dithered only where they meet, the reflections wobbling with them; lily pads not
@@ -491,7 +493,9 @@ with an old lighthouse, and villages outside the walls).
 - **Sprites by the rules** (review, not in the game yet; tools/art-proto.ts, tools/hires): trees and hedges shaded in
   leaf clusters lit from the upper left with one five-step ramp and sel-out; people and things outlined on their shadow
   side; people, creatures and trees drawn at twice the resolution for near (the director prefers them), with today's
-  drawings kept for far so nothing shimmers. The rules on detail: small by default, detail at least two pixels where
+  drawings kept for far so nothing shimmers. Trees after the director's river reference (tools/art-proto.ts treeRiver):
+  broad lumpy crowns of overlapping masses packed with small leaf clumps, six greens from blue-black to yellow-green,
+  dark grey-brown trunks forking into thick limbs; still a prototype. The rules on detail: small by default, detail at least two pixels where
   it's seen, few big shapes, the brightest part small, a clear silhouette, simpler drawings far off.
 
 ## Open questions

@@ -6,7 +6,7 @@
 import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import type {Program} from './glutil';
-import {FRESHW,HEAD,COMMON,WATER} from './glsl';
+import {FRESHW,HEAD,COMMON,WATER,SEAW} from './glsl';
 import {SWELL,FALLS,FW} from '../artrules';
 import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
@@ -76,9 +76,9 @@ void main(){int d=int(a_b.z);float t=float(gl_VertexID&1),hs=float(gl_VertexID>>
   if(d==0){p0=vec2(1,0);p1=vec2(1,1);}else if(d==1){p0=vec2(0,1);p1=vec2(0,0);}else if(d==2){p0=vec2(1,1);p1=vec2(0,1);}else{p0=vec2(0,0);p1=vec2(1,0);}
   vec2 rel=u_org+(vec2(a_b.xy)+mix(p0,p1,t))*u_lod;float z=mix(a_f.x,a_f.y,hs);gl_Position=projF(rel,z);pass(rel);
   v_dpx=(a_f.x-z)*u_pp.x/max(v_d,.1);}`;
-const BOX_FS_HEAD=FS_HEAD+WATER+FRESHW+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;layout(location=0) out vec4 o;`;
+const BOX_FS_HEAD=FS_HEAD+WATER+SEAW+FRESHW+`flat in uvec4 v_b;flat in vec4 v_col;flat in vec2 v_f;flat in ivec2 v_c;in float v_d;layout(location=0) out vec4 o;`;
 const BOXTOP_FS=BOX_FS_HEAD+WINFO+`void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);vec3 p;o_w=vec4(0.);
-  if(v_f.x<0.){p=waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));o_w=winfo(-v_f.x<.3?0:${MIRROR.SEA},0.);}
+  if(v_f.x<0.){p=u_rules==1?seaRules(vec2(v_c-${OFF})+.5,-v_f.x,v_f.y,vec2(1,0),2.,false,vec2(1,0)):waterColor(int(v_b.z),int(v_b.w),-v_f.x,v_f.y,v_c,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));o_w=winfo(-v_f.x<.3||g_foam?0:${MIRROR.SEA},0.);}
   else if((v_b.z&64u)!=0u){vec2 wp=vec2(v_c-${OFF})+.5;p=freshColor(wp,v_f.y,int(v_b.z),int(v_b.w),BAY[((v_c.y&3)<<2)|(v_c.x&3)],1.);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
     o_w=winfo(g_pad&&u_rules==1?0:freshKind(int(v_b.z),int(v_b.w)),v_f.x);}
   else p=v_col.rgb;
@@ -93,7 +93,7 @@ void main(){float d=v_d;if(d>FAR)discard;int cl=cloudLevel(v_c);float rise=v_f.x
 // ── smooth ground near the camera
 const GROUND_VS=HEAD+CAM+`layout(location=0) in float a_h;uniform vec2 u_org;out vec2 v_l;out vec2 v_rel;out float v_d;out float v_z;
 void main(){vec2 l=vec2(float(gl_VertexID%65),float(gl_VertexID/65)),rel=u_org+l;gl_Position=projF(rel,max(a_h,0.));v_l=l;v_rel=rel;v_d=rel.x*u_fr.x+rel.y*u_fr.y;v_z=max(a_h,0.);}`;
-const GROUND_FS=FS_HEAD+WATER+FRESHW+WINFO+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[12];
+const GROUND_FS=FS_HEAD+WATER+SEAW+FRESHW+WINFO+`uniform sampler2D u_gc,u_fl;uniform highp usampler2D u_inf;uniform ivec2 u_oc;uniform vec3 u_FOUND,u_FS[12];
 in vec2 v_l;in vec2 v_rel;in float v_d;in float v_z;layout(location=0) out vec4 o;`+STRIPES+`
 // near rock face (render/cpu/fpv.js CLIFF_SLOPE, STRATA): strata fixed in the world, the same from any distance
 vec3 rock(vec3 q,int cl,float d,ivec2 c){float t=v_z/${STRATA.toFixed(2)}+float((c.x*7+c.y*3)&3)*.25,bnd=floor(t);
@@ -124,8 +124,14 @@ void main(){float d=v_d;if(d>FAR)discard;o_w=vec4(0.);
     // a water square whose ground mesh climbs a cliff (a river at the foot of a wall): the face is rock, not water
     float a0=max(fl.x,0.),b0=max(texelFetch(u_fl,t+ivec2(1,0),0).x,0.),c0=max(texelFetch(u_fl,t+ivec2(0,1),0).x,0.),e0=max(texelFetch(u_fl,t+ivec2(1,1),0).x,0.);
     if(length(vec2((b0-a0)+(a0-b0-c0+e0)*fr.y,(c0-a0)+(a0-b0-c0+e0)*fr.x))>${CLIFF_SLOPE.toFixed(2)}){o=vec4(rock(u_FS[1],cl,d,wc),1.);return;}
-    p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
-    o_w=winfo(-min(fl.x,fl.y)<.3?0:${MIRROR.SEA},0.);}
+    if(u_rules==1){ // (render/artrules.ts BREAKERS) depth and wave phase smooth across the square, so crests are lines, not steps
+      vec4 q1=texelFetch(u_fl,t+ivec2(1,0),0),q2=texelFetch(u_fl,t+ivec2(0,1),0),q3=texelFetch(u_fl,t+ivec2(1,1),0);
+      float dep=-mix(mix(fl.x,q1.x,fr.x),mix(q2.x,q3.x,fr.x),fr.y),wn=mix(mix(fl.z,q1.z,fr.x),mix(q2.z,q3.z,fr.x),fr.y);
+      vec2 gw=vec2((q1.z-fl.z)+(fl.z-q1.z-q2.z+q3.z)*fr.y,(q2.z-fl.z)+(fl.z-q1.z-q2.z+q3.z)*fr.x);
+      p=seaRules(vec2(u_oc)+v_l,max(dep,0.),wn,gw,d<9.?12.:d<40.?8.:4.,d<30.,u_fr.zw);}
+    else p=waterColor(int(inf.r),int(inf.g),-min(fl.x,fl.y),fl.z,wc,false);
+    p=mixPix(p,u_SKYH,clamp((d-12.)/180.,0.,.55));
+    o_w=winfo(-min(fl.x,fl.y)<.3||g_foam?0:${MIRROR.SEA},0.);}
   else if(inf.b>=8u&&inf.b<10u)p=u_FOUND;
   else{ivec2 tj=bank.x>=0?bank:t;
     if(bank.x<0&&d<40.){ivec2 s8=u_oc*6+ivec2(floor(v_l*6.));float of=BAY[((s8.y&3)<<2)|(s8.x&3)]-.5;vec2 j=fr+of*.9;

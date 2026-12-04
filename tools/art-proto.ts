@@ -181,3 +181,56 @@ export function treeTwice(kind: number, color: number, variant: number): Spr {
   selOut(b, w, h, c => c === BARK || c === BARKL || c === BARKD || c === BARKX ? undefined : mix(c, 0x14182a, .62));
   return pack(b, w, h);
 }
+
+// ── trees after the director's river reference: broad, lumpy crowns of overlapping masses, each mass packed with small
+// leaf clumps lit on their upper left (bright yellow-green caps, near-black blue-green between them and under each
+// mass), dark grey-brown trunks that fork into thick limbs under the canopy. Twice the resolution.
+/** six steps from a base: three cool darks (toward blue-black green), the base, two warm lights (toward yellow-green) */
+export const ramp6 = (c: number) => [mix(c, 0x0a1412, .78), mix(c, 0x0e1c16, .58), mix(c, 0x142618, .34), c, mix(c, 0xa8b850, .38), mix(c, 0xc8d468, .62)];
+const STEPS6 = [-.42, -.2, 0, .22, .42];
+export function treeRiver(kind: number, color: number, variant: number): Spr {
+  const conif = (kind & 1) === 0, snowy = kind >= 2, RAMP = ramp6(color);
+  const BARK = 0x443c32, BARKL = 0x5e5446, BARKD = 0x2d2822, SNOW = [0x8a9ab4, 0xb4c4d4, 0xdde6ea, 0xf6f8f4];
+  let w: number, h: number; const b: (number | undefined)[] = [];
+  const put = (x: number, y: number, c: number) => { if (x >= 0 && y >= 0 && x < w && y < h) b[y * w + x] = c; };
+  const limb = (x0: number, y0: number, x1: number, y1: number, t0: number, t1: number) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0));
+    for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, th = t0 + (t1 - t0) * t;
+      for (let k = 0; k < th; k++) put(Math.round(x - th / 2 + k), Math.round(y), k < th * .3 ? BARKL : k > th * .7 ? BARKD : BARK); } };
+  if (conif) { // the conifer at twice, darker and denser, as the reference's spruce
+    const s = treeTwice(kind, color, variant), R6 = RAMP, base = ramp5(color);
+    const map = new Map<number, number>(); base.forEach((c, i) => map.set(abgr(c), abgr(R6[Math.max(0, i - (i < 2 ? 0 : 1))])));
+    return { w: s.w, h: s.h, px: Uint32Array.from(s.px, p => map.get(p) ?? p) };
+  }
+  w = 96; h = 120; const R = mulberry32(kind * 977 + variant * 131 + (color & 0xffff) + 7);
+  // trunk and a fork into thick limbs, then smaller limbs into the masses
+  for (let y = 70; y < h; y++) { const fl = y > h - 5 ? (y - (h - 5)) : 0; for (let x = 44 - fl; x <= 51 + fl; x++) { const k = (x - 44 + fl) / (7 + 2 * fl); put(x, y, k < .3 ? BARKL : k > .7 ? BARKD : (h32(x, y >> 2, 33) > .85 ? BARKD : BARK)); } }
+  const fork = 74, L1 = [30 - variant * 3, 44], L2 = [66 + variant * 2, 42];
+  limb(46, fork, L1[0], L1[1], 6, 3); limb(50, fork, L2[0], L2[1], 6, 3); limb(48, fork, 47, 40, 4, 2);
+  // the masses: wide and lumpy, the lower ones in front
+  const M: number[][] = [];
+  for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + R(), rr = 6 + R() * 20, r = 12 + R() * 7; M.push([Math.max(r + 2, Math.min(w - r - 2, 48 + Math.cos(a) * rr * 1.45)), Math.max(r * .9 + 2, 40 + Math.sin(a) * rr * .62 - 2), r]); }
+  M.push([48, 36, 17]); M.sort((p, q) => q[1] - p[1]); // front (lowest) first
+  // leaf clumps packed over the masses
+  const R3 = mulberry32(kind * 59 + variant * 13 + (color & 0xffff)), cl: number[][] = [], BK = 8, bk = new Map<number, number[][]>();
+  const inMass = (x: number, y: number) => M.some(([cx, cy, r]) => Math.hypot(x - cx, (y - cy) * 1.1) < r);
+  for (let tries = 0; tries < 9000 && cl.length < 640; tries++) { const x = 1 + R3() * (w - 2), y = 1 + R3() * 80; if (!inMass(x, y)) continue;
+    const k = Math.floor(x / BK) + Math.floor(y / BK) * 64, near = [-65, -64, -63, -1, 0, 1, 63, 64, 65].flatMap(o => bk.get(k + o) ?? []);
+    if (near.some(([px, py]) => Math.hypot(px - x, py - y) < 3.6)) continue; const c = [x, y, 2.4 + R3() * 1.4]; cl.push(c); (bk.get(k) ?? bk.set(k, []).get(k)!).push(c); }
+  for (let y = 0; y < 84; y++) for (let x = 0; x < w; x++) {
+    // the frontmost mass here (a lumpy rim: its radius wavers with the angle)
+    let m: number[] | null = null, md = 0;
+    for (const q of M) { const dx = x + .5 - q[0], dy = (y + .5 - q[1]) * 1.1, ang = Math.atan2(dy, dx), r = q[2] * (1 + .1 * Math.sin(ang * 6 + q[0])); const d = Math.hypot(dx, dy) / r; if (d < 1.06) { m = q; md = d; break; } }
+    if (!m) continue;
+    let cb = -1, ccx = 0, ccy = 0, cr = 1; const k0 = Math.floor(x / BK) + Math.floor(y / BK) * 64;
+    for (const o of [-65, -64, -63, -1, 0, 1, 63, 64, 65]) for (const [px, py, r] of bk.get(k0 + o) ?? []) { const d = Math.hypot(x + .5 - px, y + .5 - py) / r; if (d < 1 && 1 - d > cb) { cb = 1 - d; ccx = px; ccy = py; cr = r; } }
+    if (md > .92 && cb < 0) continue; // the rim is made of clumps
+    const lm = -((x + .5 - m[0]) / m[2] * .66 + (y + .5 - m[1]) / m[2] * .75), lc = cb < 0 ? -1 : -((x + .5 - ccx) / cr * .66 + (y + .5 - ccy) / cr * .75);
+    // a mass behind another is darkened along the front one's top edge (its shadow)
+    let shade = 0; for (const q of M) { if (q === m) break; const d = Math.hypot(x + .5 - q[0], (y + .5 - q[1]) * 1.1) / q[2]; if (d < 1.3) shade = Math.max(shade, (1.3 - d) * .6); }
+    const top = (1 - y / 84) * .08, v = .5 * lm + .36 * lc + top - .1 - (cb < 0 ? .36 : 0) - (cb >= 0 && cb < .2 ? .18 : 0) - shade;
+    if (snowy && cb >= 0 && lc > .35 && lm > .1) { put(x, y, lc > .6 ? 0xf6f8f4 : 0xdde6ea); continue; }
+    put(x, y, RAMP[band(v, STEPS6, bayAt(x, y), .03)]);
+  }
+  selOut(b, w, h, c => c === BARK || c === BARKL || c === BARKD ? undefined : mix(c, 0x0a1412, .7));
+  return pack(b, w, h);
+}

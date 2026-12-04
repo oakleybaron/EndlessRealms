@@ -24,7 +24,7 @@ import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/str
 import {L3,LXY} from '../../world/sun';
 import {dX,ringCell} from '../../world/shape';
 import {art,SWELL,FALL_RAMP,FW} from '../artrules';
-import {fallLane,fallAt,fallRes,freshRules,swellRow,swellAt,pad} from './water';
+import {fallLane,fallAt,fallRes,freshRules,swellRow,swellAt,pad,seaRules,foam} from './water';
 
 // ════════════════════════════════ FIRST-PERSON VIEW
 const FAR=420,TREE_R=150,BUILD_R=130,HEDGE_R=60,T0=.35,OFF=1<<22;
@@ -174,12 +174,19 @@ export function renderFPV(overlay=null){
       let sy=Math.floor(hz+(cam.z-z)*f/tt);
       if(sy<yb){
         // fresh water by the art rules (render/cpu/water.ts): its colour by depth, streaks and foam dashes along the current
-        pad.on=false;
+        pad.on=false;foam.on=false;
+        if(art.rules&&water){ // the sea by the art rules (render/cpu/water.ts): depth and wave phase smooth across the square
+          const fx=px-ix,fy=py-iy,wx=ix-OFF,wy=iy-OFF,W0=ch.wn[ci],D0=-ch.gnd[ci],nb=(dx,dy)=>{const q=chunkAt(wx+dx,wy+dy);if(!q)return null;const j=(((wy+dy)&CM)<<CSH)|((wx+dx)&CM);return q.gnd[j]<0?q:null;};
+          const c1=nb(1,0),c2=nb(0,1),c3=nb(1,1),J=(dx,dy)=>((((wy+dy)&CM)<<CSH)|((wx+dx)&CM));
+          const w1=c1?c1.wn[J(1,0)]:W0,w2=c2?c2.wn[J(0,1)]:W0,w3=c3?c3.wn[J(1,1)]:W0,d1=c1?-c1.gnd[J(1,0)]:0,d2=c2?-c2.gnd[J(0,1)]:0,d3=c3?-c3.gnd[J(1,1)]:0;
+          const dep=(D0+(d1-D0)*fx)+((d2+(d3-d2)*fx)-(D0+(d1-D0)*fx))*fy,wn=(W0+(w1-W0)*fx)+((w2+(w3-w2)*fx)-(W0+(w1-W0)*fx))*fy;
+          p=seaRules(px-OFF,py-OFF,Math.max(dep,0),wn,(w1-W0)+(W0-w1-w2+w3)*fy,(w2-W0)+(W0-w1-w2+w3)*fx,fallRes(tt),tt<30,RRX,RRY,ring);
+          const fr=clamp((tt-12)/180,0,.55);if(fr>0)p=mixPix(p,SKYHA,fr);}
         if(art.rules&&sdc===11&&!steep&&!water){p=freshRules(px-OFF,py-OFF,ch.wf[ci],ch.wh[ci],ch.wn[ci],BAY[((iy&3)<<2)|(ix&3)],fallRes(tt),t);
           const fr=clamp((tt-12)/180,0,.55);if(fr>0)p=mixPix(p,SKYHA,fr);}
         // the water's kind and level, for the reflections (render/perspcam.ts MIRROR)
         let wk=0,wlv=0;
-        if(water)wk=-Math.min(tp,ch.gnd[ci])<.3?0:MIRROR.SEA;
+        if(water)wk=-Math.min(tp,ch.gnd[ci])<.3||foam.on?0:MIRROR.SEA;
         else if(sdc===11&&!steep&&!(art.rules&&pad.on)){wk=ch.wh[ci]>=255?MIRROR.STILL:MIRROR.FLOW;wlv=tp;}
         const cv=CLOUD[((((iy+coy)>>2)&255)<<8)|(((ix-cox)>>2)&255)]+BAY[((iy&3)<<2)|(ix&3)]*22;
         if(cv>114)p=cv>140?mulPix(p,.72,.77,.85):mulPix(p,.86,.88,.92);

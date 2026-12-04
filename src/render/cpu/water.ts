@@ -4,7 +4,7 @@
 import { BAY, abgr, mixPix, mulPix } from '../../core/color';
 import { h32 } from '../../core/noise';
 import { FRESH, FRESH_BED, BED, freshBand } from '../../world/palette';
-import { FALL_RAMP, FW as STEP, FALLS, FOAM_DASH, FOAM_LUMPS, SWELL, NT, waterNoise } from '../artrules';
+import { FALL_RAMP, FW as STEP, FALLS, FOAM_DASH, FOAM_LUMPS, SWELL, NT, waterNoise, SEA_OPEN, SEA_SHALLOW, SEA_FOAM, BREAKERS as BK } from '../artrules';
 
 const FW = FALL_RAMP.map(abgr), FR = FRESH.map(abgr), BEDW = BED.map(b => abgr(b[0]));
 const FRL = abgr(0xd3e4e2), WHITE = abgr(0xffffff), PEBBLE = abgr(0xdbd9cc);
@@ -104,4 +104,31 @@ export function swellAt(x: number, y: number, t: number, out: number[]) {
   out[0] = layer((x + SWELL.A_WIND[0] * t) / A, (y + SWELL.A_WIND[1] * t) / A, SR.a) - .5;
   out[1] = layer((x + SWELL.B_WIND[0] * t) / B + .37, (y + SWELL.B_WIND[1] * t) / B + .37, SR.b) - .5;
   return out;
+}
+
+// ── the sea by the art rules (the GL view's seaRules, render/gl/glsl.ts; render/artrules.ts BREAKERS): breakers rolling
+// in along the wave phase, foam and its lace, the shallows' own colours, a sheet of foam at the water's edge
+const SO = SEA_OPEN.map(abgr), SS = SEA_SHALLOW.map(abgr), SF = SEA_FOAM.map(abgr);
+function ramp5(R: number[], e: number, bay: number) {
+  e = e < 0 ? 0 : e > 4 ? 4 : e; let k = Math.floor(e + .5); const f = e + .5 - k;
+  if (f < .14 && bay < .5 - f * 3.5) k--; else if (f > .86 && bay > .5 + (1 - f) * 3.5) k++;
+  return R[k < 0 ? 0 : k > 4 ? 4 : k];
+}
+/** whether the last seaRules drew foam (no mirror there) */
+export const foam = { on: false };
+/** the sea at (x, y): depth, the wave phase wn and its slope (gx, gy), res pixels a unit, near (the lace), the screen's
+ *  sideways direction on the ground (ax, ay), the clock's ring (time × .3, as the map's crest lines) */
+export function seaRules(x: number, y: number, depth: number, wn: number, gx: number, gy: number, res: number, near: boolean, ax: number, ay: number, ring: number) {
+  foam.on = false; const bay = BAY[((Math.floor(y * res) & 3) << 2) | (Math.floor(x * res) & 3)];
+  const ph = wn + ring, f = ph - Math.floor(ph), wave = Math.floor(ph), l = Math.hypot(gx, gy), nx = l > 1e-4 ? gx / l : 1, ny = l > 1e-4 ? gy / l : 0, u = -x * ny + y * nx;
+  const lift = f < .035 ? 1 : f > .86 ? -.8 : 0;
+  const c = depth < BK.SHALLOW ? ramp5(SS, (1 - depth / BK.SHALLOW) * 4.2 + lift * .6, bay) : ramp5(SO, 4 - (depth - BK.SHALLOW) / BK.DEEP * 4 + lift, bay);
+  if (depth < BK.BREAK) {
+    const hl = h32(Math.floor(u / BK.LUMP), wave, 91), k = 1 - depth / BK.BREAK, wf = BK.FOAM * k * (.55 + .9 * hl) * (near ? 1 : .8);
+    if (f < wf) { foam.on = true; const q = f / wf + (bay - .5) * .25; return q < .35 ? SF[3] : q < .7 ? SF[2] : SF[1]; }
+    if (near && f < wf + BK.LACE * k) { const a = (f - wf) / (BK.LACE * k), dr = Math.floor(f * res * 2.5), dl = Math.floor((x * ax + y * ay) * res * .16 + h32(dr, wave, 94) * 7);
+      if (h32(dl, dr + wave * 97, 92) > .5 + a * .5) { foam.on = true; return h32(dl, dr, 93) > .5 ? SF[2] : SF[1]; } }
+  }
+  if (depth < BK.SWASH && f < .12) { foam.on = true; return mixPix(SF[2], c, f / .12); }
+  return c;
 }

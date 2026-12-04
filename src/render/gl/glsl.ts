@@ -1,7 +1,7 @@
 // render/gl/glsl.ts — GLSL shared by the GL passes: seeded hash, ordered dither, cloud shadows, water colour.
 // These mirror the CPU renderer's integer maths so both renderers agree on patterns (foam, glints, lanes).
 import {FRESH_DEPTH,FRESH_BED} from '../../world/palette';
-import {FALLS,FOAM_DASH,FOAM_LUMPS,FW} from '../artrules';
+import {FALLS,FOAM_DASH,FOAM_LUMPS,FW,BREAKERS as BK} from '../artrules';
 /** fresh water's depth bands and bed showing through (world/palette.ts), as GLSL floats */
 const D=FRESH_DEPTH.map(v=>v.toFixed(3)),B=FRESH_BED.map(v=>v.toFixed(3));
 export const HEAD = `#version 300 es
@@ -53,6 +53,33 @@ vec3 waterColor(int f,int hh,float depth,float wn,ivec2 c,bool lanes){
 }
 `;
 
+// the sea by the art rules, after the director's beach reference (render/artrules.ts BREAKERS): p the world position,
+// depth there, wn the wave phase and gw its slope (crests run across it), res pixels a unit, near: drawn up close (the
+// lace only there), across: the screen's sideways direction on the ground (the lace's dashes lie level on screen). Sets g_foam where it drew foam (not mirrored). Bands from the reference's ramps, ordered
+// dither only where two meet
+export const SEAW = `
+uniform vec3 u_SEAO[5],u_SEAS[5],u_SEAF[4];
+bool g_foam=false;
+vec3 ramp5o(float e,float bay){e=clamp(e,0.,4.);float k=floor(e+.5),f=e+.5-k;if(f<.14&&bay<.5-f*3.5)k-=1.;else if(f>.86&&bay>.5+(1.-f)*3.5)k+=1.;return u_SEAO[int(clamp(k,0.,4.))];}
+vec3 ramp5s(float e,float bay){e=clamp(e,0.,4.);float k=floor(e+.5),f=e+.5-k;if(f<.14&&bay<.5-f*3.5)k-=1.;else if(f>.86&&bay>.5+(1.-f)*3.5)k+=1.;return u_SEAS[int(clamp(k,0.,4.))];}
+vec3 seaRules(vec2 p,float depth,float wn,vec2 gw,float res,bool near,vec2 across){
+  g_foam=false;ivec2 pc=ivec2(floor(p*res));float bay=BAY[((pc.y&3)<<2)|(pc.x&3)];
+  float ph=wn+u_ring,f=fract(ph),wave=floor(ph);vec2 n=length(gw)>1e-4?normalize(gw):vec2(1,0);float u=dot(p,vec2(-n.y,n.x));
+  // the water's own colour: the shallows lighter as they get shallower, the open sea darker as it deepens; a light line
+  // on each crest and a dark trough before it
+  float lift=f<.035?1.:f>.86?-.8:0.;
+  vec3 c=depth<${BK.SHALLOW}.?ramp5s((1.-depth/${BK.SHALLOW}.)*4.2+lift*.6,bay):ramp5o(4.-(depth-${BK.SHALLOW}.)/${BK.DEEP}.*4.+lift,bay);
+  if(depth<${BK.BREAK}){ // breaking: a band of foam at the crest, lumpy along it, white in front, grey behind
+    int lump=int(floor(u/${BK.LUMP}));float hl=h32(lump,int(wave),91),k=1.-depth/${BK.BREAK};
+    float wf=${BK.FOAM}*k*(.55+.9*hl)*(near?1.:.8);
+    if(f<wf){g_foam=true;float q=f/wf+(bay-.5)*.25;return q<.35?u_SEAF[3]:q<.7?u_SEAF[2]:u_SEAF[1];}
+    // the lace it leaves: dashes along the crest, fewer as the wave passes
+    if(near&&f<wf+${BK.LACE}*k){float a=(f-wf)/(${BK.LACE}*k);int dr=int(floor(f*res*2.5));int dl=int(floor(dot(p,across)*res*.16+h32(dr,int(wave),94)*7.));
+      if(h32(dl,dr+int(wave)*97,92)>.5+a*.5){g_foam=true;return h32(dl,dr,93)>.5?u_SEAF[2]:u_SEAF[1];}}
+  }
+  if(depth<${BK.SWASH}&&f<.12){g_foam=true;return mixPix(u_SEAF[2],c,f/.12);} // the sheet of foam at the water's edge
+  return c;}
+`;
 // fresh water (rivers and lakes above sea level; world/chunkgen.ts). p: world position; depth: water depth there;
 // f: 64 | foam 0-3 | speed 0-3 << 2 | bed 0-3 << 4; dir: flow angle byte (255 = still); dith: ordered dither 0-1;
 // res: lanes per unit. Depth picks a band (the bed showing through at the edge, with pebbles over gravel and cobbles,

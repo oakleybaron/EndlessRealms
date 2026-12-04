@@ -447,6 +447,11 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   the current's lanes instead of specks. `ramp4` picks a band of the ramp and dithers only within a band's edge. A
   falls' lanes follow the world axis nearest the face: lanes across the bilinear slope turned to noise far from the
   origin (`fallColor` still has that speckle).
+- The sea (`SEAW` in render/gl/glsl.ts `seaRules`, render/cpu/water.ts `seaRules`; `BREAKERS`, `SEA_OPEN`,
+  `SEA_SHALLOW`, `SEA_FOAM`): near, depth and the wave phase `wn` (world/chunkgen.ts: it grows out to sea) are
+  interpolated across the square so crests are lines; the phase plus the clock's ring brings each crest shoreward.
+  Foam writes no mirror kind (`g_foam`, `foam.on`). The lace's dashes lie along the camera's sideways direction so
+  they read level on screen. Far squares (box tops) use the square's own values and no lace.
 - `render/spray.ts`: finds falls' feet near you every half second from the loaded chunks (neighbouring fresh-water
   squares whose levels differ by more than `CLIFF_SLOPE`), and keeps a fixed pool of mist puffs (`mistSprite`,
   render/cpu/sprites.js, the smoke's dithered puff in the water's ramp) and droplets; render/people.ts draws them,
