@@ -116,3 +116,68 @@ export function withSelOut(s: Spr, deep = 0x14182a, k = .62): Spr {
   const b: (number | undefined)[] = Array.from(s.px, p => p ? (((p & 255) << 16) | (p & 0xff00) | ((p >> 16) & 255)) : undefined);
   selOut(b, s.w, s.h, c => mix(c, deep, k)); return pack(b, s.w, s.h);
 }
+
+// ── trees at twice the resolution (the director: "the draw twice assets look much better"): the same crowns and
+// tiers at twice the size, with the room used for what the small ones can't hold: leaves at the edge of every
+// cluster (the outline scalloped leaf by leaf, each leaf lit on its upper left), branches showing through the gaps,
+// bark with cracks and a root flare; conifer tiers drawn in rows of needles slanting down and out, tips drooping
+/** a broadleaf or conifer at twice the resolution (kind, colour, variant as treeSprite) */
+export function treeTwice(kind: number, color: number, variant: number): Spr {
+  const R = mulberry32(kind * 977 + variant * 131 + (color & 0xffff) + 7), conif = (kind & 1) === 0, snowy = kind >= 2;
+  const BARK = 0x553b27, BARKL = 0x7a5a3c, BARKD = 0x3c2a1c, BARKX = 0x2c1e14, RAMP = ramp5(color), SNOW = [0x8a9ab4, 0xb4c4d4, 0xdde6ea, 0xf6f8f4];
+  let w: number, h: number; const b: (number | undefined)[] = [];
+  const put = (x: number, y: number, c: number) => { if (x >= 0 && y >= 0 && x < w && y < h) b[y * w + x] = c; };
+  const bark = (x: number, y: number, x0: number, x1: number) => { // a column of bark: lit left, shadow right, cracks
+    const k = (x - x0) / Math.max(1, x1 - x0), crack = k > .2 && k < .8 && h32(x, Math.floor(y / 7), 31) > .82 && (y + x * 3) % 7 > 1;
+    put(x, y, crack ? (k < .5 ? BARKD : BARKX) : k < .3 ? BARKL : k > .72 ? BARKD : BARK); };
+  if (conif) {
+    w = 72; h = 172; const CH = 138, layers = 7 + (variant % 3), maxW = (15 + variant * 1.2) * 2;
+    for (let y = CH - 4; y < h; y++) { const fl = y > h - 5 ? (y - (h - 5)) : 0; for (let x = 32 - fl; x <= 39 + fl; x++) bark(x, y, 32 - fl, 39 + fl); }
+    for (let y = 0; y < CH; y++) {
+      const g = Math.pow(y / CH, .92), lp = y / CH * layers, L = Math.floor(lp), q = lp - L;
+      // the tier flares toward its bottom and its edge droops in needle tips, a fixed saw (not random)
+      const hw = 2 + maxW * g * (.66 + .34 * Math.pow(q, .55)) + (((y + L * 3) % 4) - 1.5) * .9;
+      for (let x = 0; x < w; x++) { const dx = x + .5 - w / 2; if (Math.abs(dx) > hw) continue; const sd = -dx / Math.max(3, hw);
+        // rows of needles slanting down and outward from the trunk, lighter on the lit side, darker on the other
+        const u = y + Math.abs(dx) * .55, row = (u / 3 + h32(L, variant, 7)) % 1, needle = row < .34 ? (sd > 0 ? .16 : -.12) : row > .8 ? -.1 : 0;
+        const v = .32 * sd + (q > .8 ? -.26 : q < .2 ? .12 : 0) + (1 - g) * .08 + needle;
+        if (snowy && q < .18 + .16 * h32(L, variant, 5) + .12 * sd && sd > -.6) { put(x, y, SNOW[band(v + .25, [-.2, .05, .28], bayAt(x, y))]); continue; }
+        put(x, y, RAMP[band(v, STEPS, bayAt(x, y))]); } }
+  } else {
+    const CB = 104; w = 96; h = 120;
+    // trunk with a flare at the root, and branches up into the crown (seen where the leaves part)
+    for (let y = CB - 30; y < h; y++) { const fl = y > h - 6 ? Math.round((y - (h - 6)) * .8) : 0; for (let x = 44 - fl; x <= 51 + fl; x++) bark(x, y, 44 - fl, 51 + fl); }
+    const blobs: number[][] = [[48, 40, 26]]; for (let i = 0; i < 8; i++) { const a = R() * TAU, r = R() * 22; blobs.push([48 + Math.cos(a) * r * 1.2, 40 + Math.sin(a) * r * .85 - 4, 12 + R() * 10]); }
+    for (const [cx, cy] of blobs.slice(1, 6)) { // a branch from the top of the trunk toward each of a few blobs, tapering
+      const x0 = 48, y0 = CB - 30, n = Math.hypot(cx - x0, cy - y0);
+      for (let i = 0; i < n; i++) { const t = i / n, x = x0 + (cx - x0) * t, y = y0 + (cy - y0) * t, th = 3 - 2 * t;
+        for (let k = -1; k <= th; k++) put(Math.round(x + k), Math.round(y), k < 0 ? BARKL : k >= th - .5 ? BARKD : BARK); } }
+    const R2 = mulberry32(kind * 31 + variant * 7 + (color & 0xffff)), cl: number[][] = [];
+    for (let tries = 0; tries < 600 && cl.length < 30; tries++) { const x = 8 + R2() * (w - 16), y = 6 + R2() * (CB - 28); let inside = false;
+      for (const [cx, cy, r] of blobs) if (Math.hypot(x - cx, y - cy) < r * .92) inside = true;
+      if (!inside || cl.some(([px, py]) => Math.hypot(px - x, py - y) < 8.4)) continue; cl.push([x, y, 7.2 + R2() * 3.6]); }
+    // leaves: small balls packed over the clusters, in a grid of buckets so each pixel looks at few
+    const R3 = mulberry32(kind * 53 + variant * 11 + (color & 0xffff)), lv: number[][] = [], BK = 8, bk = new Map<number, number[][]>();
+    for (let tries = 0; tries < 6000 && lv.length < 520; tries++) { const x = 2 + R3() * (w - 4), y = 2 + R3() * (CB - 18);
+      if (!cl.some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) < r * .98)) continue;
+      const k = Math.floor(x / BK) + Math.floor(y / BK) * 64, near = [-65, -64, -63, -1, 0, 1, 63, 64, 65].flatMap(o => bk.get(k + o) ?? []);
+      if (near.some(([px, py]) => Math.hypot(px - x, py - y) < 3.9)) continue;
+      const leaf = [x, y, 2.3 + R3() * 1.1]; lv.push(leaf); (bk.get(k) ?? bk.set(k, []).get(k)!).push(leaf); }
+    for (let y = 0; y < CB - 14; y++) for (let x = 0; x < w; x++) {
+      let best = -9, bx = 0, by = 0, br = 1; for (const [cx, cy, r] of blobs) { const d = Math.hypot(x + .5 - cx, y + .5 - cy) / r; if (1 - d > best) { best = 1 - d; bx = cx; by = cy; br = r; } }
+      let cb = -1, ccx = 0, ccy = 0, cr = 1; for (const [cx, cy, r] of cl) { const d = Math.hypot(x + .5 - cx, y + .5 - cy) / r; if (d < 1 && 1 - d > cb) { cb = 1 - d; ccx = cx; ccy = cy; cr = r; } }
+      let lb = -1, lx = 0, ly = 0, lr = 1; const k0 = Math.floor(x / BK) + Math.floor(y / BK) * 64;
+      for (const o of [-65, -64, -63, -1, 0, 1, 63, 64, 65]) for (const [px, py, r] of bk.get(k0 + o) ?? []) { const d = Math.hypot(x + .5 - px, y + .5 - py) / r; if (d < 1 && 1 - d > lb) { lb = 1 - d; lx = px; ly = py; lr = r; } }
+      // the crown's edge is its leaves: at a cluster's rim a pixel needs a leaf; deep in, the gaps between leaves are shadow
+      if (cb < 0) { if (best < .55 || b[y * w + x] !== undefined) continue; put(x, y, RAMP[0]); continue; }
+      if (lb < 0 && cb < .3) continue;
+      const lam = Math.max(-1, Math.min(1, -((x + .5 - bx) / br * .68 + (y + .5 - by) / br * .73))), lc = -((x + .5 - ccx) / cr * .68 + (y + .5 - ccy) / cr * .73);
+      const lf = lb < 0 ? -1 : -((x + .5 - lx) / lr * .68 + (y + .5 - ly) / lr * .73);
+      const v = .45 * lam + .4 * lc + .18 * lf - (lb < 0 ? .2 : 0) - (cb < .12 ? .08 : 0);
+      if (snowy && lb >= 0 && (y + .5 - ccy) / cr < -.4 && lc > .1 && (y + .5 - ly) / lr < .2) { put(x, y, lf > .3 ? 0xf6f8f4 : 0xdde6ea); continue; }
+      put(x, y, RAMP[band(v, STEPS, bayAt(x, y))]);
+    }
+  }
+  selOut(b, w, h, c => c === BARK || c === BARKL || c === BARKD || c === BARKX ? undefined : mix(c, 0x14182a, .62));
+  return pack(b, w, h);
+}

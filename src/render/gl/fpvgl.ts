@@ -7,7 +7,7 @@ import {gl,T,OFF,targets,commonUniforms,blit,FULLSCREEN_VS} from './core';
 import {program,rgbOfABGR,rgbOfHex,flatRGB} from './glutil';
 import type {Program} from './glutil';
 import {FRESHW,HEAD,COMMON,WATER} from './glsl';
-import {SWELL,FALLS} from '../artrules';
+import {SWELL,FALLS,FW} from '../artrules';
 import {boxFor,sweepCache} from './chunkgl';
 import {buildNear,freeNear,N_IDX} from './nearchunk';
 import type {NearMesh} from './nearchunk';
@@ -173,7 +173,7 @@ const gf=(v:number)=>v.toFixed(4);
 // far off they even out to calm). Their sum is cut into three bands, dithered only where bands meet: troughs darker
 // and less of a mirror, crests lit by the water's light colour, the rest a little less of a mirror than before. The
 // reflection wobbles with them (sideways with both, up and down with the big one), less far off
-const SSR_FS=HEAD+COMMON+`uniform sampler2D u_col,u_win,u_dep,u_wnoise;uniform vec4 u_pp,u_fr;uniform vec3 u_cz,u_SKYT,u_SKYH,u_FW[4];uniform int u_rq,u_rules;uniform vec2 u_cxy;uniform float u_t;out vec4 o;
+const SSR_FS=HEAD+COMMON+`uniform sampler2D u_col,u_win,u_dep,u_wnoise;uniform vec4 u_pp,u_fr;uniform vec3 u_cz,u_SKYT,u_SKYH,u_FW[6];uniform int u_rq,u_rules;uniform vec2 u_cxy;uniform float u_t;out vec4 o;
 // the swell at a water pixel d ahead, lat to the side, h below the eye (f: the focal length): the big layer in x, the
 // small in y, each -.5 to .5; a pixel covers about d/f of water across and a row d²/(h·f) of it along
 vec2 swell(float d,float lat,float h,float f){
@@ -202,7 +202,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);int x=p.x,yd=int(u_pp.w)-1-p.y;vec3 c
   float g=1.-min(1.,a/f/${gf(MIRROR.FLAT_TAN)}),k=(${gf(MIRROR.K_DOWN)}+${gf(MIRROR.K_FLAT-MIRROR.K_DOWN)}*g*g)*(kind==${MIRROR.SEA}?${gf(MIRROR.K_SEA)}:kind==${MIRROR.FLOW}?${gf(MIRROR.K_FLOW)}:1.);
   if(u_rules==1){float n=sw.x*${gf(SWELL.MIX)}+sw.y*${gf(1-SWELL.MIX)}+(BAY[((yd&3)<<2)|(x&3)]-.5)*${gf(SWELL.DITH)};k*=${gf(SWELL.MIRROR)};
     if(n<${gf(SWELL.TROUGH_AT)}){o=vec4(mixPix(mulPix(c,vec3(${SWELL.TROUGH.map(gf).join(',')})),mulPix(rc,tint),k*${gf(SWELL.TROUGH_MIRROR)}),1.);return;}
-    if(n>${gf(SWELL.CREST_AT)}){o=vec4(mixPix(mixPix(c,mulPix(rc,tint),k),u_FW[2],${gf(SWELL.CREST)}),1.);return;}}
+    if(n>${gf(SWELL.CREST_AT)}){o=vec4(mixPix(mixPix(c,mulPix(rc,tint),k),u_FW[${FW.PALE}],${gf(SWELL.CREST)}),1.);return;}}
   o=vec4(mixPix(c,mulPix(rc,tint),k),1.);}`;
 
 let P_sky:Program,P_top:Program,P_wall:Program,P_gnd:Program,P_bb:Program,P_model:Program,P_pts:Program,P_ssr:Program,ready=false;

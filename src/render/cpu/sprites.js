@@ -198,7 +198,7 @@ export function propSprite(kind){
 const BAY4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 export function smokeSprite(k){return puffSprite(-(4.2e9+k),77+k,[0xd2cec6,0xb0aca4,0x9a968e,0x7e7a74]);}
 /** a puff of spray at the foot of a falls (render/spray.ts): the smoke's shape in the water's ramp, the lit side up */
-export function mistSprite(k){return puffSprite(-(4.25e9+k),131+k,[0xf8fbf3,0xc3e1e5,0xc3e1e5,0x82b3c3]);}
+export function mistSprite(k){return puffSprite(-(4.25e9+k),131+k,[0xf0f5f4,0xdfeaea,0xdfeaea,0xb4cacc]);} // (render/artrules.ts FALL_RAMP: white, pale, light)
 // a round puff (10×10) thinned toward its edge by ordered dither (pixel-vfx-codex: not random grain), cols: the core's
 // top and bottom, the body, the rim
 function puffSprite(key,seed,cols){

@@ -10,19 +10,19 @@ import { CM, CSH } from '../world/chunk';
 import { abgr } from '../core/color';
 import { CLIFF_SLOPE } from './cpu/fpv';
 import { mistSprite } from './cpu/sprites';
-import { FALL_RAMP } from './artrules';
+import { FALL_RAMP, FW } from './artrules';
 import type { Tex } from './gl/models';
 import type { Shown } from './people';
 
 export const SPRAY = {
   /** how far round you falls are looked for (world units), how often (seconds), at most how many feet spray */
   LOOK: 26, EVERY: .5, FEET: 6,
-  /** the pool (a hard cap) */ BITS: 72,
+  /** the pool (a hard cap) */ BITS: 110,
   /** mist: puffs a second per foot (more for a taller fall, per unit of drop), how long one lives, how fast it rises
    *  and drifts downstream, its height on screen (world units) */
-  MIST: 1.2, MIST_PER: .2, MIST_LIFE: 2, RISE: .5, DRIFT: .8, MIST_H: .55,
+  MIST: 2.2, MIST_PER: .25, MIST_LIFE: 2.4, RISE: .4, DRIFT: .7, MIST_H: .85,
   /** droplets: a second per foot, per unit of drop; their life, the speed they're flung up at, gravity */
-  DROPS: 4, DROPS_PER: 1.2, DROP_LIFE: .7, FLING: 4.2, G: 13,
+  DROPS: 6, DROPS_PER: 1.2, DROP_LIFE: .7, FLING: 4.2, G: 13,
 };
 
 interface Foot { x: number; y: number; z: number; dx: number; dy: number; drop: number; mist: number; drops: number }
@@ -64,7 +64,7 @@ export function tickSpray(dt: number) {
     f.drops -= dt * (SPRAY.DROPS + SPRAY.DROPS_PER * f.drop);
     while (f.drops < 0) { f.drops += 1; const b = take(), s = (rnd() - .5) * .9, a = (rnd() - .5) * 1.8, sp = 1 + rnd() * 1.6, ca = Math.cos(a), sa = Math.sin(a), t = rnd();
       Object.assign(b, { on: true, x: f.x - f.dy * s, y: f.y + f.dx * s, z: f.z, vx: (f.dx * ca - f.dy * sa) * sp, vy: (f.dy * ca + f.dx * sa) * sp, vz: SPRAY.FLING * (.6 + rnd() * .6),
-        g: SPRAY.G, life: 0, max: SPRAY.DROP_LIFE * (.7 + rnd() * .6), tex: dot(t < .25 ? FALL_RAMP[3] : t < .7 ? FALL_RAMP[2] : FALL_RAMP[1], t < .25 ? 2 : 1), h: t < .25 ? .09 : .05, floor: f.z }); }
+        g: SPRAY.G, life: 0, max: SPRAY.DROP_LIFE * (.7 + rnd() * .6), tex: dot(t < .25 ? FALL_RAMP[FW.WHITE] : t < .7 ? FALL_RAMP[FW.PALE] : FALL_RAMP[FW.LIGHT], t < .25 ? 2 : 1), h: t < .25 ? .09 : .05, floor: f.z }); }
   }
   for (const b of bits) { if (!b.on) continue; b.life += dt; if (b.life >= b.max) { b.on = false; continue; }
     b.vz -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.z < b.floor) b.on = false; } // (a droplet back in the water is gone)

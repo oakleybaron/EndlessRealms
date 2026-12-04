@@ -23,7 +23,7 @@ import {SIDEPAL} from '../../world/palette';
 import {chunkAt,chunks,ck,focus,gndAt,groundAt,qset,queue} from '../../world/stream';
 import {L3,LXY} from '../../world/sun';
 import {dX,ringCell} from '../../world/shape';
-import {art,SWELL,FALL_RAMP} from '../artrules';
+import {art,SWELL,FALL_RAMP,FW} from '../artrules';
 import {fallLane,fallAt,fallRes,freshRules,swellRow,swellAt,pad} from './water';
 
 // ════════════════════════════════ FIRST-PERSON VIEW
@@ -111,7 +111,7 @@ function reflectFPV(hz,f,t){
         if(n>SWELL.CREST_AT){img32[i]=mixPix(mixPix(c,m,k),CREST,SWELL.CREST);continue;}}
       img32[i]=mixPix(c,m,k);}}
 }
-const SW=[0,0],CREST=abgr(FALL_RAMP[2]),SKYHA=abgr(SKYH);
+const SW=[0,0],CREST=abgr(FALL_RAMP[FW.PALE]),SKYHA=abgr(SKYH);
 export function renderFPV(overlay=null){
   const{fx,fy,rx,ry,f,hz}=perspFrame(W,H);
   RF=f;RFX=fx;RFY=fy;RRX=rx;RRY=ry;RHZ=hz;
@@ -186,7 +186,7 @@ export function renderFPV(overlay=null){
         const fg=tt>70?Math.pow((tt-70)/(FAR-70),1.25):0;if(fg>0)p=mixPix(p,FOGC,fg);
         if(sy<0)sy=0;
         if(steep&&!water&&fall){ // a falls by the art rules (render/cpu/water.ts): lanes along the world axis nearest the face
-          const k=tt/f,res=fallRes(tt),lane=Math.floor((Math.abs(fgx)>Math.abs(fgy)?py-OFF:px-OFF)*res);fallLane(lane,flo,fhi,res,t);
+          const k=tt/f,res=fallRes(tt);fallLane(Math.abs(fgx)>Math.abs(fgy)?py-OFF:px-OFF,flo,fhi,res,t);
           for(let y=sy;y<yb;y++){let q=fallAt(cam.z-(y+.5-hz)*k);if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
             const i=y*W+x;img32[i]=q;zb[i]=tt;}}
         else if(steep&&!water){ // near rock face: strata by world height, so it looks the same from any distance
@@ -194,7 +194,7 @@ export function renderFPV(overlay=null){
           for(let y=sy;y<yb;y++){const t=(cam.z-(y+.5-hz)*k)/STRATA+off,bnd=Math.floor(t),kf=.92+h32(ix,iy*131+bnd,23)*.12;
             let q=mulPix(q0,kf,kf,kf);if(t-bnd<.1)q=mulPix(q,.82,.82,.88);if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
             const i=y*W+x;img32[i]=q;zb[i]=tt;}}
-        else if(yb-sy>4&&!water&&!smooth&&z-lz>Math.max(.5,step*1.5)&&art.rules&&sdc===11){const k=tt/f;fallLane(Math.floor(px-OFF),lz,z,1,t); // a far falls, by the art rules
+        else if(yb-sy>4&&!water&&!smooth&&z-lz>Math.max(.5,step*1.5)&&art.rules&&sdc===11){const k=tt/f;fallLane(px-OFF,lz,z,2,t); // a far falls, by the art rules
           for(let y=sy;y<yb;y++){const i=y*W+x;zb[i]=tt;if(y-sy<2){img32[i]=p;continue;}let q=fallAt(cam.z-(y+.5-hz)*k);if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);img32[i]=q;}}
         else if(yb-sy>4&&!water&&!smooth&&z-lz>Math.max(.5,step*1.5)){let q=FSIDE[ch.side[ci]];if(cv>114)q=cv>140?mulPix(q,.72,.77,.85):mulPix(q,.86,.88,.92);if(fg>0)q=mixPix(q,FOGC,fg);
           const q2=mulPix(q,.88,.88,.92),stripe=(ix*7+iy*3)&3;for(let y=sy;y<yb;y++){const i=y*W+x;img32[i]=(y-sy)<2?p:((y+stripe)&7)===0?q2:q;zb[i]=tt;}}

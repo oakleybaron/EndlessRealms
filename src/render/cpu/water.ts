@@ -4,36 +4,39 @@
 import { BAY, abgr, mixPix, mulPix } from '../../core/color';
 import { h32 } from '../../core/noise';
 import { FRESH, FRESH_BED, BED, freshBand } from '../../world/palette';
-import { FALL_RAMP, FALLS, FOAM_DASH, SWELL, NT, waterNoise } from '../artrules';
+import { FALL_RAMP, FW as STEP, FALLS, FOAM_DASH, FOAM_LUMPS, SWELL, NT, waterNoise } from '../artrules';
 
 const FW = FALL_RAMP.map(abgr), FR = FRESH.map(abgr), BEDW = BED.map(b => abgr(b[0]));
 const FRL = abgr(0xd3e4e2), WHITE = abgr(0xffffff), PEBBLE = abgr(0xdbd9cc);
 const fract = (v: number) => v - Math.floor(v), clamp01 = (v: number) => v < 0 ? 0 : v > 1 ? 1 : v;
 
-/** a tone from the ramp, with dither only where two bands meet (e in ramp steps; bay the ordered dither) */
-function ramp4(e: number, bay: number) {
-  e = e < 0 ? 0 : e > 3 ? 3 : e; let k = Math.floor(e + .5); const f = e + .5 - k;
+/** a tone from the falls' ramp (six steps), with dither only where two bands meet (e in ramp steps; bay the ordered
+ *  dither) */
+function rampF(e: number, bay: number) {
+  e = e < 0 ? 0 : e > 5 ? 5 : e; let k = Math.floor(e + .5); const f = e + .5 - k;
   if (f < .14 && bay < .5 - f * 3.5) k--; else if (f > .86 && bay > .5 + (1 - f) * 3.5) k++;
-  return FW[k < 0 ? 0 : k > 3 ? 3 : k];
+  return FW[k < 0 ? 0 : k > 5 ? 5 : k];
 }
 /** lanes per unit on water d away */
 export const fallRes = (d: number) => d < FALLS.NEAR[0] ? FALLS.RES[0] : d < FALLS.NEAR[1] ? FALLS.RES[1] : FALLS.RES[2];
 
-/** a falls' face, a lane at a time (render/cpu/fpv.js draws a column of a face from one lane): fallLane sets the
- *  lane (along the world axis nearest the face, res a unit), the face's foot lo and lip hi, and the time; fallAt then
- *  colours it at height z */
-const FL = { lane: 0, e: 0, lo: 0, hi: 1, span: 1, res: 1, ph0: 0 };
-export function fallLane(lane: number, lo: number, hi: number, res: number, t: number) {
-  const hl = h32(lane, 9, 71);
-  FL.lane = lane; FL.e = hl < FALLS.GAP ? 0 : hl < FALLS.MAIN ? 1 : 2; FL.lo = lo; FL.hi = hi; FL.span = Math.max(hi - lo, .3); FL.res = res; FL.ph0 = -t * (1.1 + hl * .7) + hl * 5.3;
+/** a falls' face, a lane at a time (render/cpu/fpv.js draws a column of a face from one place on it; the GL view's
+ *  fallRules): fallLane sets the place (its coordinate along the world axis nearest the face), the face's foot lo and
+ *  lip hi, lanes a unit (res) and the time; fallAt then colours it at height z */
+const FL = { lane: 0, q: 0, hl: 0, lo: 0, hi: 1, span: 1, res: 1, t: 0, foot: 1 };
+export function fallLane(along: number, lo: number, hi: number, res: number, t: number) {
+  const q = along * res * FALLS.LANE, lane = Math.floor(q);
+  FL.q = q; FL.lane = lane; FL.hl = h32(lane, 9, 71); FL.lo = lo; FL.hi = hi; FL.span = Math.max(hi - lo, .3); FL.res = res; FL.t = t;
+  FL.foot = FALLS.FOOT * (.6 + .8 * h32(lane, 11, 74));
 }
 export function fallAt(z: number) {
-  const lz = Math.floor(z * FL.res), bay = BAY[((lz & 3) << 2) | (FL.lane & 3)];
-  const drop = clamp01((FL.hi - z) / FL.span), ph = fract(Math.sqrt(drop) * FALLS.HEADS + FL.ph0);
-  let e = FL.e;
-  if (ph < FALLS.HEAD) e = 3;
-  else if (ph < FALLS.TAIL) { const k = (ph - FALLS.HEAD) / (FALLS.TAIL - FALLS.HEAD); if (fract(k * (3 + k * 5)) < .55 - k * .3) e = Math.max(e, 2.4 - k); }
-  return ramp4(e + clamp01(1 - (z - FL.lo) / FALLS.FOOT) * FALLS.CHURN, bay);
+  const lz = Math.floor(z * FL.res), bay = BAY[((lz & 3) << 2) | (Math.floor(FL.q * 2) & 3)], hl = FL.hl;
+  const drop = clamp01((FL.hi - z) / FL.span);
+  let e = FALLS.TOP + (FALLS.BOTTOM - FALLS.TOP) * Math.pow(drop, FALLS.BRIGHTEN);
+  const hs = h32(FL.lane, Math.floor(Math.sqrt(drop) * FALLS.CLUMPS - FL.t * (FALLS.SPEED + hl * .5) + hl * 7), 73);
+  e += (hs - .5) * FALLS.SPREAD; if (hs > .92) e += 1;
+  if (FL.hi - z < FALLS.LIP * (.6 + .8 * hl)) e = 4.6;
+  return rampF(e + clamp01(1 - (z - FL.lo) / FL.foot) * FALLS.CHURN, bay);
 }
 
 /** running or still fresh water at (x, y): its colour by depth (the bed showing through near the shore, pebbles over
@@ -47,9 +50,13 @@ export function freshRules(x: number, y: number, f: number, dir: number, depth: 
   const s = x * dx + y * dy, lane = Math.floor((x * -dy + y * dx) * res), hl = h32(lane, still ? 7 : dir, 61);
   const sp = still ? .22 : .8 + spd * 1.1, per = still ? 9 + hl * 8 : 3 + hl * 3, len = still ? 1 : .9 + .45 * spd, ph = (s - t * sp) / per + hl * 13, seg = Math.floor(ph);
   if (hl > (still ? .7 : .5) && (ph - seg) * per < len && h32(lane, seg, 62) > .3) c = mixPix(c, FRL, still ? .22 : .3);
-  if (foam > 0) { const hf = h32(lane, dir, 65);
+  if (foam === 3) { // where falls land: round lumps of white carried off by the current (FOAM_LUMPS)
+    const fx = (x - dx * t * FOAM_LUMPS.DRIFT) * FOAM_LUMPS.SIZE, fy = (y - dy * t * FOAM_LUMPS.DRIFT) * FOAM_LUMPS.SIZE, cx = Math.floor(fx), cy = Math.floor(fy);
+    if (h32(cx, cy, 75) < FOAM_LUMPS.SHARE) { const ox = fx - cx - .5 - (h32(cx, cy, 76) - .5) * .3, oy = fy - cy - .5 - (h32(cx, cy, 77) - .5) * .3, r = .28 + .2 * h32(cx, cy, 78), d = Math.hypot(ox, oy);
+      if (d < r) { const lt = -(ox + oy) / r; c = lt > .35 ? FW[STEP.WHITE] : lt > -.45 ? FW[STEP.PALE] : FW[STEP.LIGHT]; } else if (d < r + .12) c = mixPix(c, FW[STEP.LIGHT], .5); } }
+  else if (foam > 0) { const hf = h32(lane, dir, 65);
     if (hf < FOAM_DASH.LANES[foam - 1]) { const fp = fract((s - t * sp * 1.25) * FOAM_DASH.PER + hf * 7.13), dl = FOAM_DASH.LEN[foam - 1], G = FOAM_DASH.GAPS;
-      if (fp < dl && !(fp > dl * G[0] && fp < dl * G[1]) && !(fp > dl * G[2] && fp < dl * G[3])) c = fp > dl * FOAM_DASH.WHITE ? (foam > 1 ? FW[3] : FW[2]) : foam === 1 ? mixPix(c, FW[2], .6) : FW[2]; } }
+      if (fp < dl && !(fp > dl * G[0] && fp < dl * G[1]) && !(fp > dl * G[2] && fp < dl * G[3])) c = fp > dl * FOAM_DASH.WHITE ? (foam > 1 ? FW[STEP.WHITE] : FW[STEP.PALE]) : foam === 1 ? mixPix(c, FW[STEP.PALE], .6) : FW[STEP.PALE]; } }
   const gx = Math.floor(x * res * .5), gy = Math.floor(y * res * .5);
   if (h32(gx, gy, 64) > .9993 && (t * 1.7 + (gx & 15) * .7) % 2.4 < .22) c = WHITE;
   // lily pads (flag 128, world/chunk.ts LILIES): round leaves with a notch, a darker rim, now and then a flower

@@ -1,7 +1,7 @@
 // render/gl/glsl.ts — GLSL shared by the GL passes: seeded hash, ordered dither, cloud shadows, water colour.
 // These mirror the CPU renderer's integer maths so both renderers agree on patterns (foam, glints, lanes).
 import {FRESH_DEPTH,FRESH_BED} from '../../world/palette';
-import {FALLS,FOAM_DASH} from '../artrules';
+import {FALLS,FOAM_DASH,FOAM_LUMPS,FW} from '../artrules';
 /** fresh water's depth bands and bed showing through (world/palette.ts), as GLSL floats */
 const D=FRESH_DEPTH.map(v=>v.toFixed(3)),B=FRESH_BED.map(v=>v.toFixed(3));
 export const HEAD = `#version 300 es
@@ -60,11 +60,11 @@ vec3 waterColor(int f,int hh,float depth,float wn,ivec2 c,bool lanes){
 // lanes; still water has slow, sparse ripples. Ideas from the riffle and mist studies in gokayfem/glsl-studies
 // (MIT): absorption by depth, lanes along the flow, a moving sheet on falls.
 export const FRESHW = `
-uniform vec3 u_FR[5],u_FRL,u_FRF,u_FRF2,u_FALL,u_FALL2,u_BEDW[4],u_FW[4];uniform int u_rules;
-// (render/artrules.ts) a tone from a ramp, with dither only where two bands meet: e in ramp steps, bay the ordered
-// dither at the pixel; within .14 of a band edge the dither picks the side
-vec3 ramp4(float e,float bay){e=clamp(e,0.,3.);float k=floor(e+.5),f=e+.5-k;if(f<.14&&bay<.5-f*3.5)k-=1.;else if(f>.86&&bay>.5+(1.-f)*3.5)k+=1.;
-  int i=int(clamp(k,0.,3.));return i==0?u_FW[0]:i==1?u_FW[1]:i==2?u_FW[2]:u_FW[3];}
+uniform vec3 u_FR[5],u_FRL,u_FRF,u_FRF2,u_FALL,u_FALL2,u_BEDW[4],u_FW[6];uniform int u_rules;
+// (render/artrules.ts) a tone from the falls' ramp (FALL_RAMP, six steps), with dither only where two bands meet: e in
+// ramp steps, bay the ordered dither at the pixel; within .14 of a band edge the dither picks the side
+vec3 rampF(float e,float bay){e=clamp(e,0.,5.);float k=floor(e+.5),f=e+.5-k;if(f<.14&&bay<.5-f*3.5)k-=1.;else if(f>.86&&bay>.5+(1.-f)*3.5)k+=1.;
+  return u_FW[int(clamp(k,0.,5.))];}
 vec3 freshFx(vec3 c,vec2 p,int f,int dir,float res){
   int foam=f&3,spd=(f>>2)&3;bool still=dir>=255;
   float a=float(dir)*.0247369;vec2 d=still?vec2(.8,.6):vec2(cos(a),sin(a));
@@ -72,11 +72,17 @@ vec3 freshFx(vec3 c,vec2 p,int f,int dir,float res){
   float sp=still?.22:.8+float(spd)*1.1,per=still?9.+hl*8.:3.+hl*3.,len=still?1.:.9+.45*float(spd);
   float ph=(s-u_t*sp)/per+hl*13.,seg=floor(ph);
   if(hl>(still?.7:.5)&&(ph-seg)*per<len&&h32(int(lane),int(seg),62)>.3)c=mixPix(c,u_FRL,still?.22:.3);
-  if(foam>0&&u_rules==1){ // (render/artrules.ts) foam as dashes carried down some of the current's lanes (more lanes
+  if(foam==3&&u_rules==1){ // (render/artrules.ts FOAM_LUMPS) where falls land: round lumps of white, lit on their upper
+    // left, carried off by the current
+    vec2 fq=(p-d*u_t*${FOAM_LUMPS.DRIFT})*${FOAM_LUMPS.SIZE};ivec2 fc=ivec2(floor(fq));vec2 fo=fq-vec2(fc)-.5-(vec2(h32(fc.x,fc.y,76),h32(fc.x,fc.y,77))-.5)*.3;
+    float fr=.28+.2*h32(fc.x,fc.y,78),fd=length(fo);
+    if(h32(fc.x,fc.y,75)<${FOAM_LUMPS.SHARE}&&fd<fr){float lt=-(fo.x+fo.y)/fr;c=lt>.35?u_FW[${FW.WHITE}]:lt>-.45?u_FW[${FW.PALE}]:u_FW[${FW.LIGHT}];}
+    else if(fd<fr+.12&&h32(fc.x,fc.y,75)<${FOAM_LUMPS.SHARE})c=mixPix(c,u_FW[${FW.LIGHT}],.5);}
+  else if(foam>0&&u_rules==1){ // (render/artrules.ts) foam as dashes carried down some of the current's lanes (more lanes
     // and longer dashes the rougher the water), each with a white head and a tail breaking into pieces, not specks
     float hf=h32(int(lane),dir,65);
     if(hf<(foam==1?${FOAM_DASH.LANES[0]}:foam==2?${FOAM_DASH.LANES[1]}:${FOAM_DASH.LANES[2]})){float fp=fract((s-u_t*sp*1.25)*${FOAM_DASH.PER}+hf*7.13),dl=foam==1?${FOAM_DASH.LEN[0]}:foam==2?${FOAM_DASH.LEN[1]}:${FOAM_DASH.LEN[2]};
-      if(fp<dl&&!(fp>dl*${FOAM_DASH.GAPS[0]}&&fp<dl*${FOAM_DASH.GAPS[1]})&&!(fp>dl*${FOAM_DASH.GAPS[2]}&&fp<dl*${FOAM_DASH.GAPS[3]}))c=fp>dl*${FOAM_DASH.WHITE}?(foam>1?u_FW[3]:u_FW[2]):foam==1?mixPix(c,u_FW[2],.6):u_FW[2];}}
+      if(fp<dl&&!(fp>dl*${FOAM_DASH.GAPS[0]}&&fp<dl*${FOAM_DASH.GAPS[1]})&&!(fp>dl*${FOAM_DASH.GAPS[2]}&&fp<dl*${FOAM_DASH.GAPS[3]}))c=fp>dl*${FOAM_DASH.WHITE}?(foam>1?u_FW[${FW.WHITE}]:u_FW[${FW.PALE}]):foam==1?mixPix(c,u_FW[${FW.PALE}],.6):u_FW[${FW.PALE}];}}
   else if(foam>0){float r=h32(int(lane),int(floor((s-u_t*sp*1.25)*res*.5)),63),fa=foam==1?.03:foam==2?.16:.32;if(r<fa)c=r<fa*.45?u_FRF:u_FRF2;}
   ivec2 gp=ivec2(floor(p*res*.5));if(h32(gp.x,gp.y,64)>.9993&&mod(u_t*1.7+float(gp.x&15)*.7,2.4)<.22)c=vec3(1.);
   return c;
@@ -96,17 +102,18 @@ vec3 freshColor(vec2 p,float depth,int f,int dir,float dith,float res){
         if(da>.32||d<rr*.25){g_pad=true;c=d>rr-.07?vec3(.24,.4,.19):h32(int(floor(p.x*res)),int(floor(p.y*res)),86)>.7?vec3(.44,.6,.28):vec3(.33,.5,.23);
           if(hp<.08&&d<.11)c=hp<.04?vec3(.95,.94,.89):vec3(.91,.63,.72);}}}}
   return c;}
-// a waterfall face by the pixel rules (render/artrules.ts): each lane of the sheet keeps its own tone (stable
-// paths: dark gaps between bright sheets), white heads fall in each lane speeding up as they drop (they're spaced
-// by the square root of the drop), their tails break into dashes instead of fading, and the foot of each face churns
-// into the white core; bands from one hue-shifted ramp, dithered only where they meet. lo, hi: the face's foot and lip
-// (the lanes run along the world axis nearest the face, not across the slope itself: the slope turns from pixel to
-// pixel on a twisted face, and far from the origin that turned the lanes to noise; this way they stay put)
-vec3 fallRules(vec2 p,float z,vec2 g,float res,float lo,float hi){float lane=floor((abs(g.x)>abs(g.y)?p.y:p.x)*res),hl=h32(int(lane),9,71);
-  int lz=int(floor(z*res));float bay=BAY[((lz&3)<<2)|(int(lane)&3)];
-  float e=hl<${FALLS.GAP}?0.:hl<${FALLS.MAIN}?1.:2.,drop=clamp((hi-z)/max(hi-lo,.3),0.,1.),ph=fract(sqrt(drop)*${FALLS.HEADS}-u_t*(1.1+hl*.7)+hl*5.3);
-  if(ph<${FALLS.HEAD})e=3.;else if(ph<${FALLS.TAIL}){float k=(ph-${FALLS.HEAD})/${(FALLS.TAIL-FALLS.HEAD).toFixed(3)};if(fract(k*(3.+k*5.))<.55-k*.3)e=max(e,2.4-k);} // a head, its broken tail
-  e+=clamp(1.-(z-lo)/${FALLS.FOOT},0.,1.)*${FALLS.CHURN};return ramp4(e,bay);}
+// a waterfall face by the pixel rules, after the director's reference falls (render/artrules.ts FALLS): the sheet in
+// clumps two pixels wide, each lane cut into lengths that fall with the water and stretch as they speed up (spaced by
+// the square root of the drop), each length a tone of its own; darker at the lip, paler as it falls and takes in
+// air; a white curl at the lip; the foot churning white with a lumpy top. One ramp of six, dithered only where bands
+// meet. lo, hi: the face's foot and lip. (The lanes run along the world axis nearest the face, not across the slope
+// itself: the slope turns from pixel to pixel on a twisted face, and far from the origin that turned them to noise.)
+vec3 fallRules(vec2 p,float z,vec2 g,float res,float lo,float hi){float q=(abs(g.x)>abs(g.y)?p.y:p.x)*res*${FALLS.LANE},lane=floor(q),hl=h32(int(lane),9,71);
+  int lz=int(floor(z*res));float bay=BAY[((lz&3)<<2)|(int(floor(q*2.))&3)];
+  float span=max(hi-lo,.3),drop=clamp((hi-z)/span,0.,1.),e=mix(${FALLS.TOP},${FALLS.BOTTOM},pow(drop,${FALLS.BRIGHTEN}));
+  float sg=floor(sqrt(drop)*${FALLS.CLUMPS}.-u_t*(${FALLS.SPEED}+hl*.5)+hl*7.),hs=h32(int(lane),int(sg),73);e+=(hs-.5)*${FALLS.SPREAD};if(hs>.92)e+=1.;
+  if(hi-z<${FALLS.LIP}*(.6+.8*hl))e=4.6;
+  e+=clamp(1.-(z-lo)/(${FALLS.FOOT}*(.6+.8*h32(int(lane),11,74))),0.,1.)*${FALLS.CHURN};return rampF(e,bay);}
 // a waterfall face: the sheet falls in vertical lanes across the face (g: the face's slope), with white streaks
 vec3 fallColor(vec2 p,float z,vec2 g,float res){vec2 n=normalize(vec2(-g.y,g.x));float lane=floor(dot(p,n)*res),hl=h32(int(lane),9,71);
   vec3 c=fract(z*.45+u_t*(1.1+hl*.8)+hl*5.)<.55?u_FALL:u_FALL2;

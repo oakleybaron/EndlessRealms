@@ -6,7 +6,7 @@ import { initNoise } from '../src/core/noise';
 import { treeSprite, hedgeSprite, tuftSprite, plantSprite, personSprite, wolfSprite, banditSprite, lootSprite, propSprite, smokeSprite, mistSprite } from '../src/render/cpu/sprites';
 import { CONIF, DECID, AUT } from '../src/world/palette';
 import { ART, PAL } from '../src/ui/icons';
-import { treeRules, hedgeRules, withSelOut } from './art-proto';
+import { treeRules, treeTwice, hedgeRules, withSelOut } from './art-proto';
 import type { Spr } from './art-proto';
 
 initNoise(1);
@@ -29,6 +29,11 @@ for (let v = 0; v < 3; v++) add('trees', `Broadleaf ${v + 1}`, treeSprite(1, DEC
 for (let v = 0; v < 2; v++) add('trees', `Autumn ${v + 1}`, treeSprite(1, AUT[v * 2], v), treeRules(1, AUT[v * 2], v));
 add('trees', 'Snowy conifer', treeSprite(2, CONIF[1], 1), treeRules(2, CONIF[1], 1));
 add('trees', 'Snowy broadleaf', treeSprite(3, DECID[1], 2), treeRules(3, DECID[1], 2));
+for (let v = 0; v < 3; v++) add('trees2', `Conifer ${v + 1}`, treeRules(0, CONIF[v], v), treeTwice(0, CONIF[v], v));
+for (let v = 0; v < 3; v++) add('trees2', `Broadleaf ${v + 1}`, treeRules(1, DECID[v], v), treeTwice(1, DECID[v], v));
+for (let v = 0; v < 2; v++) add('trees2', `Autumn ${v + 1}`, treeRules(1, AUT[v * 2], v), treeTwice(1, AUT[v * 2], v));
+add('trees2', 'Snowy conifer', treeRules(2, CONIF[1], 1), treeTwice(2, CONIF[1], 1));
+add('trees2', 'Snowy broadleaf', treeRules(3, DECID[1], 2), treeTwice(3, DECID[1], 2));
 for (let v = 0; v < 4; v++) add('hedges', `Hedge ${v + 1}`, hedgeSprite(v), hedgeRules(v));
 for (const [k, n] of [[0, 'Reeds'], [1, 'Cattails'], [2, 'Stones']] as const) add('plants', n, plantSprite(k, 0));
 for (let c = 0; c < 5; c++) add('plants', `Tuft ${['meadow', 'dry', 'lush', 'steppe', 'heath'][c]}`, tuftSprite(c, 2));

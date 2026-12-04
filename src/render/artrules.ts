@@ -6,9 +6,10 @@
 import { mulberry32 } from '../core/math';
 declare const __SHOWCASE__: boolean;
 export const art = { rules: __SHOWCASE__ };
-/** the ramp for falling and churned water, hue-shifted (the darks bluer and stronger, the lights warmer): dark edge,
- *  main, light, white core */
-export const FALL_RAMP = [0x4a7a93, 0x82b3c3, 0xc3e1e5, 0xf8fbf3];
+/** the ramp for falling and churned water, six grey-teal steps taken from the director's reference falls (deep, dark,
+ *  main, light, pale, white); FW names the steps */
+export const FALL_RAMP = [0x34464a, 0x546c70, 0x7e989c, 0xb4cacc, 0xdfeaea, 0xf0f5f4];
+export const FW = { DEEP: 0, DARK: 1, MAIN: 2, LIGHT: 3, PALE: 4, WHITE: 5 } as const;
 /** the water's swell (render/gl/fpvgl.ts): two layers of this noise scroll across the water. Smooth value noise
  *  that tiles, NT×NT, three octaves, stretched to fill 0–255 */
 export const NT = 128;
@@ -24,12 +25,17 @@ export function waterNoise(): Uint8Array {
   return Uint8Array.from(out, v => Math.round((v - lo) / (hi - lo) * 255));
 }
 
-/** a falls' face: each lane keeps a tone by its hash (below GAP the dark edge, below MAIN the main tone, else the
- *  light); white heads fall down each lane, HEADS a drop, spaced by the square root of the drop so they speed up;
- *  a head is HEAD of its cycle and its tail, breaking up, runs to TAIL; the last FOOT units above the foot churn
- *  up to CHURN ramp steps lighter (the white core); lanes per unit by distance: nearer than NEAR[0] RES[0], nearer
- *  than NEAR[1] RES[1], else RES[2] */
-export const FALLS = { GAP: .12, MAIN: .42, HEADS: 1.7, HEAD: .09, TAIL: .32, FOOT: .75, CHURN: 2.2, NEAR: [9, 40], RES: [12, 8, 4] };
+/** a falls' face, as the reference falls: the sheet in clumps two pixels wide (LANE: lanes a pixel of res), each lane
+ *  cut into lengths that fall with the water (CLUMPS over the drop, spaced by its square root so they stretch as they
+ *  speed up; SPEED cycles a second), each length a tone of its own (SPREAD ramp steps either way); the whole sheet
+ *  darker at the lip and paler as it falls (from TOP to BOTTOM steps, BRIGHTEN the curve); a white curl at the lip (LIP
+ *  units deep); the foot churning white for FOOT units, lumpy lane by lane, CHURN steps paler; lanes a unit by
+ *  distance: nearer than NEAR[0] RES[0], nearer than NEAR[1] RES[1], else RES[2] */
+export const FALLS = { LANE: .5, CLUMPS: 18, SPEED: .9, SPREAD: 2.4, TOP: 1.3, BOTTOM: 4.4, BRIGHTEN: .9, LIP: .16, FOOT: .9, CHURN: 2.6,
+  NEAR: [9, 40], RES: [12, 8, 4] };
+/** foam where falls land (foam level 3), as lumps of white carried off by the current: lumps a unit (SIZE), the share
+ *  of places with one (SHARE), how far the current carries them a second */
+export const FOAM_LUMPS = { SIZE: 2.4, SHARE: .62, DRIFT: .35 };
 /** foam on running water as dashes along the current's lanes, by foam level 1–3: the share of lanes that carry it,
  *  a dash's share of its cycle (its last WHITE of it the white head), cycles a unit; the tail's two gaps */
 export const FOAM_DASH = { LANES: [.3, .6, .9], LEN: [.22, .4, .7], WHITE: .72, PER: .6, GAPS: [.08, .16, .26, .36] };

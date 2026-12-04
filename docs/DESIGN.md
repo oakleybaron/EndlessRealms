@@ -480,13 +480,19 @@ with an old lighthouse, and villages outside the walls).
   bands meet and never random grain; outlines take their colour from the sprite; effects are a few big shapes and
   10–40 crisp particles; impacts are biggest in their first frames; things collapse rather than fade.
   Tried first on water in first person (showcase only, GL renderer; the "Art rules" button switches them off to
-  compare): a falls' sheet in lanes that keep their tone, white heads speeding up as they drop with tails breaking
-  into dashes, a white churn at the foot, all from one hue-shifted ramp of four colours; foam as dashes carried along
-  the current; spray and droplets at the foot of falls (approved by the director); a swell on the water: two layers
+  compare): a falls after the director's reference (six grey-teals; the sheet in two-pixel clumps that fall and
+  stretch as they speed up, each its own tone, darker at the lip and paler as it falls; a white curl at the lip and a
+  lumpy white churn at the foot; round lumps of foam carried off where it lands; mist and droplets); foam elsewhere as
+  dashes carried along the current; a swell on the water: two layers
   of smooth noise, a big slow one and a small quicker one, scrolling different ways across the surface (so they
   shrink into the distance and give it depth), cut into three bands (darker, less mirroring troughs; crests lit with
   the water's light colour), dithered only where they meet, the reflections wobbling with them; lily pads not
   mirrored. Both renderers draw it. Next: the game build (after the full test suite and the director's word).
+- **Sprites by the rules** (review, not in the game yet; tools/art-proto.ts, tools/hires): trees and hedges shaded in
+  leaf clusters lit from the upper left with one five-step ramp and sel-out; people and things outlined on their shadow
+  side; people, creatures and trees drawn at twice the resolution for near (the director prefers them), with today's
+  drawings kept for far so nothing shimmers. The rules on detail: small by default, detail at least two pixels where
+  it's seen, few big shapes, the brightest part small, a clear silhouette, simpler drawings far off.
 
 ## Open questions
 

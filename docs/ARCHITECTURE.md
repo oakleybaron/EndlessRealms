@@ -434,8 +434,8 @@ receives `{seed}` first, then `{cx, cy}` requests, and transfers the chunk's arr
 
 The art rules (docs/DESIGN.md, combat feel) on water in first person, in both renderers.
 - `render/artrules.ts`: the switch (`art.rules`: on in the showcase, off in the game), the water's ramp
-  (`FALL_RAMP`: dark edge, main, light, white core) and the numbers both renderers draw from (`FALLS`, `FOAM_DASH`,
-  `SWELL`, `waterNoise`). The showcase's "Art rules" button (`#artBtn`, app/showcase.ts) flips it, to compare.
+  (`FALL_RAMP`: six grey-teals from the director's reference falls, `FW` naming the steps) and the numbers both
+  renderers draw from (`FALLS`, `FOAM_DASH`, `FOAM_LUMPS`, `SWELL`, `waterNoise`). The showcase's "Art rules" button (`#artBtn`, app/showcase.ts) flips it, to compare.
 - `render/gl/fpvgl.ts` `SSR_FS`: with the rules, `swell()` samples two layers of `waterNoise` (artrules.ts; core.ts
   uploads it filtered, mipmapped and tiling, `u_wnoise` on unit 6) at the pixel's place on the water (from its row and
   column; `u_cxy` the camera), each scrolling its own way (`SWELL`), with `textureGrad` given the water a pixel covers

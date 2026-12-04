@@ -288,8 +288,8 @@ with sync_playwright() as p:
     for _ in range(40): J("()=>window.__realm.step(1/30)")
     sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray,document.getElementById('artBtn').getAttribute('aria-pressed')]")
     check(sp[0] and sp[1] > 5 and sp[2] == 'true', f"the falls by the art rules spray at their foot ({sp})")
-    # (the CPU view draws the falls from the rules' ramp: its white core shows)
-    core = "()=>{const r=window.__realm;r.render();const v=document.getElementById('view'),d=v.getContext('2d').getImageData(0,0,v.width,v.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]===0xf8&&d[i+1]===0xfb&&d[i+2]===0xf3)n++;return n}"
+    # (the CPU view draws the falls from the rules' ramp, render/artrules.ts FALL_RAMP: its pale and white steps show)
+    core = "()=>{const r=window.__realm;r.render();const v=document.getElementById('view'),d=v.getContext('2d').getImageData(0,0,v.width,v.height).data;let n=0;for(let i=0;i<d.length;i+=4)if((d[i]===0xf0&&d[i+1]===0xf5&&d[i+2]===0xf4)||(d[i]===0xdf&&d[i+1]===0xea&&d[i+2]===0xea))n++;return n}"
     white_on = J(core)
     J("()=>{window.__pause=false}"); pg.locator("#artBtn").click(); J("()=>{window.__pause=true}")
     for _ in range(5): J("()=>window.__realm.step(1/30)")
