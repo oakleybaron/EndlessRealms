@@ -1,11 +1,13 @@
 // render/spells.ts — sorcery on screen, for both renderers (game/sorcery.ts): witchfire's bolt in flight with its
 // trail and the black fire where it lands, the black ward's runes turning round you at your waist and its shadows
-// circling at your knees, and the far eye opening in the sky ahead, looking about, closing.
+// circling at your knees, the far eye opening in the sky ahead, looking about, closing; the red draught's life streaming
+// out of what you drew from into you; the dread's eye, blood red, glaring close over you.
 // The sprites are render/cpu/spellart.ts's (after pixel-vfx-codex). All of it glows (Shown.emit: the hour doesn't grade
 // it, clouds don't shade it). What to draw is read from the game each frame.
 import { boltTex, flareTex, runeTex, shadeTex, eyeTex } from './cpu/spellart';
 import { bolts, castHooks, landHooks } from '../game/sorcery';
-import { fight } from '../game/combat';
+import { fight, KINDS } from '../game/combat';
+import type { Creature } from '../game/combat';
 import { P } from '../game/player';
 import { groundAt } from '../world/stream';
 import { clock } from '../app/state';
@@ -18,19 +20,28 @@ import type { Shown } from './people';
 export const SPELL = { BOLT_H: .42, TRAIL: 1 / 60, TRAIL_FROM: 3, FLARE_T: .45, FLARE_H: 2, FLARES: 8,
   RUNES: 12, RUNE_R: 2.8, RUNE_Z: .7, RUNE_H: .24, RUNE_TURN: .45, RUNE_IN: .04, RUNE_OUT: .6,
   SHADES: 3, SHADE_R: 2.4, SHADE_H: .85, SHADE_TURN: 1.2,
-  EYE_T: 3.2, EYE_OPEN: .5, EYE_AHEAD: 55, EYE_UP: 11, EYE_H: 14 };
+  EYE_T: 3.2, EYE_OPEN: .5, EYE_AHEAD: 55, EYE_UP: 11, EYE_H: 14,
+  /** the draught: how long life streams out of what you drew from, how many motes a second; the dread's eye: how long,
+   *  how near, how high over you, how tall */
+  DRAW_T: .9, DRAW_N: 40, DREAD_T: 1.6, DREAD_AHEAD: 13, DREAD_UP: 2.6, DREAD_H: 5 };
 
 // ── what's on now
 const flares: { x: number; y: number; z: number; t0: number }[] = [];
-let wardAt = -99, eye: { x: number; y: number; z: number; t0: number } | null = null, trail = 0;
-castHooks.push(p => { const t = clock.time;
+let wardAt = -99, eye: { x: number; y: number; z: number; t0: number; red?: boolean } | null = null, trail = 0, drawn: { c: Creature; t0: number } | null = null, drawAcc = 0;
+castHooks.push((p, c) => { const t = clock.time;
   if (p === 'ward') wardAt = t;
+  if (p === 'drain' && c) drawn = { c, t0: t };
+  if (p === 'fear') { const ex = P.x + Math.cos(P.yaw) * SPELL.DREAD_AHEAD, ey = P.y + Math.sin(P.yaw) * SPELL.DREAD_AHEAD; eye = { x: ex, y: ey, z: Math.max(P.z, groundAt(ex, ey) ?? P.z) + SPELL.DREAD_UP, t0: t, red: true }; }
   if (p === 'sight') { const ex = P.x + Math.cos(P.yaw) * SPELL.EYE_AHEAD, ey = P.y + Math.sin(P.yaw) * SPELL.EYE_AHEAD; eye = { x: ex, y: ey, z: Math.max(P.z, groundAt(ex, ey) ?? P.z) + SPELL.EYE_UP, t0: t }; } });
 /** embers thrown where witchfire lands */
 const EMBERS = [0xffc6e2, 0xb84ad8, 0x5a1a78];
 landHooks.push((x, y, z) => { if (flares.length >= SPELL.FLARES) flares.shift(); flares.push({ x, y, z, t0: clock.time }); glowBurst(x, y, z, 0, 0, 16, EMBERS, { speed: 4, up: 3, g: 6, life: .5, spread: 6.3, px: .06 }); });
-/** each frame (dt seconds): bolts in flight shed embers behind them */
+/** the draught's motes: life, dark red, streaming to you */
+const BLOOD = [0xffd0d8, 0xd02a4a, 0x5a0a1e];
+/** each frame (dt seconds): bolts in flight shed embers behind them; life streams out of what you drew from */
 export function tickSpells(dt: number) {
+  if (drawn) { if (clock.time - drawn.t0 > SPELL.DRAW_T) drawn = null; else { const c = drawn.c, z = (groundAt(c.x, c.y) ?? P.z) + KINDS[c.kind].TALL * .6, dx = P.x - c.x, dy = P.y - c.y, d = Math.hypot(dx, dy) || 1;
+    for (drawAcc += dt * SPELL.DRAW_N; drawAcc >= 1; drawAcc--) glowBurst(c.x, c.y, z, dx / d, dy / d, 1, BLOOD, { speed: d * 1.6, up: 1.2, g: 2, life: .55, spread: .5, px: .05 }); } }
   trail = Math.min(trail + dt, .1);
   for (; trail >= SPELL.TRAIL; trail -= SPELL.TRAIL) for (const b of bolts) if (Math.hypot(b.x - P.x, b.y - P.y) > SPELL.TRAIL_FROM) glowBurst(b.x, b.y, b.z, -b.dx, -b.dy, 2, EMBERS, { speed: 1.2, up: .6, g: 1.5, life: .35, spread: 2.5, px: .045 });
 }
@@ -47,10 +58,10 @@ export function spellShown(t: number): Shown[] {
     if (fight.ward > SPELL.RUNE_OUT / 2) for (let j = 0; j < SPELL.SHADES; j++) { const a = -t * SPELL.SHADE_TURN + j * Math.PI * 2 / SPELL.SHADES, sx = P.x + Math.cos(a) * SPELL.SHADE_R, sy = P.y + Math.sin(a) * SPELL.SHADE_R;
       out.push({ x: sx, y: sy, z: (groundAt(sx, sy) ?? g) + .05 + .08 * Math.sin(t * 3 + j), tex: shadeTex((Math.floor(t * 6) + j) & 3), h: SPELL.SHADE_H, emit: true }); } }
   // the far eye: opens, looks about (left, right, down at you), closes
-  if (eye) { const k = t - eye.t0; if (k < 0 || k >= SPELL.EYE_T) eye = null; else {
-    const open = Math.round(5 * Math.min(1, k / SPELL.EYE_OPEN, (SPELL.EYE_T - k) / SPELL.EYE_OPEN)), look = Math.round(2 * Math.sin((k - SPELL.EYE_OPEN) * 1.9));
-    out.push({ x: eye.x, y: eye.y, z: eye.z - SPELL.EYE_H / 2, tex: eyeTex(open * 5 + look + 2), h: SPELL.EYE_H, emit: true }); } }
+  if (eye) { const k = t - eye.t0; if (k < 0 || k >= SPELL.EYE_T) eye = null; else { // (the dread's shorter: below)
+    const T = eye.red ? SPELL.DREAD_T : SPELL.EYE_T, H = eye.red ? SPELL.DREAD_H : SPELL.EYE_H, open = Math.round(5 * Math.min(1, k / SPELL.EYE_OPEN, (T - k) / SPELL.EYE_OPEN)), look = eye.red ? 0 : Math.round(2 * Math.sin((k - SPELL.EYE_OPEN) * 1.9));
+    if (k >= T) eye = null; else out.push({ x: eye.x, y: eye.y, z: eye.z - H / 2, tex: eyeTex(open * 5 + look + 2 + (eye.red ? 1000 : 0)), h: H, emit: true }); } }
   return out;
 }
 /** everything off (a new view) */
-export function clearSpells() { flares.length = 0; eye = null; wardAt = -99; bolts.length = 0; }
+export function clearSpells() { flares.length = 0; eye = null; wardAt = -99; bolts.length = 0; drawn = null; }

@@ -72,7 +72,8 @@ const at = (c: Creature) => (groundAt(c.x, c.y) ?? P.z) + KINDS[c.kind].TALL * .
 fightEvents.push(e => {
   if (e.kind === 'hit') { const t = e.tier, c = e.c, z = at(c), big = e.combo >= 3; // (a long combo throws brighter, bigger sparks)
     feel.stop = Math.max(feel.stop, FEEL.STOP[t]); feel.shake = Math.max(feel.shake * Math.max(0, 1 - feel.shakeT / FEEL.SHAKE_T), FEEL.SHAKE[t]); feel.shakeT = 0; if (t === 2) feel.pushT = 0;
-    if (e.src === 'witchfire') burst(c.x, c.y, z, e.dx, e.dy, t === 2 ? 22 : 14, WITCH, { speed: 6, up: 3.5, g: 5, size: 1, life: .45, spread: 3, emit: true }); // (black fire, not steel)
+    if (e.src === 'drain') burst(c.x, c.y, z, e.dx, e.dy, 10, [0xffd0d8, 0xd02a4a, 0x5a0a1e], { speed: 3, up: 2, g: 4, life: .4, spread: 3, emit: true }); // (the draught: blood)
+    else if (e.src === 'witchfire') burst(c.x, c.y, z, e.dx, e.dy, t === 2 ? 22 : 14, WITCH, { speed: 6, up: 3.5, g: 5, size: 1, life: .45, spread: 3, emit: true }); // (black fire, not steel)
     else burst(c.x, c.y, z, e.dx, e.dy, (t === 2 ? 18 : t ? 12 : 7) * (big ? 1.4 : 1), big ? [0xffffff, 0xffe27a, 0xe08a2a] : SPARK, { speed: t ? 7 : 5, size: big ? 2 : 1, life: .25 });
     burst(c.x, c.y, z - .2, e.dx, e.dy, t === 2 ? 14 : 6, c.kind === 'wolf' ? FUR : c.kind === 'dead' ? DUST : CLOTH, { speed: 3.5, up: 3, g: 16, size: 2, life: .6 });
     if (t === 2) burst(c.x, c.y, z - .6, 0, 0, 12, DUST, { speed: 2.5, up: 1, g: 2, size: 2, life: .7, spread: 6.3 });

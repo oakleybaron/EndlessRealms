@@ -758,6 +758,15 @@ game/journey.ts JOURNEY), to be tuned in play.
     it glows (not darkened by night). As you fall, **the world shows it**: from tainted on, the light drains greyer and
     toward violet and the sky's top bruises; corrupt, the edges of your sight darken; a sorcerer's darkness pulses.
     Sounds for each (a roar and a dark boom, a low drone, a slow swell).
+  - **Second round (built 2026-12-04, night):** two more powers: **the red draught** (draws the life out of what's in
+    front of you and into you; costs stamina) from **the grave cup**, a relic in a barrow's grave goods, and **the
+    dread** (everything before you runs; word of it reaches the nearest place: standing). **Each patron gives the ward
+    and a gift of its own:** Ashvar witchfire, the Pale Rider the dread, Ninefold the draught, Mother Below and the
+    Antlered One the far eye. **Patrons' demands** (the dark guild): kneel again at your patron's altar and it asks
+    something of you this week, in its own words (clear a camp or a warren near; bring meat, fangs or pelts); meet it
+    and kneel again: gold from the offerings, a **favour owed** (every power a tenth stronger for each), and its due
+    in corruption. The draught streams red motes from what you drew from into you; the dread opens a blood-red eye
+    close over you. Next: the road back, the remnant, the sorcerer-king's hold.
 
 ## Decisions: places to talk (2026-12-04, night; the director)
 - **Interactions move out of the one town menu into places.** Each service is someone standing somewhere: a merchant

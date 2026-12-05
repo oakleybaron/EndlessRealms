@@ -642,6 +642,11 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   at a ruin's top: the relic), the altar's act and `makePact`, `shunned` (ui/market.ts). ui/sorcery.ts: the power
   buttons, keys and controller hooks, the cast flash, the corruption bar, the pact window; ui/hero.ts the hand,
   ui/icons.ts `figure(stage)`, ui/sheet.ts the Sorcery section.
+- **Patrons' demands** (`game/patrons.ts`): `DEMANDS` by patron (data: clear lairs of some kinds, or bring n of an
+  item; words), `demandOf(shrine)` (this week's, as a game/quests.ts Quest whose `from` is `fromShrine(l)`, negative),
+  `takeDemand`, `meetDemand` (handIn at the shrine, `favour` +1, corruption). game/sorcery.ts: `GIFTS` (a patron's
+  power), `DRAUGHT`, `DREAD`, `FAVOUR_K`; `castHooks` pass the creature drawn from. The altar's act: kneel (a pact) or
+  kneel before your patron (`pactHooks.demand`, ui/sorcery.ts).
 - **Sorcery on screen** (`render/spells.ts`, `render/cpu/spellart.ts`): `spellShown(t)` lists what to draw (bolts,
   where they landed, the ward's runes and shadows, the far eye) as `Shown` with `emit` (it glows); render/people.ts
   adds it with the people; both renderers draw glowing people unshaded (GL: a second batch with `u_emit`; CPU: kind

@@ -11,7 +11,8 @@ import type { Tex } from '../gl/models';
  *  pale gaze, its iris, its lids */
 export const RAMP = {
   BODY: [0x0a0610, 0x140a1a, 0x1e1026, 0x2a1634], RIM: [0x5a1a78, 0x8a2aa8, 0xb84ad8, 0xe08aff, 0xf8dcff], EMBER: [0xd03a8a, 0xff6ab0, 0xffc6e2, 0xffffff],
-  GAZE: [0x4e4266, 0x76668e, 0xa898b8, 0xd8ccd4, 0xfff4e4], IRIS: [0x9a5418, 0xd88a26, 0xf6c848, 0xfff0a0, 0xffffff], LID: [0x100c18, 0x1c1626, 0x2a2236, 0x3a3048] };
+  GAZE: [0x4e4266, 0x76668e, 0xa898b8, 0xd8ccd4, 0xfff4e4], IRIS: [0x9a5418, 0xd88a26, 0xf6c848, 0xfff0a0, 0xffffff], LID: [0x100c18, 0x1c1626, 0x2a2236, 0x3a3048],
+  /** the dread's eye: an iris of blood */ DREAD: [0x5a0a1e, 0x9a1a2a, 0xd8343a, 0xff8a6a, 0xffe0d0] };
 const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
 const b4 = (x: number, y: number) => BAY[((y & 3) << 2) | (x & 3)];
 /** light l (0–1) through ramp R, dithered: a colour, or 0 (nothing) where it's too faint (a glow) */
@@ -58,16 +59,16 @@ export const shadeTex = cached(f => sprite(16, 26, (x, y) => {
   if (y >= 5 && y <= 9 && ad < 2.2) return abgr(RAMP.BODY[0]);   // (the dark under the hood)
   return ad > w - 1 ? solid(.3, RAMP.RIM, x, y) : solid(.15 + .7 * (1 - y / 26) * (1 - ad / w), RAMP.BODY, x, y);
 }));
-/** the far eye (key open step 0–5 × 5 + where it looks, −2 to 2): in a rift of pale light, dark lids with a glowing rim
- *  part on a pale eye and a burning iris with a slit pupil */
-export const eyeTex = cached(k => { const open = Math.floor(k / 5) / 5, look = (k % 5) - 2;
+/** the far eye (key open step 0–5 × 5 + where it looks, −2 to 2; + 1000: the dread's, its iris blood red): in a rift of
+ *  pale light, dark lids with a glowing rim part on a pale eye and a burning iris with a slit pupil */
+export const eyeTex = cached(k0 => { const red = k0 >= 1000, k = k0 % 1000, open = Math.floor(k / 5) / 5, look = (k % 5) - 2, IR = red ? RAMP.DREAD : RAMP.IRIS;
   return sprite(96, 48, (x, y) => {
     const dx = x + .5 - 48, dy = y + .5 - 24, u = dx / 36, cu = Math.max(0, 1 - u * u), top = -15 * open * cu, bot = 11 * open * cu;
     if (open > 0 && Math.abs(u) < 1 && dy > top && dy < bot) {
       const ix = dx - look * 6, iy = dy - 2, ir = Math.hypot(ix, iy);
       if (ir < 10) { if (Math.abs(ix) < 1.6 * Math.sqrt(Math.max(0, 1 - (iy / 8.5) ** 2))) return abgr(0x0a0610); // (the slit)
         if (ix > -5.5 && ix < -3 && iy > -6.5 && iy < -4) return abgr(0xffffff);                                      // (a catch of light)
-        return solid(ir > 8.6 ? .95 : .3 + .55 * (1 - ir / 10), RAMP.IRIS, x, y); }
+        return solid(ir > 8.6 ? .95 : .3 + .55 * (1 - ir / 10), IR, x, y); }
       if (Math.min(dy - top, bot - dy) < 1.2) return solid(.75, RAMP.RIM, x, y);   // (the lids' glowing rim)
       return solid(.3 + .55 * Math.min(1, (dy - top) / 8), RAMP.GAZE, x, y); }      // (the white, shadowed under the lid)
     if (Math.abs(u) < 1.08 && dy > top - 4 - 3 * cu && dy < bot + 3 + 2 * cu) return open > 0 || Math.abs(dy) > .8 ? solid(.2 + .6 * cu, RAMP.LID, x, y) : solid(.7, RAMP.RIM, x, y);

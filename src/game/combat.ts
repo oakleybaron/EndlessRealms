@@ -41,7 +41,7 @@ export interface Creature { id: number; kind: CreatureKind; x: number; y: number
  *  stumbling enemy: a punish), 2 a finisher (a kill). Directions are world vectors from you toward the other */
 export type FightEvent =
   | { kind: 'swing'; heavy: boolean } | { kind: 'whiff' } | { kind: 'dodge' }
-  | { kind: 'hit'; c: Creature; dmg: number; tier: 0 | 1 | 2; combo: number; dx: number; dy: number; /** what struck it, if not your blade */ src?: 'witchfire' }
+  | { kind: 'hit'; c: Creature; dmg: number; tier: 0 | 1 | 2; combo: number; dx: number; dy: number; /** what struck it, if not your blade */ src?: 'witchfire' | 'drain' }
   | { kind: 'block' | 'hurt'; c: Creature; dmg: number; dx: number; dy: number }
   | { kind: 'dodged' | 'windup' | 'lunge'; c: Creature };
 export const fightEvents: ((e: FightEvent) => void)[] = [];
@@ -177,9 +177,9 @@ export function aimAt(range: number, arc: number): Creature | null {
   return best;
 }
 /** a creature struck by sorcery (game/sorcery.ts: witchfire, when its bolt lands); src tells the views what struck it */
-export function sorceryHit(c: Creature, dmg: number, t: number, src: 'witchfire') { if (c.state !== 'dead') hitCreature(c, dmg, c.state === 'stagger', t, src); }
+export function sorceryHit(c: Creature, dmg: number, t: number, src: 'witchfire' | 'drain') { if (c.state !== 'dead') hitCreature(c, dmg, c.state === 'stagger', t, src); }
 /** a creature hit for dmg: knocked back, told, killed (its body to search) or sent running */
-function hitCreature(best: Creature, dmg: number, heavy: boolean, t: number, src?: 'witchfire') {
+function hitCreature(best: Creature, dmg: number, heavy: boolean, t: number, src?: 'witchfire' | 'drain') {
   const K = KINDS[best.kind]; best.hp -= dmg; best.hurt = 0; alarm(best);
   fight.combo = fight.comboT < FAVOUR.COMBO_GAP ? fight.combo + 1 : 1; fight.comboT = 0;
   const { dx, dy, d } = toPlayer(best), kill = best.hp <= 0, push = kill ? 7 : heavy ? 5 : 3.2;

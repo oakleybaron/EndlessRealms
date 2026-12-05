@@ -2,7 +2,9 @@
 // thumb (tap to cast; keys 1, 2, 3; a controller's D-pad left casts the chosen one, right chooses the next), a flash
 // when one is cast, the corruption bar under the others, and the pact a shrine's altar offers (its patron, what it
 // gives, what it costs). Your hands' look is ui/hero.ts's, your figure's ui/icons.ts's.
-import { powers, cast, POWERS, sorcery, stageOf, STAGES, makePact, pactHooks, patronOf, SORCERY, castHooks } from '../game/sorcery';
+import { powers, cast, POWERS, sorcery, stageOf, STAGES, makePact, pactHooks, patronOf, SORCERY, castHooks, GIFTS } from '../game/sorcery';
+import { demandOf, takeDemand, meetDemand } from '../game/patrons';
+import { met, quests } from '../game/quests';
 import type { PowerId } from '../game/sorcery';
 import { fpvHooks } from '../input/input';
 import { app, clock } from '../app/state';
@@ -25,6 +27,7 @@ body:not(.fpv) #taintEdge{display:none}#taintEdge.s4{animation:taintPulse 5s eas
 export const TAINT_SHOWS = { FROM: 25, FULL: 100, EDGE: [0, 0, 0, .35, .65] };
 let edge: HTMLElement, box: HTMLElement, flash: HTMLElement, bar: HTMLElement, win: HTMLElement, sel = 0, shown = '', shrine: Lair | null = null;
 const say = (t: string) => { for (const f of heroEvents) f(t, 'find'); };
+const isTaken = (id: string) => quests().taken.some(q => q.id === id);
 export function castIt(p: PowerId) { const r = cast(p, clock.time); if (r) say(r); }
 export function initSorcery() {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -34,16 +37,25 @@ export function initSorcery() {
   win = document.createElement('div'); win.id = 'pactWin'; win.className = 'px'; win.hidden = true; document.body.appendChild(win);
   const bars = document.getElementById('heroBars'); bar = document.createElement('div'); bar.className = 'bar cr'; bar.hidden = true; bar.innerHTML = '<i></i>'; bars?.appendChild(bar);
   box.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (b?.dataset.p) castIt(b.dataset.p as PowerId); });
-  addEventListener('keydown', e => { const tw = document.getElementById('talkWin'); if (app.mode !== 'fpv' || e.repeat || (tw && !tw.hidden)) return; /* (in a talk, the number keys choose) */ const k = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); const ps = powers(); if (k >= 0 && ps[k]) castIt(ps[k]); });
+  addEventListener('keydown', e => { const tw = document.getElementById('talkWin'); if (app.mode !== 'fpv' || e.repeat || (tw && !tw.hidden)) return; /* (in a talk, the number keys choose) */ const k = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); const ps = powers(); if (k >= 0 && ps[k]) castIt(ps[k]); });
   castHooks.push(() => { flash.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => flash.classList.remove('on'))); });
   // the controller (input/gamepad.ts calls these): D-pad left casts the chosen power, right chooses the next
   Object.assign(fpvHooks, { spell: () => { const ps = powers(); if (ps.length) castIt(ps[sel % ps.length]); }, nextSpell: () => { sel++; shown = ''; } });
+  // kneeling again: the patron's demand (game/patrons.ts): take it, or hand it in once it's met
+  pactHooks.demand = l => { shrine = l; const pn = patronOf(l.id), q = demandOf(l), mine = !!q && q.state === 'open' && isTaken(q.id) && met(q);
+    win.innerHTML = `<h3>${pn}</h3>${!q ? '<p>The stones are silent. It asks nothing more of you this week.</p>' : mine ? `<p>It knows what you’ve done. ${q.title}: met.</p>` : isTaken(q.id) ? `<p>${q.text}</p><p class="note">Not yet done.</p>` : `<p><b>${q.title}</b><br>${q.text}</p><p class="note">Meet it and kneel here again. It pays from the offerings, and owes you: every power grows stronger. It takes its due.</p>`}
+      <div class="acts">${q && !isTaken(q.id) ? '<button data-take>It will be done</button>' : ''}${mine ? '<button data-meet>Offer it up</button>' : ''}<button data-close>Rise and go</button></div>`; win.hidden = false;
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* (none) */ } };
   pactHooks.offer = l => { shrine = l; const pn = patronOf(l.id);
-    win.innerHTML = `<h3>${pn}</h3><p>Something old listens at these stones. It offers ${POWERS.ward.name.toLowerCase()} (${POWERS.ward.does}) and ${POWERS.sight.name.toLowerCase()} (${POWERS.sight.does}).</p>
+    win.innerHTML = `<h3>${pn}</h3><p>Something old listens at these stones. It offers ${POWERS.ward.name.toLowerCase()} (${POWERS.ward.does}) and ${POWERS[GIFTS[pn] ?? 'sight'].name.toLowerCase()} (${POWERS[GIFTS[pn] ?? 'sight'].does}).</p>
       <p class="note">The price: corruption now (${SORCERY.PACT}) and its hunger every hour after, and each use costs more. Folk will know. The stronger you grow, the further you fall.</p>
       <div class="acts"><button data-yes>Make the pact</button><button data-close>Rise and go</button></div>`; win.hidden = false;
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* (none) */ } };
-  win.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.dataset.yes !== undefined && shrine) makePact(shrine); shrine = null; win.hidden = true; });
+  win.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return;
+    if (b.dataset.yes !== undefined && shrine) makePact(shrine);
+    if (b.dataset.take !== undefined && shrine) { const r = takeDemand(shrine); if (r) say(r); }
+    if (b.dataset.meet !== undefined && shrine) meetDemand(shrine);
+    shrine = null; win.hidden = true; });
 }
 /** each frame (adventure): the buttons for the powers you have now, the bar */
 export function sorceryTick() {
