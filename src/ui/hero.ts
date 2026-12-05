@@ -13,7 +13,8 @@ import { P } from '../game/player';
 import { dX } from '../world/shape';
 import { soundOn, setSound } from '../audio/sound';
 import { hero, heroEvents, maxHp, maxStamina, xpToLevel } from '../game/hero';
-import { SHEET_CSS, initSheet, toggleSheet, sheetOpen } from './sheet';
+import { SHEET_CSS, initSheet, toggleSheet, sheetOpen, journalKey } from './sheet';
+import { keepJournal } from '../game/journal';
 import { LOOT_CSS, initLoot, lootTick, search, close as closeLoot, lootOpen } from './loot';
 import { MARKET_CSS, initMarket, marketTick, close as closeMarket, marketOpen } from './market';
 import { TALK_CSS, initTalk, talkTick, close as closeTalk, talkOpen } from './talk';
@@ -76,6 +77,7 @@ export function initHeroUI() {
   cv = document.createElement('canvas'); cv.id = 'weapon'; document.body.appendChild(cv); cx = cv.getContext('2d')!;
   btn.addEventListener('click', () => toggleSheet());
   // news (XP, levels, finds) in a small banner in the corner: never over the fight, never in the way
+  keepJournal(); // (every line the feed shows goes in the journal too)
   heroEvents.push((text, kind) => { const d = document.createElement('div'); d.className = kind + ' new'; d.textContent = text; feed.appendChild(d); requestAnimationFrame(() => d.classList.remove('new'));
     while (feed.children.length > 4) feed.firstChild!.remove(); setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 600); }, kind === 'level' ? 4000 : 2400); });
   onChange(w => { if (w === 'hero' || w === 'loaded') drawButton(); });
@@ -160,11 +162,11 @@ function drawMount(W: number, H: number) {
 // ── controls: gestures and mouse buttons through input.js; keys here
 function initGestures() {
   const fpv = () => app.mode === 'fpv';
-  Object.assign(fpvHooks, { armed: inFight, tap: strike, hold: setBlock, flick: dodge, sheet: () => toggleSheet(), use: search,
+  Object.assign(fpvHooks, { armed: inFight, tap: strike, hold: setBlock, flick: dodge, sheet: () => toggleSheet(), journal: journalKey, use: search,
     cancel: () => { if (lootOpen()) { closeLoot(); return true; } if (marketOpen()) { closeMarket(); return true; } if (talkOpen()) { closeTalk(); return true; } if (sheetOpen()) { toggleSheet(false); return true; } return false; },
     button: (b: number, down: boolean) => { if (b === 0 && down) strike(); else if (b === 2) setBlock(down); } });
   addEventListener('keydown', e => { if (!fpv() || e.repeat) return;
     if (e.code === 'KeyQ') dodge(-1); else if (e.code === 'KeyE') dodge(1); else if (e.code === 'KeyC') dodge(0); else if (e.code === 'KeyF') strike(); else if (e.code === 'KeyV') setBlock(true);
-    else if (e.code === 'KeyR') search(); else if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); toggleSheet(); } });
+    else if (e.code === 'KeyR') search(); else if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); toggleSheet(); } else if (e.code === 'KeyJ') journalKey(); });
   addEventListener('keyup', e => { if (e.code === 'KeyV') setBlock(false); });
 }

@@ -13,6 +13,7 @@ import { nearSettlements } from '../world/settlements';
 import { placeName } from '../world/names';
 import { horseTakes, thrown } from './horse';
 import { treeHit, P } from './player';
+import { notePlace } from './journal';
 import { hero, maxHp, maxStamina, strikeDamage, blockShare, armourShare, gainXp, useSkill, recover, discover, heroEvents } from './hero';
 import { changed, game } from './state';
 import { addContainer, containers, rolled, tickLoot } from './loot';
@@ -241,7 +242,7 @@ export function updateCombat(dt: number, t: number) {
   if (t >= nextLook) { nextLook = t + 1;
     for (const st of nearSettlements(P.x - 60, P.y - 60, P.x + 60, P.y + 60)) if (Math.hypot(dX(st.x - P.x), st.y - P.y) < Math.max(40, (st.ext ?? 80) * .5)) {
       const name = st.tier === 'city' ? (st.city?.type === 'capital' ? 'a capital city' : `a ${st.city?.type ?? 'walled'} city`) : `a ${st.tier}`;
-      if (discover(st.id, st.tier, !!st.city && st.city.type === 'capital', `${placeName(st.id, st.tier)}, ${name}`)) hearRumours(st.x, st.y, st.tier, placeName(st.id, st.tier)); } }
+      if (discover(st.id, st.tier, !!st.city && st.city.type === 'capital', `${placeName(st.id, st.tier)}, ${name}`)) { hearRumours(st.x, st.y, st.tier, placeName(st.id, st.tier)); notePlace(st.id, placeName(st.id, st.tier), name, st.x, st.y); } } }
   tickLore(t);
   // the wolves
   for (let i = creatures.length - 1; i >= 0; i--) { const c = creatures[i]; if (!c) continue; // (a bite that beats you clears them all)

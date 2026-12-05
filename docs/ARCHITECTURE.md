@@ -625,6 +625,15 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   can't be sold). ui/lairs.ts marks quest targets (gold) and tells their text on a tap.
 - **Controller in windows** (`input/padmenu.ts`): `padWindow()` (the open window, topmost first: `PADMENU.WINS`)
   and `padMenu` (spatial focus moves, A clicks, B closes); input/gamepad.ts hands it the pad while a window is open.
+  Windows redraw themselves (innerHTML), so the highlight is remembered (`mem`: the button's likeness `sig`, its data,
+  label and words, and where it was) and put back on the same button or the nearest (`recall`), never the first.
+  `padTab(w, ±1)` (the bumpers): the window's `[role=tab]` or `.tabs [data-tab]` buttons. `padAlt(w)` (X): a bubbling
+  `padalt` event on the focused button that a window may answer (ui/sheet.ts: wear, eat, take off). `padOn()` for hints.
+- **The journal** (`game/journal.ts`, saved as `game.journal`): `note` (every hero-feed line, through `keepJournal`,
+  which ui/hero.ts calls once; `JOURNAL.LOG` kept), `notePlace` (game/combat.ts on finding a place: name, kind,
+  where). `ui/journal.ts` `journalHtml()` is the sheet's fourth page: quests from game/quests.ts as they stand (what's
+  left, `whereFrom` in strides and a compass way, hours left), places nearest first, what happened by day. J or the
+  controller's Menu button (`fpvHooks.journal`, ui/sheet.ts `journalKey`).
 - **The compass** (`ui/compass.ts`): `compassTick` (a few times a second): bearings relative to `P.yaw` within
   `COMPASS.HALF`, icons from ui/lairs.ts `LAIR_ICON` plus settlement icons, drawn to small data-URL images (cached).
 - **Tufts and ground clutter** (`render/tufts.ts`): `tuftsAround` lists what both renderers draw (it was two copies,
@@ -696,6 +705,13 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   street it faces and where along it (`Bld.on`, `Bld.at`; the plan's `fronts`, lanes starting on the main street),
   so routes run door → street → along streets → the square, a field past the last house, the church or smithy, or a
   neighbour. A route that crosses a building or water is dropped for a step outside the door.
+- **Keeping off things** (showcase): routes step round the yards' clutter (`around`: world/yards.ts `yardOf`, by
+  8-unit square, `KEEP_OFF.WIDE` how wide each kind is) and keep off field hedges (`crossesHedge` / `hedgeSquare`,
+  memoised per settlement, with the roads round it binned once): a field spot is tried `KEEP_OFF.TRIES` times, and a
+  route through a hedge is dropped like one through a building. The hedges are one rule shared with world/chunkgen.ts
+  (world/settlements.ts `fieldAt`, `hedged`), which in the showcase leaves gaps (`hedgeGap`, `HEDGE_GAP`) round
+  buildings and before a house's door, so no hedge stands between a door and its street. tests/towns.py checks the
+  showcase's people never stand in a drawn hedge or in the clutter.
 - **Your settlement:** `game/settlers.ts` makes them from the economy, so what you see matches the panel: a worker
   at every staffed job (hoeing fields, hammering at lumber camps and quarries, inside storehouses and the hall),
   builders hammering at sites, one of each household on errands to the banner. Routes are paths over squares

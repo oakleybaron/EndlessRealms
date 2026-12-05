@@ -12,6 +12,7 @@ showcase: 2,600 of the Elamark capital, app/showcase.ts):
   (the cathedral in a capital or a religious city), walls and wall
   towers; a city's stonework may meet (wall pieces, towers and gatehouses join), a gatehouse stands over its road
   and people walk through it
+- the showcase's townsfolk never stand or walk in a hedge or through the clutter of the yards (a well, hay at a barn)
 usage: python3 tests/towns.py <html> [showcase]"""
 import sys, os
 from playwright.sync_api import sync_playwright
@@ -48,6 +49,17 @@ CHECK = """([R,cx,cy])=>{const r=window.__realm,W=r.water;if(cx===null){cx=r.MC.
   for(const st of sets){const P=r.people.puppetsOf(st);people+=P.length;homes+=st.houses.filter(h=>h.kind===0).length;
     for(const p of P)for(let t=0;t<1200;t+=13){const q=r.people.poseAt(p,t);if(!q)continue;seen++;if(inAny(q.x,q.y))pin++;const g=W.waterAt(q.x,q.y,W.landHeight(q.x,q.y));if(g&&g.wet||W.landHeight(q.x,q.y)<0)pwet++;}}
   return{sets:sets.length,n,villages,small,overlaps,wet,onRoad,worst:+worst.toFixed(2),houses,facing,door,spurs,cross,tiers,people,homes,pin,pwet,seen};}"""
+# every settlement but the city (its fields are few and its people many): its hedge squares as drawn, its clutter, and
+# its people sampled every few seconds through twenty-five minutes
+KEEP_OFF = """([R,cx,cy])=>{const r=window.__realm,sets=r.settlements.near(cx-R,cy-R,cx+R,cy+R).filter(s=>s.tier!=='city'),WIDE={well:1,cart:1.3,trough:.8,bench:.7,hay:.75,woodpile:.75};
+  let seen=0,hedge=0,clutter=0;const kinds={};
+  for(const st of sets){const M=st.rf+16,hs=new Set();
+    for(let j=Math.floor((st.y-M)/64);j<=Math.floor((st.y+M)/64);j++)for(let k=Math.floor((st.x-M)/64);k<=Math.floor((st.x+M)/64);k++){const c=r.gen(k,j);for(let i=0;i<c.hedge.length;i+=4)hs.add(Math.floor(c.hedge[i])+','+Math.floor(c.hedge[i+1]));}
+    const Y=r.adventure.yardOf(st);
+    for(const p of r.people.puppetsOf(st))for(let t=0;t<1500;t+=3){const q=r.people.poseAt(p,t);if(!q)continue;seen++;
+      if(hs.has(Math.floor(q.x)+','+Math.floor(q.y)))hedge++;
+      for(const y of Y)if(Math.hypot(q.x-y.x,q.y-y.y)<(WIDE[y.kind]??.5)*.8){clutter++;kinds[y.kind]=(kinds[y.kind]||0)+1;break;}}}
+  return{sets:sets.length,seen,hedge,clutter,kinds};}"""
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
@@ -65,6 +77,11 @@ with sync_playwright() as p:
               f"{r['facing']} of {r['houses']} street houses not along it, {r['door']} with the door away from it; {r['spurs']} spurs; "
               f"{r['people']} people for {r['homes']} homes, {r['pin']} of {r['seen']} sightings in a building, {r['pwet']} in water {errs[:1]}")
         if not ok: fails.append(seed)
+        if SHOW:  # the showcase's townsfolk keep off the hedges drawn (world/chunkgen.ts) and the yards' clutter (world/yards.ts)
+            k = pg.evaluate(KEEP_OFF, [2600, -30048, 2208])
+            ok = k["seen"] > 20000 and k["hedge"] == 0 and k["clutter"] == 0
+            print(("ok   " if ok else "FAIL ") + f"showcase: townsfolk of {k['sets']} places keep off hedges ({k['hedge']}) and clutter ({k['clutter']} {k['kinds']}) in {k['seen']} sightings")
+            if not ok: fails.append(seed)
         pg.close()
     b.close()
 print("TOWNS OK" if not fails else "TOWNS FAILED"); sys.exit(1 if fails else 0)

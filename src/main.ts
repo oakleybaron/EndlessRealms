@@ -60,6 +60,7 @@ import {updateCombat,spawnPack,creatures,fight} from './game/combat';
 import {tickLairs} from './game/lairlife';
 import {tickLookouts} from './game/lookouts';
 import {tickQuests,quests} from './game/quests';
+import {journal} from './game/journal';
 import {tickSorcery,sorcery,tickBolts,bolts,cast} from './game/sorcery';
 import {tickSpells,spellShown} from './render/spells';
 import {keepersOf,talkableNear,aboutNear} from './game/folk';
@@ -227,7 +228,7 @@ async function boot(){
     step(dt:number){clock.time+=dt;keepInLap();if(__ADVENTURE__)adventureFrame(dt,true);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);},
     get quality(){return{tier,...TIERS[tier]};},get sound(){return soundState();},feel,
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
-    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();},get travel(){return travel();},get quests(){return quests();},get sorcery(){return sorcery();},bolts,cast:(p:'bolt'|'ward'|'sight')=>cast(p,clock.time),spells:()=>spellShown(clock.time).length,keepersOf,talkableNear,aboutNear,yardOf,roadRoute,events:{force,active:()=>ev.active&&{id:ev.active.tpl.id,folk:ev.active.folk.map(f=>({name:f.name,x:f.x,y:f.y,act:f.act})),creatures:ev.active.creatures.length,lights:ev.active.lights.length,props:ev.active.props.length},eligible:()=>eligible(whereNow()).map(t=>t.id),where:()=>whereNow().setting,history:eventHistory,do:(n:string)=>eventDo(n),EVENTS},talkProblems:()=>book().problems},gen:genChunk,height,
+    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();},get travel(){return travel();},get quests(){return quests();},get journal(){return journal();},get sorcery(){return sorcery();},bolts,cast:(p:'bolt'|'ward'|'sight')=>cast(p,clock.time),spells:()=>spellShown(clock.time).length,keepersOf,talkableNear,aboutNear,yardOf,roadRoute,events:{force,active:()=>ev.active&&{id:ev.active.tpl.id,folk:ev.active.folk.map(f=>({name:f.name,x:f.x,y:f.y,act:f.act})),creatures:ev.active.creatures.length,lights:ev.active.lights.length,props:ev.active.props.length},eligible:()=>eligible(whereNow()).map(t=>t.id),where:()=>whereNow().setting,history:eventHistory,do:(n:string)=>eventDo(n),EVENTS},talkProblems:()=>book().problems},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */

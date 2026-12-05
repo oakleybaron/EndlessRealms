@@ -11,6 +11,8 @@ import { drop } from '../game/loot';
 import { onChange } from '../game/state';
 import { icon, figure } from './icons';
 import { sorcery, stageOf, STAGES, powers, POWERS } from '../game/sorcery';
+import { journalHtml, JOURNAL_CSS } from './journal';
+import { padOn } from '../input/padmenu';
 
 export const SHEET_CSS = `
 :root{--cell:48px;--win:380px;--winfont:14px}
@@ -35,7 +37,8 @@ body.showcase #heroSheet{top:138px;max-height:calc(100vh - 148px)}
 .detail .acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.detail .acts button,.lootacts button{font:inherit;font-size:14px;color:var(--ink);background:#2c3c4a;border:0;padding:6px 12px;box-shadow:inset 0 0 0 2px var(--gold);cursor:pointer}
 .note{opacity:.75;font-size:12px}#heroSheet h3{margin:8px 0 2px;font-size:15px;color:var(--gold)}#heroSheet .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
 #heroSheet .row button{font:inherit;width:34px;height:30px;border:0;background:#2c3c4a;color:var(--ink);box-shadow:inset 0 0 0 2px var(--gold);cursor:pointer}
-.pg{height:4px;background:#ffffff22;margin:1px 0 3px}.pg i{display:block;height:100%;background:var(--gold)}`;
+.pg{height:4px;background:#ffffff22;margin:1px 0 3px}.pg i{display:block;height:100%;background:var(--gold)}
+#heroSheet .padhint{text-align:center;margin-top:8px}${JOURNAL_CSS}`;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const f1 = (v: number) => (Math.round(v * 10) / 10).toString();
@@ -71,7 +74,7 @@ export function describe(it: Item): string {
     ${d.note ? `<div class="nt">${esc(d.note)}</div>` : ''}${d.wear ? compare(it) : ''}<div class="note">${itemWeight(it) && itemWeight(it) < .1 ? 'under 0.1' : f1(itemWeight(it))} kg · worth ${itemValue(it)} gold</div>`;
 }
 
-let root: HTMLElement, tab: 'gear' | 'pack' | 'self' = 'gear', sel: { slot?: EquipSlot; i?: number } = {}, msg = '', peekFit = -1;
+let root: HTMLElement, tab: 'gear' | 'pack' | 'self' | 'log' = 'gear', sel: { slot?: EquipSlot; i?: number } = {}, msg = '', peekFit = -1;
 export function initSheet(el: HTMLElement) {
   root = el;
   root.addEventListener('click', e => {
@@ -88,9 +91,17 @@ export function initSheet(el: HTMLElement) {
       if (!msg && a !== 'eat') sel = {}; if (a === 'eat' && sel.i !== undefined && !h.pack[sel.i]) sel = {}; }
     draw();
   });
+  // a controller's X on a square (input/padmenu.ts): its main thing straight away (wear, eat; take off what's worn)
+  root.addEventListener('padalt', e => { const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b) return; const h = hero(); msg = '';
+    if (b.dataset.slot) { const sl = b.dataset.slot as EquipSlot; if (h.equip[sl]) { msg = takeOff(h, sl) ?? ''; sel = {}; } }
+    else if (b.dataset.i || b.dataset.fit) { const i = +(b.dataset.i ?? b.dataset.fit!), it = h.pack[i]; if (!it) return; const d = def(it);
+      if (d.wear) msg = wear(h, i) ?? ''; else if (d.heal) msg = eat(h, i) ?? ''; else { msg = 'Nothing to do with that but look at it, or drop it'; } sel = {}; peekFit = -1; }
+    draw(); });
   onChange(w => { if ((w === 'hero' || w === 'loaded') && !root.hidden) draw(); });
 }
 export const sheetOpen = () => !!root && !root.hidden;
+/** the J key and the controller's Menu button: the journal page (again: shut) */
+export function journalKey() { if (!root.hidden && tab === 'log') toggleSheet(false); else { tab = 'log'; toggleSheet(true); } }
 export function toggleSheet(on = root.hidden) {
   root.hidden = !on; document.getElementById('heroBtn')?.setAttribute('aria-expanded', String(on)); sel = {}; msg = '';
   if (on) { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* (none) */ } draw(); }
@@ -98,7 +109,7 @@ export function toggleSheet(on = root.hidden) {
 
 function draw() {
   const h = hero();
-  let s = `<div class="tabs" role="tablist">${([['gear', 'Equipment'], ['pack', 'Pack'], ['self', 'Skills']] as const).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${n}</button>`).join('')}<button class="x" aria-label="Close">✕</button></div>`;
+  let s = `<div class="tabs" role="tablist">${([['gear', 'Equipment'], ['pack', 'Pack'], ['self', 'Skills'], ['log', 'Journal']] as const).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${n}</button>`).join('')}<button class="x" aria-label="Close">✕</button></div>`;
   if (tab === 'gear') {
     const col = (sls: readonly EquipSlot[]) => `<div class="col">${sls.map(sl => cell(h.equip[sl], `data-slot="${sl}"`, sel.slot === sl, SLOT_NAMES[sl])).join('')}</div>`;
     s += `<div class="doll">${col(EQUIP_SLOTS.slice(0, 6))}<div class="fig"><img src="${figure(stageOf())}" alt="You"></div>${col(EQUIP_SLOTS.slice(6))}</div>
@@ -114,7 +125,8 @@ function draw() {
       <div class="note" style="text-align:center;margin-top:4px">${h.pack.filter(Boolean).length} of ${packSlots(h)} squares</div>`;
     if (sel.i !== undefined && h.pack[sel.i]) { const it = h.pack[sel.i]!, d = def(it), sl = slotFor(h, it), now = sl ? h.equip[sl] : undefined;
       s += `<div class="detail">${describe(it)}${now ? `<div class="note">Instead of ${esc(itemName(now))}</div>` : ''}<div class="acts">${d.wear ? '<button data-act="wear">Wear</button>' : ''}${d.heal ? '<button data-act="eat">Eat</button>' : ''}<button data-act="drop">Drop</button></div></div>`; }
-  } else {
+  } else if (tab === 'log') s += journalHtml();
+  else {
     const pc = (a: number, b: number) => Math.max(0, Math.min(100, a / b * 100)).toFixed(0);
     s += `<div class="row"><b>${esc(h.name)}</b><span>Level ${h.level} · ${h.xp} / ${xpToLevel(h.level)} XP</span></div><div class="pg"><i style="width:${pc(h.xp, xpToLevel(h.level))}%"></i></div>
       <div class="row note"><span>${Math.round(h.hp)} / ${maxHp(h)} health</span><span>${h.gold} gold</span></div>
@@ -127,8 +139,9 @@ function draw() {
       if (S.corruption > 0 || ps.length) { s += `<h3>Sorcery</h3><div class="row"><span>${STAGES[k][1]}</span><span class="note">corruption ${Math.round(S.corruption)} of 100: your powers ${Math.round(S.corruption / .6)}% stronger</span></div><div class="pg"><i style="width:${S.corruption.toFixed(0)}%;background:#9a6ad8"></i></div>`;
         for (const p of ps) { const c = POWERS[p].cost; s += `<div class="note"><b style="color:#d8b8ff">${POWERS[p].name}</b>: ${POWERS[p].does}. Each use: ${c.corruption} corruption${c.hp ? `, ${c.hp} health` : ''}${c.stamina ? `, ${c.stamina} stamina` : ''}${c.hours ? `, ${c.hours} hour` : ''}${POWERS[p].open ? '; it shows' : ''}.</div>`; }
         for (const pa of S.pacts) s += `<div class="note">A pact with ${esc(pa.patron)}: it feeds on you hour by hour.</div>`; } }
-    s += `<h3>Journal</h3><div class="note">${h.found.length} place${h.found.length === 1 ? '' : 's'} found${h.beaten.length ? ` · beaten ${h.beaten.length} time${h.beaten.length > 1 ? 's' : ''}` : ''}. Skills grow as you use them; levels come from fights and finding places.</div>`;
+    s += `<div class="note" style="margin-top:8px">Skills grow as you use them; levels come from fights and finding places.</div>`;
   }
   if (msg) s += `<div class="detail" style="color:#ff9a86">${esc(msg)}</div>`;
+  if (padOn()) s += `<div class="note padhint">LB / RB: pages · A: choose · ${tab === 'pack' || tab === 'gear' ? 'X: wear, eat or take off · ' : ''}B: close</div>`;
   root.innerHTML = s;
 }

@@ -7,7 +7,7 @@ import {CM,CS,CSH,PLANT_STRIDE,KIND,FORT,STAND} from './chunk';
 import {HY} from './hydro';
 import type {Chunk} from './chunk';
 import {AUT,BED,CONIF,DECID,FRESH,FRESH_BED,freshBand,P} from './palette';
-import {cabinGrid,cabin,nearSettlements,roadDist,roadsNearW,settledAt,bridgesNear} from './settlements';
+import {cabinGrid,cabin,nearSettlements,roadDist,roadsNearW,settledAt,bridgesNear,fieldAt,hedged,hedgeGap} from './settlements';
 import {ROAD_HALF} from './plan';
 import {L3,SHX,SHY} from './sun';
 import {autumnAt,gE0,gINLAND,gMARSH,gMM,gPM,gST,height,moistAt,tempAt} from './terrain';
@@ -186,9 +186,8 @@ export function genChunk(cx,cy):Chunk{
         if(!snowy&&r>.97)cc=r>.985?0xe8d8a0:0xd08aa0;}
       else if(kind===2&&(st.tier==='town'||st.tier==='city')){cc=cobble(x,y,snowy);} // a town's or city's market square: cobbled
       else if(kind===2){cc=snowy?0xd8d6cc:mix(0xa8946c,0x9a865f,r);if(r<.08)cc=0x8c7856;} // the square: packed earth
-      else{const ca=Math.cos(st.a),sn=Math.sin(st.a),dx=x+.5-st.x,dy=y+.5-st.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,rh=15+h32(st.id,3,46)*8,row=Math.floor(lv/rh),fw=18+h32(row,st.id,46)*24,uo=lu+h32(row,st.id,47)*60,col=Math.floor(uo/fw);
-        const q=h32(col,row*31+st.id,48),eu=uo-col*fw,ev=lv-row*rh;
-        if((eu<1&&h32(col,row+st.id,60)<.45)||(ev<1&&h32(row,col+st.id,61)<.4)){cc=snowy?0x9aa0a0:0x5f6a3a;if(!snowy&&rd[c]>ROAD_HALF){occ[c]=3;}}
+      else{const f=fieldAt(st,x,y),q=h32(f.col,f.row*31+st.id,48),eu=f.eu; // (the fields and their hedges: world/settlements.ts)
+        if(hedged(st,f)&&!(__SHOWCASE__&&hedgeGap(st,x,y))){cc=snowy?0x9aa0a0:0x5f6a3a;if(!snowy&&rd[c]>ROAD_HALF){occ[c]=3;}}
         else if(snowy){cc=q<.45?0xd8d4b0:0xe2e4de;}
         else{cc=q<.3?0xcbc76c:q<.55?0xb8c665:q<.7?0xa9b46a:q<.85?((Math.floor(eu)&1)?0x8f7d55:0x9a8860):0xc4bb80;cc=mix(cc,r>.5?0xffffff:0,Math.abs(r-.5)*.06);}}
       sd=7;}}

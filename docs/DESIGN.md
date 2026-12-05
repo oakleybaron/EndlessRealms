@@ -831,7 +831,38 @@ game/journey.ts JOURNEY), to be tuned in play.
 - **Sprites no longer mirror with the sun in the showcase** (the director's note: everything flipped at once as the sun
   crossed the middle of the view). The game build still does until approved; moving light will shade them properly.
 
+## Decisions: the director's morning notes (2026-12-05)
+- **Fixed: the freeze** (a sound's loudness went NaN past its reach and stopped the frame loop); sounds are clamped
+  and the ambience can no longer stop a frame.
+- **Chimney smoke rises higher, and every settlement keeps one hearth going at all hours** (the inn's, else the
+  smithy's, else a house's), its column seen from far off and drawn over the place on the map.
+- **Props and keepers stand on the ground, never on a roof** (the notice board was on the inn); every smithy and
+  church has its keeper.
+- **Townsfolk keep off hedges and walk round wells, carts, hay and the rest of the clutter.** Hedges now leave a gap
+  before a house's door and round buildings (no hedge between a door and its street), and hay stands to one side of a
+  barn's door.
+- **Walking and riding journeys follow the roads** from the place nearest you to the one nearest where you're going.
+- **Map zoom on the controller:** the triggers (right in, left out).
+- **Events no longer start in your face:** they begin out of sight and their people walk up; none straight after a
+  journey or a jump; the thief brushes past you and is marked red over his head and on the compass.
+- **The controller in your sheet:** the highlight stays where it was when the window redraws (it used to jump to
+  the top); the bumpers turn the pages; X wears or eats the thing highlighted (or takes off what's worn); hints show
+  when a controller is in.
+- **A journal** (the sheet's fourth page; J, or the controller's Menu button): your quests with what's left to do,
+  which way and how far it is and how long you have; the places you've found, nearest first, with which way; and
+  what happened lately, by day and hour (every line the feed shows, saved).
+- **Biomes (ideas only, not to build yet):** see the open questions.
+
 ## Open questions
+- **Biomes (the director, 2026-12-05: ideas, not for now):** grasslands, a mushroom forest, kingdoms whose culture
+  follows their biome. The world already has the pieces: terrain gives temperature and moisture (world/terrain.ts
+  `tempAt`, `moistAt`), which choose trees, ground and snow; kingdoms have regions. A biome would be a named band of
+  those two (plus rarity noise for the odd ones, so a mushroom forest is a find), choosing a ground palette, tree
+  kinds and density, plants and clutter, creatures and lair kinds, and, through the kingdom whose seat sits in it, the
+  culture: building materials and roofs, names, dress, goods and trades, patrons. Grasslands are cheapest (few
+  trees, tall grass, horses and herders); a mushroom forest needs new trees (caps instead of crowns) and its own
+  light (a glow at night). To decide: how rare the strange ones are, and whether a kingdom's culture follows its
+  biome strictly or only leans.
 - **Brainstorm (2026-12-05, night, for the director to pick from):** random events (deterministic slots, templates
   as data, by setting), new places to spread (roadhouse, wayside shrine, hermit's hut and more, one placement pattern),
   camping (bedroll, fire, sleep with risk, cooking, gentle needs) and immersion (bells, chimney smoke, barks, footsteps,

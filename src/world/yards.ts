@@ -29,7 +29,7 @@ export function yardOf(st: St): YardProp[] {
       if (q(2) < YARD.HOUSE) { const [x, y] = at(side * h.a * (.45 + q(3) * .3), h.b + .85), k = q(4); put(x, y, k < .4 ? 'barrel' : k < .7 ? 'pot' : k < .85 ? 'bench' : 'basket'); }
       if (q(5) < YARD.WOODPILE) { const [x, y] = at(-side * (h.a + .9), (q(6) - .5) * h.b); put(x, y, 'woodpile'); } }
     else if (h.kind === 3) { // a barn: hay and sacks by its door, a cart on a farm
-      for (let k = 0; k < 2 + Math.floor(q(7) * 2); k++) { const [x, y] = at((k - .5) * 1.5 * side, h.b + .9 + (k & 1) * .4); put(x, y, k === 2 ? 'sack' : 'hay'); }
+      for (let k = 0; k < 2 + Math.floor(q(7) * 2); k++) { const [x, y] = at((1.6 + k * 1.5) * side, h.b + .9 + (k & 1) * .4); put(x, y, k === 2 ? 'sack' : 'hay'); } // (to one side: the door's kept clear)
       if (st.tier === 'farm' || q(8) < .3) { const [x, y] = at(side * (h.a + 1.6), h.b * .3); put(x, y, 'cart'); } }
     else if (h.kind === 8) { const [x, y] = at(side * (h.a + .45), -h.b * .3), [x2, y2] = at(-side * (h.a + .4), h.b * .2); put(x, y, q(9) < .5 ? 'crate' : 'basket'); put(x2, y2, q(10) < .5 ? 'crate' : 'sack'); }
     else if (h.role === 'smithy') { const [x, y] = at(side * (h.a * .6), h.b + 1.3), [x2, y2] = at(-side * (h.a + .5), 0), [x3, y3] = at(-side * h.a * .5, h.b + 1); put(x, y, 'trough'); put(x2, y2, 'woodpile'); put(x3, y3, 'barrel'); }

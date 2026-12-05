@@ -47,6 +47,8 @@ export interface GameState {
   talk?: unknown;
   /** what's happened where (game/events.ts History) */
   events?: unknown;
+  /** what happened to you and the places you found (game/journal.ts Journal) */
+  journal?: unknown;
   /** the clock (world/daytime.ts): days gone by and the hour, written when saving */
   time?: { day: number; hour: number };
 }

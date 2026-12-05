@@ -135,6 +135,24 @@ export function settledAt(list,x,y){
     const Y=st.yards;for(let i=0;i<Y.length;i+=3)if(Math.hypot(x-Y[i],y-Y[i+1])<Y[i+2])return[2,st,true];
     if(d<st.rf*(.82+.36*vn(x*fq(.03)+st.id%97,y*.03)))return[1,st];}
   return null;}
+/** a settlement's fields at cell (x, y) (its corner): which field (row, col) and where in it (eu along its row, ev
+ *  across), in one scratch object (read it before the next call). Rows of fields run along the settlement's angle;
+ *  hedges run along a field's first unit on the sides hedged() picks (world/chunkgen.ts paints them, leaving roads
+ *  clear; world/people.ts keeps townsfolk off them). */
+export const FIELD={row:0,col:0,eu:0,ev:0};
+let fa=NaN,fc=1,fs=0; // (the last settlement angle's cosine and sine: fields are asked for square by square)
+export function fieldAt(st,x,y){if(st.a!==fa){fa=st.a;fc=Math.cos(fa);fs=Math.sin(fa);}const ca=fc,sn=fs,dx=x+.5-st.x,dy=y+.5-st.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,rh=15+h32(st.id,3,46)*8,row=Math.floor(lv/rh),fw=18+h32(row,st.id,46)*24,uo=lu+h32(row,st.id,47)*60,col=Math.floor(uo/fw);
+  FIELD.row=row;FIELD.col=col;FIELD.eu=uo-col*fw;FIELD.ev=lv-row*rh;return FIELD;}
+export const hedged=(st,f:typeof FIELD)=>(f.eu<1&&h32(f.col,f.row+st.id,60)<.45)||(f.ev<1&&h32(f.row,f.col+st.id,61)<.4);
+/** the showcase's gaps in the hedges: none hugs a building (ROUND units clear all round) or runs across the ground
+ *  before a house's door (FRONT units out from its front; any other building's door may be on any side, so FRONT all
+ *  round it), so no hedge stands between a door and its street */
+export const HEDGE_GAP={ROUND:1.5,FRONT:6};
+export function hedgeGap(st,x,y){const px=x+.5,py=y+.5,G=HEDGE_GAP;
+  for(const h of st.houses){const dx=px-h.x,dy=py-h.y,R=h.a+h.b+G.FRONT;if(dx>R||dx<-R||dy>R||dy<-R)continue;
+    const c=Math.cos(h.rot),s=Math.sin(h.rot),u=dx*c+dy*s,v=-dx*s+dy*c,B=h.kind===4?h.a:h.b;
+    const r=h.kind===0?G.ROUND:G.FRONT;if(Math.abs(u)<h.a+r&&v>-B-r&&v<B+(h.kind===0?G.FRONT:r))return true;}
+  return false;}
 /** the pieces of polyline pts within the rectangle (plus 3), as flat segments, minus water crossings longer than
  *  a bridge (those a road found no way round: world/roads.ts drawnNear). Water is sampled along the road a unit at a time, only near the rectangle: a crossing that reaches the
  *  rectangle and runs past the sampled stretch is longer than a bridge anyway, so every chunk decides alike. */

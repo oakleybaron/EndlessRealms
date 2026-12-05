@@ -5,8 +5,10 @@
 // First person: the left stick moves (click it to run, until you stop), the right stick looks. RT or RB cuts, LT or
 // LB holds the shield up, B dodges the way the left stick leans (back when it's centred), A jumps. Flying (D-pad up
 // to take off or land): A rises, B sinks. X uses what's in reach (searches, trades, climbs…), Y opens and closes your
-// sheet, View (Back, Select) goes to the map; D-pad left casts the chosen power, right chooses the next (game/sorcery.ts). With a window open (a market, your sheet…) the D-pad or the left stick
-// moves between its buttons, A presses, B closes (input/padmenu.ts).
+// sheet, Menu (Start) its journal page, View (Back, Select) goes to the map; D-pad left casts the chosen power, right
+// chooses the next (game/sorcery.ts). With a window open (a market, your sheet…) the D-pad or the left stick moves
+// between its buttons, A presses, B closes, the bumpers turn its pages, X does the focused thing's main use (wear or
+// eat a thing in your pack) (input/padmenu.ts).
 // The map: the left stick pans, the right stick turns it (left, right) and zooms (up, down, a step at a time; the
 // triggers or bumpers too: right in, left out), A
 // or X at the middle of the screen: what's there or travel (the adventure: ui/travel.ts), else drops in; View walks again.
@@ -22,7 +24,7 @@ import { mapPan } from './mapControls';
 import { zoomStep } from './zoom';
 import { fpvHooks, pickView, mapHooks } from './input';
 import { say, setCruise, setFly } from '../ui/hud';
-import { padWindow, padMenu } from './padmenu';
+import { padWindow, padMenu, padTab, padAlt } from './padmenu';
 
 /** dead zone; look speeds at full tilt (radians a second); how far a trigger counts as pressed; map pan speed (CSS
  *  pixels a second, up to PAN_MORE times that once held PAN_RAMP seconds), turn speed, and how often a held zoom steps */
@@ -53,7 +55,9 @@ export function pollPad(dt: number) {
   const w = padWindow();
   if (w) { const dx = (now[B.RIGHT] ? 1 : 0) - (now[B.LEFT] ? 1 : 0) || (Math.abs(lx) > .6 ? Math.sign(lx) : 0), dy = (now[B.DOWN] ? 1 : 0) - (now[B.UP] ? 1 : 0) || (Math.abs(ly) > .6 ? Math.sign(ly) : 0);
     padMenu(w, Math.abs(dx) >= Math.abs(dy) ? dx : 0, Math.abs(dy) > Math.abs(dx) ? dy : 0, down(B.A), down(B.B), dt);
-    if (down(B.Y) && w.id === 'heroSheet') fpvHooks.sheet?.(); was = now; return; }
+    if (down(B.LB) || down(B.RB)) padTab(w, down(B.RB) ? 1 : -1); // (a window with pages: the bumpers turn them)
+    if (down(B.X)) padAlt(w); // (X: the focused thing's main use, if the window has one: wear or eat in your sheet)
+    if (down(B.Y) && w.id === 'heroSheet') fpvHooks.sheet?.(); if (down(B.MENU) && w.id === 'heroSheet') fpvHooks.journal?.(); was = now; return; }
 
   if (app.mode === 'fpv') {
     pad.fwd = -ly; pad.strafe = lx;
@@ -70,7 +74,7 @@ export function pollPad(dt: number) {
       if (down(B.X)) fpvHooks.use?.();
       if (down(B.LEFT)) fpvHooks.spell?.(); if (down(B.RIGHT)) fpvHooks.nextSpell?.(); // (sorcery: cast the chosen power, choose the next)
     }
-    if (down(B.Y)) fpvHooks.sheet?.();
+    if (down(B.Y)) fpvHooks.sheet?.(); if (down(B.MENU)) fpvHooks.journal?.();
     if (down(B.VIEW)) enterMap();
   } else {
     if (lx || ly) { setCruise(false); panT += dt; const sp = PAD.PAN * (1 + (PAD.PAN_MORE - 1) * Math.min(1, panT / PAD.PAN_RAMP)) * dt / (S / DPR); mapPan(-lx * sp, -ly * sp); } else panT = 0; // (held, it speeds up)
