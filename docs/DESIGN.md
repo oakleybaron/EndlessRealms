@@ -11,7 +11,7 @@ surprising details, rich lighting, long view distance, an interactive world and 
 
 **The arc (2026-12-02):** you start as an adventurer travelling between villages, towns and cities, gathering
 resources and gear, which is what draws you out into the endless world; in time you pick a place and settle down.
-The setting is **low fantasy**, and the world is **unleveled**: places are as dangerous and as rewarding as they are,
+The setting was **low fantasy** (since 2026-12-04: **sword and sorcery**, see the tone below), and the world is **unleveled**: places are as dangerous and as rewarding as they are,
 whoever walks in, never scaled to you. The pieces needn't be built in that order. Villages, towns and cities come
 from a settlement generator (concept: a walled river-mouth city with a castle on the cliff, a rich quarter below it,
 the commoners' quarter with temple and square inside the walls, market and port on the harbour, an island quarter
@@ -708,6 +708,20 @@ game/journey.ts JOURNEY), to be tuned in play.
 - **Bark:** broadleaves are dark and furrowed (oak-like), smooth grey with pale marks (beech-like), plain brown, or
   white with black bands (birch-like), some with moss on the shaded side; conifers red-brown plates (pine) or
   grey-brown (spruce).
+
+## Decisions: the tone, sword and sorcery (2026-12-04, the director)
+
+*Supersedes "low fantasy" in the Vision and the adventurer's notes.*
+- **Setting: sword and sorcery.** Magic is rare, powerful and feared; commoners rarely have it.
+- **Player magic** is gained from ruins, relics, old gods and pacts. **Every use has a price.** Commoners react to open
+  sorcery, and corruption shows on the sprite. **The player can become the villain;** the settlement can become a
+  sorcerer-king's hold.
+- **Redemption:** a quest line that starts from the player's own deeds: a turning point, then severing the pact (the
+  patron fights back), then making amends (some NPCs never forgive). The deeper the fall, the longer the road back.
+- **Remnant:** after redemption one echo of the old power remains: strong enough to save you in a pinch; each use
+  feeds the patron, and overuse restarts the fall.
+- *Engineering's proposal for fitting it to what's built, and the questions for the director: see the chat of
+  2026-12-04 (night); to be settled before building.*
 
 ## Open questions
 
