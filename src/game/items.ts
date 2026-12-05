@@ -23,6 +23,8 @@ export interface ItemDef {
   named?: boolean; bonus?: Partial<Record<Stat, number>>; note?: string;
   /** coins go straight to your purse */
   coin?: boolean;
+  /** a relic (game/sorcery.ts): the power it gives whoever carries it, and the corruption it feeds a game hour */
+  power?: string; hunger?: number;
 }
 export const ITEMS: Record<string, ItemDef> = {
   // weapons and shields
@@ -54,6 +56,9 @@ export const ITEMS: Record<string, ItemDef> = {
   'wolf-fang': { name: 'Wolf fang', icon: 'fang', weight: .05, value: 2, stack: 30 },
   'wolf-meat': { name: 'Wolf meat', icon: 'meat', weight: 1, value: 1, stack: 10, heal: 8, note: 'Tough, but it fills you.' },
   'bread': { name: 'Bread', icon: 'bread', weight: .3, value: 1, stack: 10, heal: 12 },
+  // relics (game/sorcery.ts): found in ruins and barrows; no merchant will touch them
+  'ember-brand': { name: 'The ember brand', icon: 'charm', weight: .4, value: 0, named: true, power: 'bolt', hunger: .35, note: 'A black iron brand, warm in the hand. It wants to be used.' },
+  'far-eye-stone': { name: 'The far-eye stone', icon: 'pendant', weight: .1, value: 0, named: true, power: 'sight', hunger: .25, note: 'A milky stone with a hole worn through it. Look through it and the hills come near.' },
   // things a quest gives you to carry (game/quests.ts): worth nothing to a merchant
   'sealed-letter': { name: 'Sealed letter', icon: 'charm', weight: .05, value: 0, stack: 5, note: 'For someone else’s eyes.' },
   'parcel': { name: 'Parcel', icon: 'satchel', weight: 2, value: 0, stack: 3, note: 'Wrapped and tied. Not yours to open.' },

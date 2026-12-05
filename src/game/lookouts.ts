@@ -14,6 +14,7 @@ import { P } from './player';
 import { lore, lookOut, scoutReach } from './lore';
 import { gainXp } from './hero';
 import { actSource, ACT } from './acts';
+import { ruinTop } from './sorcery';
 
 /** how near a tower's wall you can climb it; how near a cairn counts as the top; how far you see: a base, and so much
  *  for each unit you stand over the land round; XP for the first look from each */
@@ -53,6 +54,7 @@ export function tickLookouts() {
   if (P.fly) return; let at: Lookout | null = null;
   for (const n of near()) if (n.a ? n.d === 0 && P.z > n.top - 1 : n.d < LOOK.CAIRN) at = n.o;
   if (!at) { on = 0; return; } if (on === at.id) return; on = at.id;
+  if (at.kind === 'ruin') ruinTop(at.id, at.x, at.y); // (a relic in the rubble: game/sorcery.ts)
   const L = lore(), first = !L.looked.includes(at.id), r = LOOK.SIGHT + at.over * LOOK.PER + scoutReach(), o0 = at;
   // what else is in sight: the places (the nearest named), and the other high points (marked on your map: the next ones to make for)
   const dist = (x: number, y: number) => Math.hypot(dX(x - o0.x), y - o0.y);

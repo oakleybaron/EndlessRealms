@@ -5,7 +5,7 @@
 // First person: the left stick moves (click it to run, until you stop), the right stick looks. RT or RB cuts, LT or
 // LB holds the shield up, B dodges the way the left stick leans (back when it's centred), A jumps. Flying (D-pad up
 // to take off or land): A rises, B sinks. X uses what's in reach (searches, trades, climbs…), Y opens and closes your
-// sheet, View (Back, Select) goes to the map. With a window open (a market, your sheet…) the D-pad or the left stick
+// sheet, View (Back, Select) goes to the map; D-pad left casts the chosen power, right chooses the next (game/sorcery.ts). With a window open (a market, your sheet…) the D-pad or the left stick
 // moves between its buttons, A presses, B closes (input/padmenu.ts).
 // The map: the left stick pans, the right stick turns it (left, right) and zooms (up, down, a step at a time), A
 // or X at the middle of the screen: what's there or travel (the adventure: ui/travel.ts), else drops in; View walks again.
@@ -67,6 +67,7 @@ export function pollPad(dt: number) {
       if (shield) { fpvHooks.hold?.(true); blocking = true; } else if (blocking) { fpvHooks.hold?.(false); blocking = false; }
       if (down(B.B) && !fpvHooks.cancel?.()) fpvHooks.flick?.(Math.abs(lx) > .4 && Math.abs(lx) > Math.abs(ly) ? Math.sign(lx) : 0);
       if (down(B.X)) fpvHooks.use?.();
+      if (down(B.LEFT)) fpvHooks.spell?.(); if (down(B.RIGHT)) fpvHooks.nextSpell?.(); // (sorcery: cast the chosen power, choose the next)
     }
     if (down(B.Y)) fpvHooks.sheet?.();
     if (down(B.VIEW)) enterMap();

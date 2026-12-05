@@ -11,6 +11,7 @@ import { travel, hire, buyHorse, giveBack, payOwed, returnValue, hasStable, hors
 import { passages, takePassage, ports, takeShip } from '../game/journey';
 import { hasInn, sleepAtInn, REST } from '../game/rest';
 import { collectBounty, standingWords } from '../game/standing';
+import { shunned } from '../game/sorcery';
 import { notices } from '../game/notices';
 import { quests, take, handIn, hoursLeft, met } from '../game/quests';
 import { dX } from '../world/shape';
@@ -52,6 +53,7 @@ export function marketTick() { if (at && (app.mode !== 'fpv' || Math.hypot(dX(ox
 function draw() {
   if (!at) return; const h = hero(), p = at, gw = goodwill(p.id);
   let s = `<h3><span>${p.name} · market</span><button data-close aria-label="Close">✕</button></h3>`;
+  if (shunned(gw)) { win.innerHTML = s + `<div class="msg">They bar their doors and won’t meet your eyes. Corruption like yours isn’t welcome in ${p.name}.</div>`; return; } // (game/sorcery.ts)
   s += `<div class="tabs"><button data-tab="notices" aria-pressed="${tab === 'notices'}">Notices</button><button data-tab="sell" aria-pressed="${tab === 'sell'}">Sell</button><button data-tab="buy" aria-pressed="${tab === 'buy'}">Buy</button>${hasStable(p) ? `<button data-tab="stable" aria-pressed="${tab === 'stable'}">Stable</button>` : ''}${passages(p).length ? `<button data-tab="cart" aria-pressed="${tab === 'cart'}">Carts</button>` : ''}${ports(p).length ? `<button data-tab="ship" aria-pressed="${tab === 'ship'}">Ships</button>` : ''}${hasInn(p) ? `<button data-tab="inn" aria-pressed="${tab === 'inn'}">Inn</button>` : ''}</div>`;
   if (tab === 'notices') {
     const ns = notices(p), mine = quests().taken; s += `<div class="stable">`;

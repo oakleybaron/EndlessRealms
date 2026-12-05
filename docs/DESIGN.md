@@ -740,9 +740,16 @@ game/journey.ts JOURNEY), to be tuned in play.
   - **Guilds under this tone:** the Wardens hunt sorcerers (they turn on you as you fall); the Wayfinders lead to
     ruins and relics; a temple order stands with you on the road back. The banner: by charter (clean) or seized
     (the sorcerer-king's hold).
-  - **First slice:** corruption and its stages on your hands and the sheet; a relic in a ruined tower and a pact at a
-    shrine; three powers (a bolt, a ward, sight from high places); witnesses. Then the road back and the remnant;
-    then the sorcerer-king's hold.
+  - **First slice (built 2026-12-04, showcase):** corruption in five stages, told as you reach each (a purple bar
+    under the others; your sword hand greys toward violet, veins dark from tainted, a glow from corrupt; your figure on
+    the sheet greys and, corrupt, its eyes burn); **relics** in ruined towers' rubble (the ember brand: witchfire; the
+    far-eye stone: the far eye), each feeding corruption while carried; **a pact** at a shrine's altar (kneel: its
+    patron offers the black ward and the far eye for corruption now and its hunger every hour); three powers
+    (**witchfire** a bolt at what's in front, **the black ward** most of a blow passes you, **the far eye** the lairs
+    round you show themselves, further from high ground), each stronger the deeper you are; open sorcery seen in a
+    place costs you there; **corrupt, a place bars its doors** unless it thinks well of you. Keys 1–3, the buttons on
+    the right, a controller's D-pad left (cast) and right (choose). Next: patrons' quests, the road back, the remnant,
+    the sorcerer-king's hold.
 
 ## Open questions
 

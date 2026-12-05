@@ -213,7 +213,7 @@ function shapeLayout(l: Lair): Layout | null {
       const a = a0 + i / n * Math.PI * 2, [x, y] = at(a, 5.2), h = dry(x, y); if (h === null) continue;
       out.houses.push({ x, y, a: .42 + r(20 + i) * .18, b: .28, rot: a + Math.PI / 2, roof: STONES[Math.floor(r(30 + i) * 4)], wall: 1.9 + r(40 + i) * 1.1, h, kind: 23 }); }
     for (let i = 0; i < 5; i++) { const [x, y] = at(r(50 + i) * Math.PI * 2, 1.6 + r(60 + i) * 1.8); if (dry(x, y) !== null) out.props.push({ x, y, kind: i < 2 ? 'skull' : 'bones' }); }
-    out.stash = at(a0 + .3, 1.7); for (let i = 0; i < 6; i++) out.spawn.push(at(a0 + (i + .5) / 6 * Math.PI * 2, 3)); // (the faithful stand inside the ring)
+    out.stash = at(a0 + .3, 3.7); for (let i = 0; i < 6; i++) out.spawn.push(at(a0 + (i + .5) / 6 * Math.PI * 2, 3)); // (the faithful stand inside the ring)
   } else if (l.kind === 'barrow') {
     const [face] = downhill(l.x, l.y), A = 7, B = 3.4; out.clear = 11;
     for (const [u, v] of [[A, 0], [-A, 0], [0, B], [0, -B]]) { const x = l.x + Math.cos(face) * u - Math.sin(face) * v, y = l.y + Math.sin(face) * u + Math.cos(face) * v; if (dry(x, y) === null) return null; }

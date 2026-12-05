@@ -18,6 +18,8 @@ import { LOOT_CSS, initLoot, lootTick, search, close as closeLoot, lootOpen } fr
 import { MARKET_CSS, initMarket, marketTick, close as closeMarket, marketOpen } from './market';
 import { travel, STABLE } from '../game/horse';
 import { weather } from '../world/weather';
+import { initSorcery, sorceryTick } from './sorcery';
+import { sorcery } from '../game/sorcery';
 import { fight, strike, setBlock, dodge, inFight, MOVES, fightEvents, creatures, KINDS } from '../game/combat';
 import { onChange } from '../game/state';
 
@@ -62,6 +64,7 @@ export function initHeroUI() {
   initLoot(el(`<button id="lootPrompt" class="px"></button>`) as HTMLButtonElement, el(`<div id="lootWin" class="px" role="dialog" aria-label="Searching" hidden></div>`));
   initMarket(el(`<div id="marketWin" class="px" role="dialog" aria-label="Market" hidden></div>`));
   feed = el(`<div id="heroFeed" class="px" aria-live="polite"></div>`);
+  initSorcery();
   for (const k of ['L', 'R', 'B', 'F'] as const) edges[k] = el(`<div class="edge" id="edge${k}"></div>`);
   combo = el(`<div id="combo" class="px" aria-hidden="true"></div>`);
   const sb = hud.querySelector('#soundBtn') as HTMLButtonElement; sb.addEventListener('click', () => { setSound(!soundOn()); sb.setAttribute('aria-pressed', String(soundOn())); });
@@ -106,7 +109,7 @@ export function heroTick(dt: number) {
   if (app.mode !== 'fpv') { lowHealth(1); return; }
   const h = hero(), q = (n: string, v: number) => (fills[n] ??= bars.querySelector(n + ' i') as HTMLElement).style.width = Math.max(0, Math.min(100, v * 100)).toFixed(1) + '%';
   q('.hp', h.hp / maxHp(h)); q('.st', h.stamina / maxStamina(h)); q('.xp', h.xp / xpToLevel(h.level));
-  lootTick(); marketTick(); edgesTick(); lowHealth(h.hp / maxHp(h));
+  lootTick(); marketTick(); sorceryTick(); edgesTick(); lowHealth(h.hp / maxHp(h));
   combo.textContent = fight.combo >= 2 ? `×${fight.combo}` : ''; combo.style.opacity = fight.combo >= 2 && fight.comboT < 2 ? '1' : '0'; combo.classList.toggle('hot', fight.combo >= 3);
   shown += ((inFight() || fight.swing > 0 || fight.blocking ? 1 : 0) - shown) * Math.min(1, dt * 6);
   drawArms();
@@ -132,9 +135,13 @@ function drawArms() {
   for (let t = 0; t < 46; t++) { const x = hx + dx * t, y = hy + dy * t;
     if (t < 6) px(x, y, 2, 2, '#4a301c'); else if (t < 8) { px(x - dy * 4, y + dx * 4, 2, 2, '#c8a24a'); px(x + dy * 4, y - dx * 4, 2, 2, '#c8a24a'); px(x, y, 2, 2, '#c8a24a'); }
     else { px(x, y, 2, 2, '#b8bcc2'); px(x - dy, y + dx, 1, 1, '#eef0f2'); } }
-  px(hx - 3, hy - 3, 6, 6, '#d9a878'); // the hand
+  const c = sorcery().corruption / 100, hand = c > .02 ? mixHex(0xd9a878, 0x8a7a9a, Math.min(.8, c * 1.1)) : '#d9a878';
+  px(hx - 3, hy - 3, 6, 6, hand); // the hand, greying toward violet as corruption grows (ui/sorcery.ts), veins dark from the tainted on, a glow when corrupt
+  if (c >= .25) { px(hx - 3, hy - 1, 6, 1, '#3a2a4a'); px(hx - 1, hy - 3, 1, 6, '#3a2a4a'); }
+  if (c >= .5) for (let k = 0; k < 4; k++) { const a = performance.now() / 400 + k * 1.6; px(hx + Math.cos(a) * 6, hy + Math.sin(a) * 6, 1, 1, '#c8a0ff'); }
 }
 
+const mixHex = (a: number, b: number, t: number) => '#' + [16, 8, 0].map(s => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t).toString(16).padStart(2, '0')).join('');
 /** rain (world/weather.ts): short pale streaks falling a little aslant, as many as it's raining hard */
 function drawRain(W: number, H: number) {
   const n = Math.round(weather.rain * W * H / 260); if (!n) return; const t = performance.now() / 1000;

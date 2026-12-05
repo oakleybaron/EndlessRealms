@@ -17,6 +17,7 @@ python3 tests/adventure.py dist/showcase.html
 - trade and travel: in a place the button trades (selling pays, buying costs; a lair cleared near it earns a
   bounty there); its notice board's quests are taken and handed in there; the stable hires a horse that you ride
   (quicker) and give back for the deposit; a tap on the map plans a journey, and walking it brings you there
+- sorcery: a relic in a ruin's rubble gives a power that costs corruption; a pact at a shrine; a corrupt one is shut out
 - feel: hit-stop on a heavy cut, a buffered cut, a short hop when the jump is let go early, sound on a touch
 - a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
   sheet, View the map, A on the map drops in
@@ -329,6 +330,45 @@ with sync_playwright() as p:
     d = J("()=>window.__realm.P.x") - x0
     check(J("()=>window.__realm.mode") == "fpv" and (d > 250 or J("()=>window.__realm.adventure.creatures.length") > 0), f"walking it brings you there, or trouble finds you on the way ({d:.0f} along)")
     J("()=>{window.__pause=true;window.__realm.adventure.creatures.length=0}")
+    # 6d. sorcery (game/sorcery.ts): a relic in a ruined tower's rubble gives witchfire, which burns what's in front and
+    #     costs corruption; a pact at a shrine's altar gives the ward and the far eye; deep enough, a place shuts its doors
+    go("A ruined tower")
+    R = J("""()=>{const r=window.__realm,A=r.adventure,P=r.P,o=A.lookoutsNear(P.x-40,P.y-40,P.x+40,P.y+40).find(o=>o.kind==='ruin'),L=o&&A.lookoutLayout(o);if(!L)return null;
+      const hs=L.houses[0];P.x=o.x+Math.cos(hs.rot)*(hs.a+1);P.y=o.y+Math.sin(hs.rot)*(hs.a+1);P.yaw=hs.rot+Math.PI;return {id:o.id,h:hs.h}}""")
+    for _ in range(10): J("()=>window.__realm.step(1/30)")
+    J("()=>{window.__pause=false}"); pg.wait_for_timeout(400); J("()=>{window.__pause=true}")  # (the use button follows you frame by frame)
+    J("()=>document.activeElement&&document.activeElement.blur()"); pg.keyboard.press("r")
+    for _ in range(30): J("()=>window.__realm.step(1/30)")
+    check(R is not None and J("()=>window.__realm.adventure.containers.some(c=>c.name==='Something in the rubble')"), "on a ruin's broken floor, something lies in the rubble")
+    J("()=>{const A=window.__realm.adventure,c=A.containers.find(c=>c.name==='Something in the rubble'),P=window.__realm.P;P.x=c.x-1;P.y=c.y;P.yaw=0}")
+    for _ in range(5): J("()=>window.__realm.step(1/30)")
+    pg.keyboard.press("r"); pg.keyboard.press("r")
+    for _ in range(10): J("()=>window.__realm.step(1/30)")
+    relic = J("()=>window.__realm.adventure.hero.pack.filter(Boolean).map(i=>i.id).find(i=>i==='ember-brand'||i==='far-eye-stone')")
+    check(relic is not None, f"a relic, taken ({relic})")
+    c0 = J("()=>window.__realm.adventure.sorcery.corruption")
+    if relic == 'ember-brand':
+        J("""()=>{const r=window.__realm,A=r.adventure,P=r.P;A.creatures.length=0;A.spawnPack(1,6);for(let i=0;i<5&&!A.creatures.length;i++)r.step(1/30);const c=A.creatures[0];c.x=P.x+Math.cos(P.yaw)*8;c.y=P.y+Math.sin(P.yaw)*8;c.state='rest';c.hp=99}""")
+        pg.keyboard.press("1"); hp = J("()=>window.__realm.adventure.creatures[0]?.hp")
+        check(hp is not None and hp < 99, f"witchfire burns what's in front of you ({hp})")
+    else:
+        pg.keyboard.press("1")
+        for _ in range(5): J("()=>window.__realm.step(1/30)")
+    check(J("()=>window.__realm.adventure.sorcery.corruption") > c0, "and every use costs corruption")
+    J("()=>{window.__realm.adventure.creatures.length=0}")
+    go("A shrine"); J("()=>{window.__realm.adventure.creatures.length=0}")
+    J("""()=>{const r=window.__realm,A=r.adventure,P=r.P,l=A.lairsNear(P.x-60,P.y-60,P.x+60,P.y+60).find(l=>l.kind==='shrine'),L=A.lairLayout(l),a=L.houses.find(h=>h.kind===24);
+      const ox=a.x-L.stash[0],oy=a.y-L.stash[1],d=Math.hypot(ox,oy)||1;P.x=a.x+ox/d*1.4;P.y=a.y+oy/d*1.4;P.yaw=Math.atan2(-oy,-ox)}""")  # (the altar's far side from the offerings)
+    for _ in range(5): J("()=>window.__realm.step(1/30)")
+    pg.keyboard.press("r"); pg.wait_for_timeout(100)
+    check(J("()=>!document.getElementById('pactWin').hidden"), "at the shrine's altar you can kneel, and something offers a pact")
+    pg.locator("#pactWin [data-yes]").click()
+    ps = J("()=>window.__realm.adventure.sorcery.pacts.length")
+    check(ps == 1, f"the pact made ({J('()=>window.__realm.adventure.sorcery.pacts.map(p=>p.patron)')})")
+    J("()=>{window.__realm.adventure.sorcery.corruption=55;window.__realm.adventure.travel.goodwill={}}"); tap_view("A city's market"); J("()=>{window.__pause=false}"); pg.wait_for_timeout(600)  # (a place that thinks well of you would still let you in)
+    pg.locator("#lootPrompt").click(); pg.wait_for_timeout(200)
+    check("bar their doors" in J("()=>document.getElementById('marketWin').innerText"), "deep enough in corruption, a place shuts its doors to you")
+    pg.locator("#marketWin [data-close]").click(); J("()=>{const S=window.__realm.adventure.sorcery;S.corruption=0;S.pacts.length=0;S.told=0;const h=window.__realm.adventure.hero;h.pack=h.pack.map(i=>i&&i.id.match(/brand|stone/)?null:i);window.__pause=true}")
     tap_view("A first fight")
     J("()=>{window.__pause=false}"); J("()=>{window.__realm.enterMap && 0}")
 

@@ -106,7 +106,10 @@ export const WILD = { CHECK: 10, PACK: [2, 3] as [number, number], FAR: 90 };
 /** what you're doing: swing (time left), cooldown, blocking, dodge (time left, which way), last time hurt */
 export const fight = { swing: 0, hit: false, cooldown: 0, blocking: false, dodge: 0, dx: 0, dy: 0, hurt: 0, since: 99,
   /** a cut or dodge waiting to come out (and which way), and for how much longer; hits in a row, time since the last */
-  queued: null as null | { what: 'strike' | 'dodge'; dir: number; t: number }, combo: 0, comboT: 99 };
+  queued: null as null | { what: 'strike' | 'dodge'; dir: number; t: number }, combo: 0, comboT: 99,
+  /** sorcery's ward: seconds left (game/sorcery.ts) */ ward: 0 };
+/** how much of a blow gets through the ward */
+export const WARD_LETS = .25;
 let rng = mulberry32(1), nextCheck = 0, nextId = 1, nextLook = 0, packRest = 0;
 const pv = { x: 0, y: 0 }, last = { x: 0, y: 0 };
 
@@ -164,8 +167,18 @@ function alarm(c: Creature) { if (c.home) for (const o of creatures) if (o.home?
  *  stumbles */
 function land(t: number) {
   const best = target(); if (!best) { emit({ kind: 'whiff' }); return; }
-  const h = hero(), K = KINDS[best.kind], heavy = best.state === 'stagger', dmg = strikeDamage(h) * (.85 + rng() * .3) * (heavy ? 1.25 : 1);
-  best.hp -= dmg; best.hurt = 0; useSkill('swordplay', t, 1.5); alarm(best);
+  const h = hero(), heavy = best.state === 'stagger', dmg = strikeDamage(h) * (.85 + rng() * .3) * (heavy ? 1.25 : 1);
+  useSkill('swordplay', t, 1.5); hitCreature(best, dmg, heavy, t);
+}
+/** sorcery's bolt (game/sorcery.ts): the nearest living creature within range and arc in front takes dmg; whether one did */
+export function blast(range: number, arc: number, dmg: number, t: number): boolean {
+  const fx = Math.cos(P.yaw), fy = Math.sin(P.yaw); let best: Creature | null = null, bd = 1e9;
+  for (const c of creatures) { if (c.state === 'dead') continue; const { dx, dy, d } = toPlayer(c); if (d > range) continue; if (-(dx * fx + dy * fy) / (d || 1) < Math.cos(arc)) continue; if (d < bd) { bd = d; best = c; } }
+  if (!best) return false; hitCreature(best, dmg, best.state === 'stagger', t); return true;
+}
+/** a creature hit for dmg: knocked back, told, killed (its body to search) or sent running */
+function hitCreature(best: Creature, dmg: number, heavy: boolean, t: number) {
+  const K = KINDS[best.kind]; best.hp -= dmg; best.hurt = 0; alarm(best);
   fight.combo = fight.comboT < FAVOUR.COMBO_GAP ? fight.combo + 1 : 1; fight.comboT = 0;
   const { dx, dy, d } = toPlayer(best), kill = best.hp <= 0, push = kill ? 7 : heavy ? 5 : 3.2;
   best.kx = -dx / (d || 1) * push; best.ky = -dy / (d || 1) * push;
@@ -183,7 +196,7 @@ function harm(dmg: number) {
 function bitten(c: Creature, t: number): 'dodged' | 'blocked' | 'hit' {
   if (fight.dodge > 0 || P.fly) { emit({ kind: 'dodged', c }); return 'dodged'; } // (out of the way; flying, out of reach)
   const h = hero(), fx = Math.cos(P.yaw), fy = Math.sin(P.yaw), { dx, dy, d } = toPlayer(c), facing = -(dx * fx + dy * fy) / (d || 1) > Math.cos(1.1);
-  let dmg = KINDS[c.kind].BITE * (.8 + rng() * .4);
+  let dmg = KINDS[c.kind].BITE * (.8 + rng() * .4) * (fight.ward > 0 ? WARD_LETS : 1); // (sorcery's ward: game/sorcery.ts)
   const blocked = fight.blocking && facing && h.stamina >= MOVES.BLOCK_COST;
   if (blocked) { h.stamina -= MOVES.BLOCK_COST; dmg *= 1 - blockShare(h); useSkill('block', t, 1.5); }
   dmg = harm(horseTakes(dmg) * (1 - armourShare(h))); fight.hurt = .35; // (on a horse, the horse takes most of it) fight.since = 0; if (!blocked) fight.combo = 0;
@@ -217,7 +230,7 @@ export function updateCombat(dt: number, t: number) {
   if (fight.dodge > 0) { const step = MOVES.DODGE_DIST / MOVES.DODGE_T * Math.min(dt, fight.dodge); fight.dodge -= dt;
     const nx = P.x + fight.dx * step, ny = P.y + fight.dy * step, g = walkAt(nx, ny); if (g !== null && g - P.z < .7 && !treeHit(nx, ny)) { P.x = nx; P.y = ny; } }
   if (fight.blocking && h.stamina <= 0) fight.blocking = false;
-  if (fight.hurt > 0) fight.hurt -= dt;
+  if (fight.hurt > 0) fight.hurt -= dt; if (fight.ward > 0) fight.ward -= dt;
   recover(dt, fight.since < 6 || creatures.some(c => c.state !== 'dead' && c.state !== 'flee'));
   if (waiting && (waiting.left -= dt) > 0) place(); else waiting = null;
   // (the dice for what happens next; wolves no longer come out of nowhere: they live in dens, world/lairs.ts)

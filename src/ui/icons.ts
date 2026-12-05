@@ -45,10 +45,15 @@ export function icon(name: string): string {
   u = cv.toDataURL(); cache.set(name, u); return u;
 }
 /** the figure on the equipment screen: a traveller in a cloak, from the front */
-export function figure(): string {
-  let u = cache.get('@figure'); if (u) return u;
+/** you, for the sheet; corruption (game/sorcery.ts stage 0–4) greys you toward violet, and from the corrupt stage
+ *  your eyes burn */
+export function figure(stage = 0): string {
+  let u = cache.get('@figure' + stage); if (u) return u;
   const t = personSprite(4207, true, 0, 0, 0), cv = document.createElement('canvas'); cv.width = t.w; cv.height = t.h;
-  const img = new ImageData(new Uint8ClampedArray(t.px.buffer.slice(0)), t.w, t.h); cv.getContext('2d')!.putImageData(img, 0, 0);
-  u = cv.toDataURL(); cache.set('@figure', u); return u;
+  const d = new Uint8ClampedArray(t.px.buffer.slice(0)), k = stage * .12;
+  if (k) for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; d[i] = d[i] * (1 - k) + 0x6a * k; d[i + 1] = d[i + 1] * (1 - k) + 0x5a * k; d[i + 2] = d[i + 2] * (1 - k) + 0x8a * k; }
+  if (stage >= 3) for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (d[i + 3] && r + g + b < 120 && ((i / 4) / t.w | 0) < t.h * .3 && ((i / 4) / t.w | 0) > t.h * .15) { d[i] = 0xd8; d[i + 1] = 0xa0; d[i + 2] = 0xff; } }
+  cv.getContext('2d')!.putImageData(new ImageData(d, t.w, t.h), 0, 0);
+  u = cv.toDataURL(); cache.set('@figure' + stage, u); return u;
 }
 export const ICON_NAMES = Object.keys(ART);

@@ -10,6 +10,7 @@ import { carryLimit, load, burden, wear, takeOff, eat, slotFor } from '../game/p
 import { drop } from '../game/loot';
 import { onChange } from '../game/state';
 import { icon, figure } from './icons';
+import { sorcery, stageOf, STAGES, powers, POWERS } from '../game/sorcery';
 
 export const SHEET_CSS = `
 :root{--cell:48px;--win:380px;--winfont:14px}
@@ -100,7 +101,7 @@ function draw() {
   let s = `<div class="tabs" role="tablist">${([['gear', 'Equipment'], ['pack', 'Pack'], ['self', 'Skills']] as const).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${n}</button>`).join('')}<button class="x" aria-label="Close">✕</button></div>`;
   if (tab === 'gear') {
     const col = (sls: readonly EquipSlot[]) => `<div class="col">${sls.map(sl => cell(h.equip[sl], `data-slot="${sl}"`, sel.slot === sl, SLOT_NAMES[sl])).join('')}</div>`;
-    s += `<div class="doll">${col(EQUIP_SLOTS.slice(0, 6))}<div class="fig"><img src="${figure()}" alt="You"></div>${col(EQUIP_SLOTS.slice(6))}</div>
+    s += `<div class="doll">${col(EQUIP_SLOTS.slice(0, 6))}<div class="fig"><img src="${figure(stageOf())}" alt="You"></div>${col(EQUIP_SLOTS.slice(6))}</div>
       <div class="sums"><span>Damage <b>${f1(strikeDamage(h))}</b></span><span>Shield <b>${Math.round(blockShare(h) * 100)}%</b></span><span>Protection <b>${f1(protection(h))}</b></span></div>`;
     if (sel.slot) { const sl = sel.slot, want = sl === 'ring1' || sl === 'ring2' ? 'ring' : sl, fits = h.pack.map((it, i) => [it, i] as [Item | null, number]).filter(([it]) => it && def(it).wear === want).sort((a, b) => best(b[0]!) - best(a[0]!));
       s += `<div class="detail"><div class="note">${fits.length ? `In your pack for this (${SLOT_NAMES[sl].toLowerCase()}), best first: tap one to see it, again to wear it` : `Nothing in your pack for this (${SLOT_NAMES[sl].toLowerCase()})`}</div>${fits.length ? `<div class="grid">${fits.map(([it, i]) => cell(it, `data-fit="${i}"`, peekFit === i)).join('')}</div>` : ''}${peekFit >= 0 && h.pack[peekFit] ? describe(h.pack[peekFit]!) : ''}</div>`; }
@@ -122,6 +123,10 @@ function draw() {
       s += `<div class="row"><span>${STAT_NAMES[k]} <b>${h.stats[k]}${bonus ? `<span style="color:#d7a6ff">+${bonus}</span>` : ''}</b> <span class="note">${STAT_NOTES[k]}</span></span>${h.points ? `<button data-raise="${k}" aria-label="Raise ${STAT_NAMES[k]}">+</button>` : ''}</div>`; }
     for (const [g, ks] of SKILL_GROUPS) { s += `<h3>${g}</h3>`;
       for (const k of ks) { const v = h.skills[k]; s += `<div class="row"><span>${k[0].toUpperCase() + k.slice(1)}</span><b>${v.level}</b></div><div class="pg"><i style="width:${pc(v.xp, skillXpToLevel(v.level))}%"></i></div>`; } }
+    { const S = sorcery(), k = stageOf(), ps = powers();
+      if (S.corruption > 0 || ps.length) { s += `<h3>Sorcery</h3><div class="row"><span>${STAGES[k][1]}</span><span class="note">corruption ${Math.round(S.corruption)} of 100: your powers ${Math.round(S.corruption / .6)}% stronger</span></div><div class="pg"><i style="width:${S.corruption.toFixed(0)}%;background:#9a6ad8"></i></div>`;
+        for (const p of ps) { const c = POWERS[p].cost; s += `<div class="note"><b style="color:#d8b8ff">${POWERS[p].name}</b>: ${POWERS[p].does}. Each use: ${c.corruption} corruption${c.hp ? `, ${c.hp} health` : ''}${c.stamina ? `, ${c.stamina} stamina` : ''}${c.hours ? `, ${c.hours} hour` : ''}${POWERS[p].open ? '; it shows' : ''}.</div>`; }
+        for (const pa of S.pacts) s += `<div class="note">A pact with ${esc(pa.patron)}: it feeds on you hour by hour.</div>`; } }
     s += `<h3>Journal</h3><div class="note">${h.found.length} place${h.found.length === 1 ? '' : 's'} found${h.beaten.length ? ` · beaten ${h.beaten.length} time${h.beaten.length > 1 ? 's' : ''}` : ''}. Skills grow as you use them; levels come from fights and finding places.</div>`;
   }
   if (msg) s += `<div class="detail" style="color:#ff9a86">${esc(msg)}</div>`;
