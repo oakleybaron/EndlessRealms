@@ -5,7 +5,7 @@ The director's call (2026-12-04): everything goes into the showcase first; the m
 
 ## What's behind the flags today
 
-- `__ADVENTURE__` (4 files, 19 uses: main.ts, world/chunkgen.ts, render/people.ts, render/warm.ts …): the adventurer
+- `__ADVENTURE__` (4 files, 19 uses: main.ts, app/showcase.ts, world/chunkgen.ts, render/people.ts): the adventurer
   and everything round it: hero UI, fights, loot, lairs and their stamps in chunks, high points, markets, horses,
   journeys, travellers, the sights from afar.
 - `__SHOWCASE__` (14 files, 45 uses): the showcase's look and world changes: the art rules (`render/artrules.ts`
