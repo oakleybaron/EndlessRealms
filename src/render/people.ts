@@ -5,7 +5,8 @@ import {nearSettlements} from '../world/settlements';
 import {puppetsOf,poseAt} from '../world/people';
 import {settlers} from '../game/settlers';
 import {groundAt} from '../world/stream';
-import {personSprite,wolfSprite,lootSprite,propSprite,smokeSprite,banditSprite,PROP_H} from './cpu/sprites';
+import {personSprite,wolfSprite,lootSprite,propSprite,smokeSprite,banditSprite,horseSprite,PROP_H} from './cpu/sprites';
+import {travel,STABLE} from '../game/horse';
 import {creatures} from '../game/combat';
 import {containers} from '../game/loot';
 import type {Tex} from './gl/models';
@@ -21,7 +22,7 @@ declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 /** how tall a person stands, units (a house wall is 2.6) */
 export const PERSON_H=1.75;
 /** a wolf at the shoulder, units */
-export const WOLF_H=.95;
+export const WOLF_H=.95,HORSE_H=2.3;
 /** a sprite's height in today's pixels (a sprite drawn twice, render/cpu/sprites.js, has twice as many: .s = 2), for
  *  the things sized by their pixels (a dead bandit, a wolf lying down, a chest a pixel as big as a wolf's) */
 const pxH=(t:Tex)=>t.h/((t as Tex&{s?:number}).s??1);
@@ -47,6 +48,10 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
       out.push({x:cx,y:cy,z,tex,h:PERSON_H*pxH(tex)/24});continue;}
     const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:0,tex=wolfSprite(view,pose,Math.floor(c.anim*1.6)&1,hurt);
     out.push({x:cx,y:cy,z,tex,h:WOLF_H*pxH(tex)/12});}
+  // your horse, standing where you got down (game/horse.ts; ridden, it's under you: ui/hero.ts draws its neck)
+  if(__ADVENTURE__){const T=travel(),H=T.horse;if(H&&!T.riding){const hx=nearX(H.x,x);if(Math.abs(hx-x)<r&&Math.abs(H.y-y)<r){const z=groundAt(hx,H.y);if(z!==null){
+    const dx=Math.cos(H.yaw),dy=Math.sin(H.yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3,tex=horseSprite(view,0,0,STABLE.COATS[H.coat]);
+    out.push({x:hx,y:H.y,z,tex,h:HORSE_H*pxH(tex)/22});}}}}
   if(__ADVENTURE__)for(const b of fxShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sparks, debris, numbers (render/fx.ts)
   if(__SHOWCASE__&&art.rules)for(const b of sprayShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // spray at the foot of falls (render/spray.ts)
   // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels

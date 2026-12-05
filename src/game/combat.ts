@@ -10,6 +10,8 @@ import { mulberry32 } from '../core/math';
 import { dX } from '../world/shape';
 import { walkAt, wadeAt } from '../world/stream';
 import { nearSettlements } from '../world/settlements';
+import { placeName } from '../world/names';
+import { horseTakes, thrown } from './horse';
 import { treeHit, P } from './player';
 import { hero, maxHp, maxStamina, strikeDamage, blockShare, armourShare, gainXp, useSkill, recover, discover, heroEvents } from './hero';
 import { changed, game } from './state';
@@ -165,7 +167,7 @@ function bitten(c: Creature, t: number): 'dodged' | 'blocked' | 'hit' {
   let dmg = KINDS[c.kind].BITE * (.8 + rng() * .4);
   const blocked = fight.blocking && facing && h.stamina >= MOVES.BLOCK_COST;
   if (blocked) { h.stamina -= MOVES.BLOCK_COST; dmg *= 1 - blockShare(h); useSkill('block', t, 1.5); }
-  dmg = harm(dmg * (1 - armourShare(h))); fight.hurt = .35; fight.since = 0; if (!blocked) fight.combo = 0;
+  dmg = harm(horseTakes(dmg) * (1 - armourShare(h))); fight.hurt = .35; // (on a horse, the horse takes most of it) fight.since = 0; if (!blocked) fight.combo = 0;
   emit({ kind: blocked ? 'block' : 'hurt', c, dmg, dx: -dx / (d || 1), dy: -dy / (d || 1) });
   if (h.hp <= 0) beaten(c);
   return blocked ? 'blocked' : 'hit';
@@ -173,7 +175,7 @@ function bitten(c: Creature, t: number): 'dodged' | 'blocked' | 'hit' {
 /** beaten: you wake in the nearest settlement, at half health, a quarter of your gold gone */
 function beaten(by: Creature) {
   const h = hero(), lost = Math.floor(h.gold * .25); h.gold -= lost; h.hp = maxHp(h) * .5; h.stamina = maxStamina(h);
-  h.beaten.push({ at: game.playTime, by: by.kind, gold: lost }); for (const f of beatenHooks) f(); clearCreatures();
+  h.beaten.push({ at: game.playTime, by: by.kind, gold: lost }); for (const f of beatenHooks) f(); clearCreatures(); thrown();
   for (const r of [400, 1200, 3000]) { const sts = nearSettlements(P.x - r, P.y - r, P.x + r, P.y + r).filter(s => s.tier !== 'farm');
     if (!sts.length) continue; const st = sts.sort((a, b) => Math.hypot(dX(a.x - P.x), a.y - P.y) - Math.hypot(dX(b.x - P.x), b.y - P.y))[0];
     P.x = st.x + 3; P.y = st.y + 3; P.z = walkAt(P.x, P.y) ?? P.z; P.vz = 0; break; }
@@ -205,7 +207,7 @@ export function updateCombat(dt: number, t: number) {
   if (t >= nextLook) { nextLook = t + 1;
     for (const st of nearSettlements(P.x - 60, P.y - 60, P.x + 60, P.y + 60)) if (Math.hypot(dX(st.x - P.x), st.y - P.y) < Math.max(40, (st.ext ?? 80) * .5)) {
       const name = st.tier === 'city' ? (st.city?.type === 'capital' ? 'a capital city' : `a ${st.city?.type ?? 'walled'} city`) : `a ${st.tier}`;
-      if (discover(st.id, st.tier, !!st.city && st.city.type === 'capital', name)) hearRumours(st.x, st.y, st.tier, name.replace(/^a /, 'the ')); } }
+      if (discover(st.id, st.tier, !!st.city && st.city.type === 'capital', `${placeName(st.id, st.tier)}, ${name}`)) hearRumours(st.x, st.y, st.tier, placeName(st.id, st.tier)); } }
   tickLore(t);
   // the wolves
   for (let i = creatures.length - 1; i >= 0; i--) { const c = creatures[i]; if (!c) continue; // (a bite that beats you clears them all)

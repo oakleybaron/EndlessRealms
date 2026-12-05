@@ -1,5 +1,5 @@
 // game/lookouts.ts — the high points in play (world/lookouts.ts): at a tower's foot you can climb it, and from its top
-// climb down again (the button between your thumbs, game's "use": ui/loot.ts); reaching the top of a tower or a hill's
+// climb down again (the use button: game/acts.ts); reaching the top of a tower or a hill's
 // cairn, you look out: the lairs within sight show signs of themselves (question marks on the map, game/lore.ts). How
 // far you see grows with how high you stand over the land round, and with your scouting. A high point you've looked
 // out from is marked on the map (ui/lairs.ts). Rules only.
@@ -11,6 +11,7 @@ import { dX } from '../world/shape';
 import { P } from './player';
 import { lore, lookOut, scoutReach } from './lore';
 import { gainXp } from './hero';
+import { actSource, ACT } from './acts';
 
 /** how near a tower's wall you can climb it; how near a cairn counts as the top; how far you see: a base, and so much
  *  for each unit you stand over the land round; XP for the first look from each */
@@ -37,6 +38,7 @@ export function lookoutAct(): Act | null {
     if (n.d < LOOK.REACH && P.z < n.top - 2) return { o: n.o, act: 'climb', label: `Climb ${the(n.o)}` }; }
   return null;
 }
+actSource(ACT.LOOKOUT, () => { const a = lookoutAct(); return a && { label: a.label, run: () => doLookout(a) }; });
 /** do it: up onto the top (and look out), or down to its door */
 export function doLookout(a: Act) {
   const n = near().find(n => n.o.id === a.o.id); if (!n) return;

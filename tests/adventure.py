@@ -14,6 +14,8 @@ python3 tests/adventure.py dist/showcase.html
   (saved); a camp's bandits likewise, with their stash
 - high points: the use button climbs a watchtower from its foot; on top you look out (told, and the high point marked)
   and it climbs down again
+- trade and travel: in a place the button trades (selling pays, buying costs); the stable hires a horse that you ride
+  (quicker) and give back for the deposit; a tap on the map plans a journey, and walking it brings you there
 - feel: hit-stop on a heavy cut, a buffered cut, a short hop when the jump is let go early, sound on a touch
 - a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
   sheet, View the map, A on the map drops in
@@ -266,6 +268,44 @@ with sync_playwright() as p:
     for _ in range(10): J("()=>window.__realm.step(1/30)")
     z = J("()=>window.__realm.P.z")
     check(abs(z - T["h"]) < 1.5, f"R takes you down to its door ({z - T['h']:.1f} over its foot)")
+    # 6c. trade, the horse and travel (game/market.ts, game/horse.ts, game/journey.ts): in a place the use button trades;
+    #     selling pays, buying costs; the stable hires a horse that you ride (quicker) and give back for the deposit; a
+    #     tap on the map plans a journey, and walking it brings you there in first person
+    go("A city's market"); J("()=>{window.__pause=false;window.__realm.adventure.hero.gold=300}"); pg.wait_for_timeout(400)
+    label = J("()=>document.getElementById('lootPrompt').textContent")
+    check(label.startswith("Trade in "), f"in a place the button trades ({label!r})")
+    pg.locator("#lootPrompt").click(); pg.wait_for_timeout(200)
+    check(J("()=>!document.getElementById('marketWin').hidden"), "and opens its market")
+    g0 = J("()=>window.__realm.adventure.hero.gold"); cells = pg.locator("#marketWin .grid button:has(img)")
+    cells.first.click(); cells.first.click(); g1 = J("()=>window.__realm.adventure.hero.gold")
+    check(g1 > g0, f"selling pays ({g0} → {g1})")
+    pg.locator("#marketWin [data-tab=buy]").click(); cells.first.click(); cells.first.click(); g2 = J("()=>window.__realm.adventure.hero.gold")
+    check(g2 < g1, f"buying costs ({g1} → {g2})")
+    pg.locator("#marketWin [data-tab=stable]").click(); pg.locator("#marketWin [data-act=hire]").click()
+    check(J("()=>!!window.__realm.adventure.travel.horse?.hired"), "the stable hires out a horse")
+    pg.locator("#marketWin [data-close]").click()
+    J("()=>{const r=window.__realm,H=r.adventure.travel.horse,P=r.P;P.x=H.x+1.5;P.y=H.y;P.yaw=Math.PI}"); pg.wait_for_timeout(300)
+    label = J("()=>document.getElementById('lootPrompt').textContent")
+    check(label == "Ride the hired horse", f"by it the button rides it ({label!r})")
+    pg.locator("#lootPrompt").click(); pg.wait_for_timeout(300)
+    check(J("()=>window.__realm.adventure.travel.riding&&window.__realm.P.pace>=1.8"), f"riding is quicker (pace {J('()=>window.__realm.P.pace')})")
+    pg.locator("#lootPrompt").click(); pg.wait_for_timeout(300)
+    check(not J("()=>window.__realm.adventure.travel.riding"), "and the button gets you down")
+    g3 = J("()=>window.__realm.adventure.hero.gold"); pg.locator("#lootPrompt").click(); pg.wait_for_timeout(200)
+    pg.locator("#marketWin [data-tab=stable]").click(); pg.locator("#marketWin [data-act=back]").click()
+    check(J("()=>window.__realm.adventure.travel.horse")is None and J("()=>window.__realm.adventure.hero.gold") == g3 + 40, "given back, the deposit comes back")
+    pg.locator("#marketWin [data-close]").click()
+    J("()=>{window.__realm.adventure.creatures.length=0;const r=window.__realm;r.enterMap();r.MC.x=r.P.x+300;r.MC.y=r.P.y}"); pg.wait_for_timeout(600)
+    J("()=>{const r=window.__realm;r.MC.x=r.P.x+300;r.MC.y=r.P.y}"); pg.wait_for_timeout(200)
+    box = pg.locator("#view").bounding_box(); pg.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2); pg.wait_for_timeout(1200)
+    check(pg.locator("#travelWin [data-pace=walk]").count() == 1, f"a tap on the map plans a journey ({J('()=>document.getElementById(\'travelWin\').innerText')[:80]!r})")
+    x0 = J("()=>window.__realm.P.x"); pg.locator("#travelWin [data-pace=walk]").click()
+    for _ in range(30):
+        pg.wait_for_timeout(500)
+        if J("()=>window.__realm.mode") == "fpv": break
+    d = J("()=>window.__realm.P.x") - x0
+    check(J("()=>window.__realm.mode") == "fpv" and (d > 250 or J("()=>window.__realm.adventure.creatures.length") > 0), f"walking it brings you there, or trouble finds you on the way ({d:.0f} along)")
+    J("()=>{window.__pause=true;window.__realm.adventure.creatures.length=0}")
     pg.locator("#views button").nth(J("([n])=>window.__realm.showcase.views.findIndex(v=>v.name===n)", "A first fight")).click()
     J("()=>{window.__pause=false}"); J("()=>{window.__realm.enterMap && 0}")
 

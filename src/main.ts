@@ -58,6 +58,10 @@ import {W,H} from './render/cpu/display';
 import {updateCombat,spawnPack,creatures,fight} from './game/combat';
 import {tickLairs} from './game/lairlife';
 import {tickLookouts} from './game/lookouts';
+import {tickHorse,travel} from './game/horse';
+import {tickPace} from './game/ground';
+import {initTravelUI,travelTick} from './ui/travel';
+import './game/market';
 import {hero} from './game/hero';
 import {containers,rolled,addContainer} from './game/loot';
 import {lairsNear,lairLayout} from './world/lairs';
@@ -149,8 +153,8 @@ function frame(now:number){
  *  same at 30, 60 or 120 frames a second; hit-stop holds you and the fight a few frames. fixed: tests step it by hand */
 const FIGHT_STEP=1/60;let fightAcc=0;
 function adventureFrame(dt:number,fixed:boolean){
-  pollPad(dt);if(app.mode==='map'){updateMap(dt);return;}
-  const held=feel.stop>0;tickFx(dt);if(!held)updateFPV(dt);
+  pollPad(dt);travelTick(dt);if(app.mode==='map'){updateMap(dt);return;}
+  const held=feel.stop>0;tickFx(dt);tickPace(clock.time);if(!held)updateFPV(dt);tickHorse();
   if(fixed){updateCombat(dt,clock.time);feel.alpha=1;}
   else if(!held){fightAcc=Math.min(fightAcc+dt,.1);while(fightAcc>=FIGHT_STEP){fightAcc-=FIGHT_STEP;updateCombat(FIGHT_STEP,clock.time);}feel.alpha=fightAcc/FIGHT_STEP;}
   tickLairs(clock.time);tickLookouts();
@@ -184,7 +188,7 @@ async function boot(){
   startWorld(session.seed,session.shape);
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
-  if(__ADVENTURE__){initHeroUI();initLairUI();initSound();}
+  if(__ADVENTURE__){initHeroUI();initLairUI();initTravelUI();initSound();}
   changed('loaded'); // UI picks up the loaded state; also syncs the world edits // the player's buildings and roads, before any chunk is generated
   buildClouds();setRenderer(wantRenderer);atlasAvailable();zoomHooks.farther=openAtlas;
   // 2. where to start: the saved view, else above a stretch of coast
@@ -209,7 +213,7 @@ async function boot(){
     step(dt:number){clock.time+=dt;keepInLap();if(__ADVENTURE__)adventureFrame(dt,true);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);},
     get quality(){return{tier,...TIERS[tier]};},get sound(){return soundState();},feel,
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
-    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();}},gen:genChunk,height,
+    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();},get travel(){return travel();}},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */

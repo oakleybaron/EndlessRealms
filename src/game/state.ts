@@ -37,6 +37,10 @@ export interface GameState {
   hero?: unknown;
   /** what you know of the lairs (game/lore.ts Lore) */
   lairs?: unknown;
+  /** your horse, what you owe stables, what places think of you (game/horse.ts Travel) */
+  travel?: unknown;
+  /** the clock (world/daytime.ts): days gone by and the hour, written when saving */
+  time?: { day: number; hour: number };
 }
 
 export function newGameState(seed: number): GameState {

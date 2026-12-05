@@ -582,6 +582,27 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   (game/lore.ts: a pending rumour with its own words) over `LOOK.SIGHT + over × LOOK.PER + scoutReach()`, and the
   first time XP and `lore().looked` (saved), which ui/lairs.ts marks on the map.
 
+## Trade, horses and travel (showcase only, behind `__ADVENTURE__`)
+
+- **The use button** (`game/acts.ts`): parts of the game register a source of what can be done where you stand
+  (`actSource(rank, f)`: horse 1, high points 2, market 3); ui/loot.ts asks `actHere()` when there's nothing to search.
+- **Markets** (`game/market.ts`): `placeHere()` (the settlement you stand in, as a `Place` with its name from
+  world/names.ts `placeName`), `wares(p)` (stock rolled from the place and `daytime.day`, today's purchases kept per
+  session), `sellPrice`/`buyPrice` (MARKET shares, haggling, the place's goodwill), `sell`, `buy`. ui/market.ts is the
+  window (Sell, Buy, Stable, Carts), opened through `marketHooks.open`.
+- **Horses** (`game/horse.ts`, saved as `game.travel`: the horse, riding, `owed`, `goodwill` by place id): `hire`,
+  `buyHorse`, `giveBack`, `payOwed`, the ride/get-down act, `horseTakes` (game/combat.ts calls it for every bite),
+  `thrown` (beaten), `tickHorse` (follows you, sets `P.eyeUp`; left behind or overdue → `lose`). Drawn by
+  render/people.ts (`horseSprite`, render/cpu/twice.ts `horseTwice`), its neck under you by ui/hero.ts `drawMount`.
+- **Ground** (`game/ground.ts`): `groundKind(x, y)` from the chunk square's side code (2 road, 4 snow, 3 sand), the
+  trees round you and the terrain's marsh; `tickPace` sets `P.pace` (game/player.js multiplies its speed).
+- **Journeys** (`game/journey.ts`): `lairsAlong` (budgeted), `plan` (hours, trouble by day and night, from
+  `stepRisk` over stretches of `JOURNEY.STEP`), `overLand`, `setOff`, `tickJourney` (on the map: moves `P`, advances
+  the clock, rolls trouble per stretch: `trouble` spawns wolves or bandits and drops you in), `halt`; carts:
+  `passages(p)` (world/roads.ts `linksOf` from the place's anchor) and `takePassage`. ui/travel.ts: the map-tap panel
+  (wraps `mapHooks.tap` after ui/lairs.ts), the bar, the camera following, `journeyHooks.arrive` → `enterFPV`.
+- **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.
+
 ## People
 
 - **Puppets, not agents** (`world/people.ts`): a person is a route (door → destination, flat x,y pairs), what

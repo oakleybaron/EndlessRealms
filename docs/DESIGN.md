@@ -576,6 +576,31 @@ landmarks, a varied horizon, mechanics that interact, stories told by the world)
 - **Showcase:** views "A watchtower", "From the watchtower", "A hilltop cairn", "A ruined tower", "A shrine",
   "A barrow", "A goblin warren"; the map's All lairs switch also shows every high point (faded where you haven't been).
 
+## Decisions: trade, horses, ground and travel (2026-12-04, showcase first; the director: "make it exist, then make it good")
+
+Numbers are first guesses, in one table each (game/market.ts MARKET, game/horse.ts STABLE, game/ground.ts GROUND,
+game/journey.ts JOURNEY), to be tuned in play.
+- **Every place has a market** (the use button anywhere in it). Its merchant buys anything, paying a share of its
+  worth by the place's size (a farm 30%, a city 50%), and sells what a place that size would have (bread and a belt on
+  a farm; arms, shields and mail in a town; finer grades in a city); new stock each day. Haggling (skill, wits) moves
+  both prices your way, up to a quarter, and grows as you trade. **Places have names** now (Lynchester, Penby).
+- **Horses at a town's or a city's stable:** hire one (40 gold deposit and 5 a day, paid a day ahead; back at any
+  stable for the deposit, less days overdue) or buy one (150; the stable gives 60 for it). Riding is about twice as
+  quick, you sit higher, and a bite mostly finds the horse. Get down and it stands where you left it.
+- **Losing a hired horse** (killed under you, left far off for half a day, or kept three days past its day): the
+  deposit's gone, you owe that stable the rest of its price (110), and that town's prices are a quarter worse until you
+  pay (paying back mends most of it). A horse of your own is simply gone. *(The first piece of standing with a place.)*
+- **Ground that matters:** roads quicker (a horse most of all), woods, snow, sand and marsh slower (a horse slowest in
+  woods and marsh).
+- **Travel on the map:** tap a place on the map for its paces (walk or hurry; ride or gallop with your horse), the
+  time each takes and the chance of trouble on the way by day and by night; the marker crosses the map with the clock
+  running (a game hour about two-thirds of a second). Trouble is likelier the faster you go, by night, and near the
+  lairs along the way (known to you or not); it drops you in first person with what found you (a den's wolves, a
+  camp's bandits; else wolves by night, highwaymen by day). No crossing the sea on foot.
+- **Carts:** from a place's market to the places its roads run to, a fare by the distance; slower than riding hard,
+  and much safer. *Ships come next (ports need a list of their own).*
+- **The clock is saved** with the game.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

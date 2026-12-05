@@ -15,6 +15,8 @@ import { soundOn, setSound } from '../audio/sound';
 import { hero, heroEvents, maxHp, maxStamina, xpToLevel } from '../game/hero';
 import { SHEET_CSS, initSheet, toggleSheet, sheetOpen } from './sheet';
 import { LOOT_CSS, initLoot, lootTick, search, close as closeLoot, lootOpen } from './loot';
+import { MARKET_CSS, initMarket, marketTick, close as closeMarket, marketOpen } from './market';
+import { travel, STABLE } from '../game/horse';
 import { fight, strike, setBlock, dodge, inFight, MOVES, fightEvents, creatures, KINDS } from '../game/combat';
 import { onChange } from '../game/state';
 
@@ -44,7 +46,7 @@ body.fpv.adventure #hint{top:180px}body.showcase.fpv.adventure #hint{top:230px}
 body:not(.fpv) .edge{display:none}
 #weapon{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:5;display:none}
 body.fpv.adventure #weapon{display:block}
-` + SHEET_CSS + LOOT_CSS;
+` + SHEET_CSS + LOOT_CSS + MARKET_CSS;
 
 let bars: HTMLElement, sheet: HTMLElement, feed: HTMLElement, btn: HTMLButtonElement, combo: HTMLElement, cv: HTMLCanvasElement, cx: CanvasRenderingContext2D;
 const edges: Record<'L' | 'R' | 'B' | 'F', HTMLElement> = {} as never, hurtAt: Record<string, number> = { L: 0, R: 0, B: 0, F: 0 };
@@ -57,6 +59,7 @@ export function initHeroUI() {
   btn = hud.querySelector('#heroBtn')!; bars = hud.querySelector('#heroBars')!;
   sheet = el(`<div id="heroSheet" class="px" role="dialog" aria-label="Your adventurer" hidden></div>`); initSheet(sheet);
   initLoot(el(`<button id="lootPrompt" class="px"></button>`) as HTMLButtonElement, el(`<div id="lootWin" class="px" role="dialog" aria-label="Searching" hidden></div>`));
+  initMarket(el(`<div id="marketWin" class="px" role="dialog" aria-label="Market" hidden></div>`));
   feed = el(`<div id="heroFeed" class="px" aria-live="polite"></div>`);
   for (const k of ['L', 'R', 'B', 'F'] as const) edges[k] = el(`<div class="edge" id="edge${k}"></div>`);
   combo = el(`<div id="combo" class="px" aria-hidden="true"></div>`);
@@ -102,7 +105,7 @@ export function heroTick(dt: number) {
   if (app.mode !== 'fpv') { lowHealth(1); return; }
   const h = hero(), q = (n: string, v: number) => (fills[n] ??= bars.querySelector(n + ' i') as HTMLElement).style.width = Math.max(0, Math.min(100, v * 100)).toFixed(1) + '%';
   q('.hp', h.hp / maxHp(h)); q('.st', h.stamina / maxStamina(h)); q('.xp', h.xp / xpToLevel(h.level));
-  lootTick(); edgesTick(); lowHealth(h.hp / maxHp(h));
+  lootTick(); marketTick(); edgesTick(); lowHealth(h.hp / maxHp(h));
   combo.textContent = fight.combo >= 2 ? `×${fight.combo}` : ''; combo.style.opacity = fight.combo >= 2 && fight.comboT < 2 ? '1' : '0'; combo.classList.toggle('hot', fight.combo >= 3);
   shown += ((inFight() || fight.swing > 0 || fight.blocking ? 1 : 0) - shown) * Math.min(1, dt * 6);
   drawArms();
@@ -113,7 +116,7 @@ const px = (x: number, y: number, w: number, h: number, c: string) => { cx.fillS
 function drawArms() {
   const u = Math.max(2, Math.round(Math.min(innerWidth, innerHeight) / 100)), W = Math.ceil(innerWidth / u), H = Math.ceil(innerHeight / u);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  const low = (1 - shown) * 40; cx.clearRect(0, 0, W, H); if (shown < .02) return;
+  const low = (1 - shown) * 40; cx.clearRect(0, 0, W, H); drawMount(W, H); if (shown < .02) return;
   // shield: a round wooden one with an iron rim and boss, brought up in front while blocking
   const sx = fight.blocking ? W * .42 : W * .12, sy = fight.blocking ? H * .6 : H + 3;
   for (let y = -13; y <= 13; y++) for (let x = -13; x <= 13; x++) { const d = Math.hypot(x, y); if (d > 13) continue;
@@ -131,11 +134,18 @@ function drawArms() {
   px(hx - 3, hy - 3, 6, 6, '#d9a878'); // the hand
 }
 
+/** on a horse: its neck and mane rising from the bottom of the view, its ears, nodding with its stride */
+function drawMount(W: number, H: number) {
+  const T = travel(); if (!T.riding || !T.horse) return; const coat = STABLE.COATS[T.horse.coat], hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+  const c0 = hex(coat), c1 = hex(((coat >> 1) & 0x7f7f7f)), c2 = hex(Math.min(0xffffff, coat + 0x181410)), nod = Math.round(Math.sin(P.bob) * 1.5 * P.bobA), cxm = Math.round(W / 2);
+  for (let y = 0; y < 26; y++) { const w = 7 + y * .55, x0 = cxm - w / 2; px(x0, H - 26 + y + nod, w, 1, y % 5 === 0 ? c2 : c0); px(x0 + w * .3, H - 26 + y + nod, 2, 1, c1); } // the neck, the mane down its middle
+  for (const s of [-1, 1]) { px(cxm + s * 4 - 1, H - 31 + nod, 3, 5, c0); px(cxm + s * 4, H - 33 + nod, 1, 2, c1); } // the ears
+}
 // ── controls: gestures and mouse buttons through input.js; keys here
 function initGestures() {
   const fpv = () => app.mode === 'fpv';
   Object.assign(fpvHooks, { armed: inFight, tap: strike, hold: setBlock, flick: dodge, sheet: () => toggleSheet(), use: search,
-    cancel: () => { if (lootOpen()) { closeLoot(); return true; } if (sheetOpen()) { toggleSheet(false); return true; } return false; },
+    cancel: () => { if (lootOpen()) { closeLoot(); return true; } if (marketOpen()) { closeMarket(); return true; } if (sheetOpen()) { toggleSheet(false); return true; } return false; },
     button: (b: number, down: boolean) => { if (b === 0 && down) strike(); else if (b === 2) setBlock(down); } });
   addEventListener('keydown', e => { if (!fpv() || e.repeat) return;
     if (e.code === 'KeyQ') dodge(-1); else if (e.code === 'KeyE') dodge(1); else if (e.code === 'KeyC') dodge(0); else if (e.code === 'KeyF') strike(); else if (e.code === 'KeyV') setBlock(true);

@@ -16,7 +16,10 @@ export const P={x:0,y:0,z:0,vz:0,ground:true,fly:false,bob:0,bobA:0,dip:0,yaw:0,
    *  out; the jump button held; this jump already cut short */
   feel:false,vx:0,vy:0,airT:0,jumpBuf:0,jumpHeld:false,cut:false,
   /** running this frame (a sleeping camp hears it: game/combat.ts NIGHT) */
-  running:false};
+  running:false,
+  /** the adventure's pace (the ground under you and your horse: game/ground.ts) and how much higher your eye is (on
+   *  a horse: game/horse.ts) */
+  pace:1,eyeUp:0};
 /** smoother movement (adventure build, P.feel): you speed up from a standstill and slow to a stop over a moment
  *  (ACCEL, DECEL), so turning has a little weight; a jump still works a moment after you step off an edge (COYOTE);
  *  one pressed just before you land comes out as you land (JUMP_BUF); letting go early makes a short hop (JUMP_CUT) */
@@ -38,7 +41,7 @@ export function updateFPV(dt){
   if(fpvCtl.joy){const jx=clamp((fpvCtl.joy.x-fpvCtl.joy.x0)/44,-1,1),jy=clamp((fpvCtl.joy.y-fpvCtl.joy.y0)/44,-1,1);if(Math.hypot(jx,jy)>.15){fwd-=jy;strafe+=jx;}}
   fwd+=fpvCtl.pad.fwd;strafe+=fpvCtl.pad.strafe;if(P.guard&&fwd<0)fwd*=BACK;
   P.yaw+=turn*1.8*dt;
-  const run=(keys.has('ShiftLeft')||keys.has('ShiftRight')||fpvCtl.pad.run)&&P.burden<1;P.running=run;
+  const run=(keys.has('ShiftLeft')||keys.has('ShiftRight')||fpvCtl.pad.run)&&(P.burden<1||P.eyeUp>0); // (a horse carries the load)P.running=run;
   const fx=Math.cos(P.yaw),fy=Math.sin(P.yaw),rx=-fy,ry=fx;
   let mx=fx*fwd+rx*strafe,my=fy*fwd+ry*strafe;const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml;}
   if(P.fly){
@@ -46,7 +49,7 @@ export function updateFPV(dt){
     P.z+=vert*sp*.7*dt;const g=groundAt(P.x,P.y);if(g!==null&&P.z<g+.3)P.z=g+.3;P.bobA+=(0-P.bobA)*Math.min(1,dt*6);
   }else{
     // wading: slower in water above the knee, slower still above the waist (fresh water: you walk on the bed)
-    const wd=wadeAt(P.x,P.y),sp=(run?RUN:WALK)*(wd>.6?.55:wd>.25?.8:1)*(P.burden>1?.6:1),step=Math.hypot(mx,my)*sp*dt;
+    const wd=wadeAt(P.x,P.y),sp=(run?RUN:WALK)*(wd>.6?.55:wd>.25?.8:1)*(P.burden>1&&!P.eyeUp?.6:1)*P.pace,step=Math.hypot(mx,my)*sp*dt;
     const tryAxis=(nx,ny)=>{const g=walkAt(nx,ny);if(g===null)return false;if(g-P.z>.7&&P.ground)return false;if(g-P.z>.15&&!P.ground&&P.z<g)return false;return!treeHit(nx,ny);};
     let moved=0;
     if(P.feel){ // velocity eases toward where you steer (MOVE), and stops at what you walk into
@@ -67,5 +70,5 @@ export function updateFPV(dt){
   }
   P.dip+=(0-P.dip)*Math.min(1,dt*6);
   const b=P.bobA,bz=Math.abs(Math.sin(P.bob))*.07*b-.035*b,sw=Math.sin(P.bob)*.045*b;
-  cam.x=P.x+rx*sw;cam.y=P.y+ry*sw;cam.z=P.z+EYE+bz-P.dip;cam.yaw=P.yaw;cam.pitch=P.pitch+Math.sin(P.bob*2)*.004*b;cam.closeView=null;
+  cam.x=P.x+rx*sw;cam.y=P.y+ry*sw;cam.z=P.z+EYE+P.eyeUp+bz-P.dip;cam.yaw=P.yaw;cam.pitch=P.pitch+Math.sin(P.bob*2)*.004*b;cam.closeView=null;
 }

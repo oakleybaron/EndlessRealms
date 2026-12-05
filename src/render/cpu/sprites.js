@@ -4,7 +4,7 @@ import {TAU,mulberry32} from '../../core/math';
 import {h32} from '../../core/noise';
 import {art} from '../artrules';
 import {treeRiver,halve} from './trees';
-import {personTwice,banditTwice,wolfTwice,plantTwice,tuftTwice,hedgeTwice,lootTwice,propTwice,puffTwice,flameTwice} from './twice';
+import {personTwice,banditTwice,wolfTwice,plantTwice,tuftTwice,hedgeTwice,lootTwice,propTwice,puffTwice,flameTwice,horseTwice} from './twice';
 import {FLAME} from '../models/settlement';
 
 // ── by the art rules (render/artrules.ts; the showcase) every sprite here is drawn twice (render/cpu/trees.ts,
@@ -161,6 +161,8 @@ function outlineIn(b,w,h){const src=b.slice();
 // behind (1). pose: 0 trotting (frame 0/1), 1 crouched to lunge, 2 lunging, 3 lying dead; hurt: 2 white (the first
 // frames of a hit), 1 pale
 export const FUR=0x7a7266,FUR_D=0x4e4840,FUR_L=0xa8a090,EYE=0xe0c040,NOSE=0x2a2622;
+/** a horse (game/horse.ts): drawn only by the art rules (there's no old one), whatever the switch says */
+export function horseSprite(view,pose,frame,coat){return twice(`h${view},${pose},${frame},${coat}`,()=>horseTwice(view,pose,frame,coat));}
 export function wolfSprite(view,pose,frame,hurt){
   if(art.rules){const tw=twice(`w${view},${pose},${frame},${hurt===true?1:hurt||0}`,()=>wolfTwice(view,pose,frame,hurt===true?1:hurt||0),1);if(tw)return tw;}
 

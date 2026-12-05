@@ -210,6 +210,42 @@ export function wolfTwice(view: number, pose: number, frame: number, hurt = 0): 
   return rig(24, 24, P, pix, { tint });
 }
 
+// ── a horse (game/horse.ts; render/cpu/sprites.js horseSprite): 56×44 from the side (facing right), 28×44 from the
+// front or behind; standing (pose 0) or walking (pose 1, two frames); its coat's colour, the mane, tail and lower legs
+// darker, the hooves near black
+const HOOF = 0x2a2420, HEYE = 0x120e0c;
+export function horseTwice(view: number, pose: number, frame: number, coat: number): Spr {
+  if (view === 3) return flip(horseTwice(2, pose, frame, coat));
+  const C = r5(coat), D = r5(mix(coat, 0x1a1410, .55)), H = r5(HOOF), P: Part[] = [], pix: [number, number, number][] = [];
+  const lower = (_x: number, y: number) => y > 33 ? D : undefined, M = { line: false };
+  if (view === 2) {
+    // the body's masses run into each other: haunch, barrel, chest; the neck up to the head held high
+    P.push(ell(15, 19, 7.2, 7.4, C, 3, M)); P.push(ell(26, 20.5, 12.5, 6.8, C, 3.1, M)); P.push(ell(37, 19.5, 6.4, 7.4, C, 3.3, M));
+    P.push(cap(39, 16, 45, 7, 4.6, 3, C, 3.6, M)); P.push(cap(45.5, 6, 52, 11.5, 3.2, 2.1, C, 4));
+    P.push(cap(36.5, 13.5, 43.5, 3.5, 1.5, 1.1, D, 3.9)); P.push(cap(44.6, 3.6, 45, .8, 1, .4, D, 4.2)); // the mane, an ear
+    pix.push([48, 7, HEYE], [52, 12, NOSE]);
+    P.push(cap(9.5, 15, 6.5, 29 + (pose ? frame * 1.5 : 0), 1.9, 2.6, D, 2.4)); // the tail
+    // legs: the near pair over the far pair (darker); walking, a pair swings
+    const leg = (x0: number, x1: number, z: number, t: number, lift: number) => { P.push(cap(x0, 24, x1, 40 - lift, 1.9, 1.2, C, z, { tone: t, over: lower }));
+      P.push(face(x1 - 1.4, 40 - lift, x1 + 1.6, 42.5 - lift, H, z + .1, [0, 0, 1], { tone: t })); };
+    const sw = pose ? (frame ? 2.2 : -2.2) : 0;
+    leg(36, 36 + sw, 4, 0, pose && frame ? 1.5 : 0); leg(38.5, 38.5 - sw, 2, -.1, pose && !frame ? 1.5 : 0);
+    leg(16, 15 - sw, 4, 0, pose && !frame ? 1.5 : 0); leg(18.5, 18 + sw, 2, -.1, pose && frame ? 1.5 : 0);
+    return rig(56, 44, P, pix); }
+  if (view === 0) { // from the front: the head toward you, ears up, the chest, forelegs
+    P.push(ell(14, 22, 7.4, 7, C, 2, M)); P.push(cap(14, 18, 14, 9, 4.4, 3.4, C, 3, M));
+    P.push(cap(14, 8, 14, 17, 3.2, 2.4, C, 4)); P.push(ell(14, 17.5, 2.6, 1.8, D, 4.2));
+    for (const s of [-1, 1]) P.push(cap(14 + s * 2.4, 4.6, 14 + s * 3, 1.2, 1.1, .4, D, 4.3));
+    pix.push([11, 10, HEYE], [17, 10, HEYE], [13, 18, NOSE], [15, 18, NOSE]);
+    for (const [x, l] of [[10.5, pose && frame ? 1.5 : 0], [17.5, pose && !frame ? 1.5 : 0]]) { P.push(cap(x, 26, x, 40 - l, 1.9, 1.3, C, 3, { over: lower })); P.push(face(x - 1.6, 40 - l, x + 1.6, 42.5 - l, H, 3.1)); }
+    return rig(28, 44, P, pix); }
+  // from behind: the haunches, the tail between them, hind legs, the ears over the top
+  P.push(cap(14, 12, 14, 4, 3.4, 2.6, C, 1, M)); for (const s of [-1, 1]) P.push(cap(14 + s * 2.2, 3, 14 + s * 2.6, .6, 1, .4, D, 1.2));
+  P.push(ell(14, 20, 8, 7.6, C, 3, M)); P.push(cap(14, 15, 14 + (pose ? (frame ? 1 : -1) : 0), 31, 1.8, 2.4, D, 4));
+  for (const [x, l] of [[10, pose && !frame ? 1.5 : 0], [18, pose && frame ? 1.5 : 0]]) { P.push(cap(x, 25, x, 40 - l, 2, 1.3, C, 3, { over: lower })); P.push(face(x - 1.6, 40 - l, x + 1.6, 42.5 - l, H, 3.1)); }
+  return rig(28, 44, P, pix);
+}
+
 // ── plants by the water (render/cpu/sprites.js plantSprite, 12×26 and 12×6): reeds 24×52, cattails, stones 24×12
 const REEDS = [0x6f7f3a, 0x58682e, 0x8f9a52].map(r5), TIP = r5(0xb2a868), HEAD = r5(0x6b4a2a), STONE = [0x8a8d88, 0x75776f, 0xa6a69c].map(r5);
 export function plantTwice(kind: number, variant: number): Spr {
