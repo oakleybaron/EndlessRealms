@@ -7,7 +7,7 @@ import {settlers} from '../game/settlers';
 import {groundAt} from '../world/stream';
 import {personSprite,wolfSprite,lootSprite,propSprite,smokeSprite,banditSprite,horseSprite,PROP_H} from './cpu/sprites';
 import {travel,STABLE} from '../game/horse';
-import {creatures} from '../game/combat';
+import {creatures,asleep,KINDS} from '../game/combat';
 import {containers} from '../game/loot';
 import type {Tex} from './gl/models';
 import {nearX} from '../world/shape';
@@ -23,6 +23,8 @@ declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 export const PERSON_H=1.75;
 /** a wolf at the shoulder, units */
 export const WOLF_H=.95,HORSE_H=2.3;
+/** the people-shaped creatures' looks (render/cpu/twice.ts lookOf): a bandit's own, goblins', cultists', the dead's */
+const LOOKS:Record<string,number>={bandit:0,goblin:2e6,cultist:3e6,dead:4e6};
 /** a sprite's height in today's pixels (a sprite drawn twice, render/cpu/sprites.js, has twice as many: .s = 2), for
  *  the things sized by their pixels (a dead bandit, a wolf lying down, a chest a pixel as big as a wolf's) */
 const pxH=(t:Tex)=>t.h/((t as Tex&{s?:number}).s??1);
@@ -43,9 +45,9 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
   for(const c of creatures){const al=feel.alpha,lx=c.px===undefined?c.x:c.px+(c.x-c.px)*al,ly=c.py===undefined?c.y:c.py+(c.y-c.py)*al; // (between fight steps)
     const cx=nearX(lx,x),cy=ly;if(Math.abs(cx-x)>r||Math.abs(cy-y)>r)continue;const z=groundAt(cx,cy);if(z===null)continue;const hurt=c.hurt<.05?2:c.hurt<.15?1:0;
     const dx=Math.cos(c.yaw),dy=Math.sin(c.yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
-    if(c.kind==='bandit'){const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:c.state==='rest'?(__SHOWCASE__&&isNight()?3:4):0, // (by night a camp sleeps, lying round the fire)
-      tex=banditSprite(c.look??0,view,pose,Math.floor(c.anim*1.4)&1,hurt);
-      out.push({x:cx,y:cy,z,tex,h:PERSON_H*pxH(tex)/24});continue;}
+    if(c.kind!=='wolf'){const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:c.state==='rest'?(asleep(c)?3:4):0, // (asleep: lying down)
+      tex=banditSprite(LOOKS[c.kind]+(c.look??c.id),view,pose,Math.floor(c.anim*1.4)&1,hurt);
+      out.push({x:cx,y:cy,z,tex,h:KINDS[c.kind].TALL*pxH(tex)/24});continue;}
     const pose=c.state==='dead'?3:c.state==='windup'?1:c.state==='lunge'?2:0,tex=wolfSprite(view,pose,Math.floor(c.anim*1.6)&1,hurt);
     out.push({x:cx,y:cy,z,tex,h:WOLF_H*pxH(tex)/12});}
   // your horse, standing where you got down (game/horse.ts; ridden, it's under you: ui/hero.ts draws its neck)

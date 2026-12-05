@@ -69,8 +69,14 @@ const r5 = (c: number) => ramp5(c);
 // act 0 walking, 1 standing, 2 hoeing, 3 hammering; frame 0/1. look: skin, hair (and its length), tunic, legs or a
 // long dress; cold: a hooded cloak. extra: parts and pixels to add (a bandit's sword and mask)
 export interface Look { sk: number; hr: number; tu: number; lg: number; dress: boolean; cl: number; long: boolean }
+/** the people-shaped creatures (game/combat.ts; render/people.ts adds these to their looks): goblins (green-grey
+ *  skin, rags, small: drawn shorter), cultists (deep red or black robes, hooded), the dead (bone, grave rags) */
+const GOB_SKIN = [0x7a8a4a, 0x6a7a52, 0x8a8a5a], RAGS = [0x5a4a32, 0x4a4030, 0x6a5a3a], ROBE = [0x6a1e1e, 0x2a2026, 0x4a1a2a], BONE = 0xd6ceb6, GRAVE = [0x4a4a44, 0x3e3a34, 0x5a5448];
 export function lookOf(look: number): Look {
-  const q = (k: number) => h32(look, k, 97);
+  const q = (k: number) => h32(look, k, 97), kind = Math.floor(look / 1e6), pick = (a: number[], k: number) => a[Math.floor(q(k) * a.length)];
+  if (kind === 2) return { sk: pick(GOB_SKIN, 1), hr: 0x2a2a1a, tu: pick(RAGS, 2), lg: pick(RAGS, 3), dress: false, cl: pick(RAGS, 4), long: false };
+  if (kind === 3) { const r = pick(ROBE, 2); return { sk: SKIN[Math.floor(q(1) * 2)], hr: 0x2a2a2a, tu: r, lg: r, dress: true, cl: mix(r, 0x000000, .25), long: false }; }
+  if (kind === 4) return { sk: BONE, hr: BONE, tu: pick(GRAVE, 2), lg: BONE, dress: false, cl: pick(GRAVE, 4), long: false };
   return { sk: SKIN[(q(1) * 4) | 0], hr: HAIR[(q(2) * 6) | 0], tu: TUNIC[(q(3) * 8) | 0], lg: LEGS[(q(4) * 4) | 0], dress: q(5) < .4, cl: CLOAK[(q(6) * 4) | 0], long: q(5) < .4 ? q(7) < .7 : q(7) < .15 };
 }
 const DARK_EYE = 0x2e221a;
@@ -142,12 +148,12 @@ export function banditTwice(look: number, view: number, pose: number, frame: num
     P.push(cap(4, 8, 17, 8.5, 2.6, 2.8, r5(k.lg), 2)); P.push(ell(3, 8, 2, 2.8, r5(SHOE), 2.2));
     P.push(cap(18, 7.6, 31, 7.4, 4.4, 4.6, r5(k.tu), 3)); P.push(cap(19, 5.6, 31, 5.4, 3.6, 3.6, r5(k.cl), 3.5));
     P.push(ell(37, 7.4, 4.6, 4.2, r5(k.sk), 4)); P.push(clip(ell(36.6, 6.8, 5.6, 5.2, r5(k.cl), 5), (x, y) => !(y > 6.5 && x > 34.5 && x < 41)));
-    P.push(face(34.6, 8.8, 40.8, 11, MK, 5.5)); P.push(cap(6, 12.4, 25, 12.4, .9, .9, ST, 1)); P.push(cap(25, 12.4, 28, 12.4, 1, 1, r5(0x4e3520), 1.1));
+    if (look < 2e6) P.push(face(34.6, 8.8, 40.8, 11, MK, 5.5)); P.push(cap(6, 12.4, 25, 12.4, .9, .9, ST, 1)); P.push(cap(25, 12.4, 28, 12.4, 1, 1, r5(0x4e3520), 1.1));
     return rig(48, 14, P, [[37, 7, DARK_EYE], [39, 7, DARK_EYE]], { tint: hurtTint(hurt) }); }
   const act = pose === 1 || pose === 2 ? 3 : pose === 4 ? 1 : 0;
   return personTwice(look, true, view, act, pose === 2 ? 1 : pose === 1 ? 0 : frame, (P, pix) => {
     for (let i = P.length - 1; i >= 0; i--) if (P[i].ramp[2] === WOOD || P[i].ramp[2] === IRON) P.splice(i, 1); // (no hammer: a sword)
-    if (view === 0) P.push(face(8.4, 10.6, 15.6, 13.4, MK, 9.5)); else if (view === 2) P.push(clip(face(13, 10.4, 18.4, 13.6, MK, 9.5), (x, y) => x < 17.6 || y > 11.4));
+    if (look >= 2e6) { /* (goblins, cultists and the dead go bare-faced) */ } else if (view === 0) P.push(face(8.4, 10.6, 15.6, 13.4, MK, 9.5)); else if (view === 2) P.push(clip(face(13, 10.4, 18.4, 13.6, MK, 9.5), (x, y) => x < 17.6 || y > 11.4));
     if (view === 2) {
       if (pose === 1) { P.push(cap(17.2, 9.8, 17.8, .8, 1.1, .7, ST, 9.6)); P.push(cap(15, 10.6, 19.4, 10.6, .8, .8, GD, 9.7)); }
       else if (pose === 2) { P.push(cap(19, 23.6, 23, 37.5, 1.1, .7, ST, 9.6)); P.push(cap(17, 23, 20.6, 22, .8, .8, GD, 9.7)); }

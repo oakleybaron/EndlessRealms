@@ -97,6 +97,18 @@ export const LOOT: Record<string, LootLine[]> = {
   stash: [{ chance: 1, id: 'gold', n: [15, 60] }, { chance: .9, pick: ['silver-pendant', 'copper-ring', 'rucksack', 'riding-boots', 'mail-shirt', 'iron-helm', 'falchion'] },
     { chance: .5, pick: ['leather-gloves', 'leather-cap', 'buckler', 'padded-jack'] }, { chance: .7, id: 'bread', n: [2, 5] },
     { chance: .08, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],
+  // a goblin: a few coins and scraps, a crude blade; their hoard: what they took from the farms below
+  goblin: [{ chance: .6, id: 'gold', n: [1, 6] }, { chance: .3, pick: ['hatchet', 'leather-cap', 'copper-ring', 'buckler'] }, { chance: .3, id: 'bread', n: [1, 1] }],
+  hoard: [{ chance: 1, id: 'gold', n: [10, 40] }, { chance: .8, pick: ['copper-ring', 'silver-pendant', 'leather-gloves', 'boots', 'satchel', 'hatchet'] },
+    { chance: .5, pick: ['iron-helm', 'round-shield', 'padded-jack'] }, { chance: .6, id: 'bread', n: [2, 6] }, { chance: .05, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],
+  // a cultist: a purse, a blade, now and then a charm; the altar's offerings: coin and silver, and old things
+  cultist: [{ chance: .8, id: 'gold', n: [4, 16] }, { chance: .4, pick: ['arming-sword', 'falchion', 'hatchet'] }, { chance: .15, pick: ['silver-pendant', 'copper-ring'] }],
+  offerings: [{ chance: 1, id: 'gold', n: [25, 70] }, { chance: .9, pick: ['silver-pendant', 'copper-ring', 'silver-pendant'] }, { chance: .4, pick: ['falchion', 'iron-helm', 'mail-shirt'] },
+    { chance: .1, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],
+  // the dead: what they were buried in; the grave goods: old arms and treasure (the richest finds)
+  dead: [{ chance: .5, id: 'gold', n: [2, 12] }, { chance: .45, pick: ['iron-helm', 'falchion', 'arming-sword', 'round-shield', 'mail-shirt'] }, { chance: .1, pick: ['silver-pendant', 'copper-ring'] }],
+  grave: [{ chance: 1, id: 'gold', n: [40, 120] }, { chance: 1, pick: ['silver-pendant', 'mail-shirt', 'falchion', 'iron-helm'] }, { chance: .6, pick: ['silver-pendant', 'copper-ring', 'riding-boots'] },
+    { chance: .15, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],
   // the bones in a den: fangs, and what's left of whoever the wolves caught
   den: [{ chance: .7, id: 'wolf-fang', n: [1, 4] }, { chance: .5, id: 'gold', n: [1, 9] },
     { chance: .45, pick: ['leather-cap', 'boots', 'leather-gloves', 'buckler', 'copper-ring', 'hatchet'] }, { chance: .03, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],

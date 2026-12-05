@@ -21,9 +21,10 @@ import { hearRumours, tickLore } from './lore';
 import { isNight } from '../world/daytime';
 declare const __SHOWCASE__: boolean;
 
-export type CreatureKind = 'wolf' | 'bandit';
+export type CreatureKind = 'wolf' | 'bandit' | 'goblin' | 'cultist' | 'dead';
 /** what to call them: one, several, and the body left behind */
-export const NAMES: Record<CreatureKind, [string, string, string]> = { wolf: ['a wolf', 'wolves', 'A dead wolf'], bandit: ['a bandit', 'bandits', 'A dead bandit'] };
+export const NAMES: Record<CreatureKind, [string, string, string]> = { wolf: ['a wolf', 'wolves', 'A dead wolf'], bandit: ['a bandit', 'bandits', 'A dead bandit'],
+  goblin: ['a goblin', 'goblins', 'A dead goblin'], cultist: ['a cultist', 'cultists', 'A dead cultist'], dead: ['one of the dead', 'the dead', 'Bones and grave rags'] };
 export type CreatureState = 'rest' | 'home' | 'prowl' | 'chase' | 'windup' | 'lunge' | 'stagger' | 'recover' | 'flee' | 'dead';
 export interface Creature { id: number; kind: CreatureKind; x: number; y: number; yaw: number; hp: number; max: number; state: CreatureState;
   /** time left in this state; walk cycle; time since last hurt; its side when circling (±1) */
@@ -67,16 +68,31 @@ export const WOLF = { HP: 30, SPEED: 5.4, PROWL: 1.6, SIGHT: 30, STANDOFF: 4.2, 
   /** it runs below this share of its health (slower, hurt), and you get this much XP when it gets away */
   FLEE_AT: .15, FLEE_SPEED: .8, XP_FLED: 8,
   /** resting at its lair, how near you must come before it notices; what it leaves when killed (game/items.ts LOOT) */
-  NOTICE: 22, LOOT: 'wolf' };
+  NOTICE: 22, LOOT: 'wolf',
+  /** (the showcase's day and night) how much further it notices you by day and by night (under SLEEP it's asleep:
+   *  coming running wakes it sooner, NIGHT.SLEEP_RUN), and whether it ranges round its home at night; how tall it
+   *  stands (render/fx.ts, render/people.ts) */
+  DAY: 1, NIGHT: 1.6, ROAM: true, TALL: .95 };
 /** a bandit fights like a wolf with a sword: a few strides off, the sword raised (the tell), a step in and a cut,
  *  a stumble after (longer when you blocked it), back out. Tougher, harder hitting, rarely runs */
 export const BANDIT: typeof WOLF = { HP: 45, SPEED: 5, PROWL: 1.4, SIGHT: 30, STANDOFF: 3.4, CIRCLE: 5.5, WINDUP: .75, LUNGE: .38, LUNGE_SPEED: 9,
-  CLOSE: 1.4, REACH: 2.3, STAGGER: .55, STAGGER_BLOCKED: 1, WHIFF: .15, BITE: 12, XP: 35, TURN_REST: .5, FLEE_AT: .08, FLEE_SPEED: .9, XP_FLED: 15, NOTICE: 18, LOOT: 'bandit' };
-export const KINDS: Record<CreatureKind, typeof WOLF> = { wolf: WOLF, bandit: BANDIT };
-/** (the showcase) by night (world/daytime.ts): a den's wolves range ROAM units round it (ROAM_SPEED units a second) and
- *  notice you from further (WOLF_NOTICE times as far); a camp sleeps round its fire and wakes only when you're close
- *  (SLEEP_NOTICE times as far), or not so close if you come running (SLEEP_RUN) */
-export const NIGHT = { ROAM: 16, ROAM_SPEED: 1.2, WOLF_NOTICE: 1.6, SLEEP_NOTICE: .3, SLEEP_RUN: .75 };
+  CLOSE: 1.4, REACH: 2.3, STAGGER: .55, STAGGER_BLOCKED: 1, WHIFF: .15, BITE: 12, XP: 35, TURN_REST: .5, FLEE_AT: .08, FLEE_SPEED: .9, XP_FLED: 15, NOTICE: 18, LOOT: 'bandit',
+  DAY: 1, NIGHT: .3, ROAM: false, TALL: 1.75 };
+/** goblins: small, quick and weak, many of them, quick to run; asleep in their holes by day, out by night */
+export const GOBLIN: typeof WOLF = { ...BANDIT, HP: 22, SPEED: 5.8, PROWL: 1.8, STANDOFF: 3, CIRCLE: 5, WINDUP: .55, LUNGE: .34, LUNGE_SPEED: 10, REACH: 2, STAGGER: .6, BITE: 7, XP: 18,
+  TURN_REST: .35, FLEE_AT: .3, XP_FLED: 8, NOTICE: 16, LOOT: 'goblin', DAY: .3, NIGHT: 1.4, ROAM: true, TALL: 1.3 };
+/** cultists: like bandits, a little tougher and fiercer, and they don't run; awake at their rites by night */
+export const CULTIST: typeof WOLF = { ...BANDIT, HP: 40, BITE: 13, XP: 40, FLEE_AT: 0, NOTICE: 20, LOOT: 'cultist', DAY: 1, NIGHT: 1.2 };
+/** the dead: slow and tough, a long tell before each blow, never running; they walk only by night (game/lairlife.ts) */
+export const DEAD: typeof WOLF = { ...BANDIT, HP: 60, SPEED: 3.6, PROWL: 1, STANDOFF: 2.8, CIRCLE: 4.5, WINDUP: 1, LUNGE: .4, LUNGE_SPEED: 7, STAGGER: .7, STAGGER_BLOCKED: 1.2, BITE: 15, XP: 50,
+  FLEE_AT: 0, NOTICE: 18, LOOT: 'dead', DAY: 1, NIGHT: 1.3, ROAM: true };
+export const KINDS: Record<CreatureKind, typeof WOLF> = { wolf: WOLF, bandit: BANDIT, goblin: GOBLIN, cultist: CULTIST, dead: DEAD };
+/** asleep where it rests now (a camp by night, a warren by day: render/people.ts lays them down) */
+export const asleep = (c: Creature) => { const K = KINDS[c.kind]; return c.state === 'rest' && (__SHOWCASE__ && isNight() ? K.NIGHT : K.DAY) < .5; };
+/** (the showcase) by night (world/daytime.ts): a lair's night-walkers (wolves, goblins, the dead: their kind's ROAM)
+ *  range ROAM units round it (ROAM_SPEED units a second); how far each notices you by day and night is its kind's DAY
+ *  and NIGHT; one asleep (under .5: a camp by night, a warren by day) wakes sooner if you come running (SLEEP_RUN) */
+export const NIGHT = { ROAM: 16, ROAM_SPEED: 1.2, SLEEP_RUN: .75 };
 /** your actions: a cut (how long, its cost, reach, how wide), the shield (stamina a blocked bite costs), a dodge */
 /** a creature's half-width: your cut reaches its near side, not its middle */
 const BODY = .4;
@@ -222,10 +238,10 @@ export function updateCombat(dt: number, t: number) {
     // a lair's creature won't follow you far from home: back it goes (and rests there until it sees you again)
     if (c.home && hd > c.home.leash && d > 8 && c.state !== 'flee' && c.state !== 'home') c.state = 'home';
     switch (c.state) {
-      case 'rest': { dir = c.yaw; const night = __SHOWCASE__ && isNight(); // (the showcase: by night wolves range round their den, bandits sleep)
-        if (night && c.kind === 'wolf' && c.home) { const a = t * NIGHT.ROAM_SPEED / NIGHT.ROAM + c.id * 2.3, tx = c.home.x + Math.cos(a) * NIGHT.ROAM - c.x, ty = c.home.y + Math.sin(a) * NIGHT.ROAM - c.y;
+      case 'rest': { dir = c.yaw; const night = __SHOWCASE__ && isNight(), k = night ? K.NIGHT : K.DAY; // (the showcase: by night wolves range round their den, bandits sleep)
+        if (night && K.ROAM && c.home) { const a = t * NIGHT.ROAM_SPEED / NIGHT.ROAM + c.id * 2.3, tx = c.home.x + Math.cos(a) * NIGHT.ROAM - c.x, ty = c.home.y + Math.sin(a) * NIGHT.ROAM - c.y;
           if (Math.hypot(tx, ty) > 1) { speed = K.PROWL; dir = Math.atan2(ty, tx); } }
-        if (d < K.NOTICE * (!night ? 1 : c.kind === 'wolf' ? NIGHT.WOLF_NOTICE : P.running ? NIGHT.SLEEP_RUN : NIGHT.SLEEP_NOTICE)) alarm(c); break; }
+        if (d < K.NOTICE * (k < .5 && P.running ? NIGHT.SLEEP_RUN : k)) alarm(c); break; }
       case 'home': { const hx = dX(c.home!.x - c.x), hy = c.home!.y - c.y; speed = K.SPEED * .6; dir = Math.atan2(hy, hx); if (Math.hypot(hx, hy) < 1.5) { c.state = 'rest'; c.yaw = face; } break; }
       case 'prowl': speed = K.PROWL; dir = face + Math.sin(t * .5 + c.id * 2.1) * 1.1; if (d < K.SIGHT) c.state = 'chase'; break; // (drifting your way)
       case 'chase': { // closing in from a side to a few strides off; if another has its turn, circling further out

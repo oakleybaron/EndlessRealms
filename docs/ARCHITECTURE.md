@@ -558,7 +558,10 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   `SIGHTS.REACH`, and a thread of smoke from a warren's `smoke` points (`SIGHTS.THIN`); both renderers draw them with
   their own fires and billboards.
 - **People and knowledge:** `game/lairlife.ts` wakes a lair within `LIFE.WAKE` (its members as creatures with a
-  `home`, resting) and sends them home past `LIFE.SLEEP`; counts them down on `creatureEvents` and clears the lair
+  `home`, resting; who, how many and their stash by `PEOPLE[kind]`; a barrow only by night) and sends them home past
+  `LIFE.SLEEP`; creature kinds are tables in game/combat.ts (`WOLF`, `BANDIT`, `GOBLIN`, `CULTIST`, `DEAD`: health,
+  speeds, tells, `DAY`/`NIGHT` notice, `ROAM` by night, `TALL`); the people-shaped ones are drawn with the bandit rig
+  and their own looks (render/cpu/twice.ts `lookOf`: looks from 2e6 goblins, 3e6 cultists, 4e6 the dead); counts them down on `creatureEvents` and clears the lair
   (`game/lore.ts`, saved) at zero. `game/combat.ts` has the creature kinds (`KINDS`: wolf, bandit), the 'rest' and
   'home' states and the leash. `game/lore.ts` keeps rumours and finds; `ui/lairs.ts` draws the marks (map overlay in
   render/overlays.ts, the atlas in ui/atlas.ts) and the lair layer's switch and info.

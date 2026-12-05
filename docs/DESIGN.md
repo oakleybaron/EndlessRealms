@@ -446,8 +446,8 @@ with an old lighthouse, and villages outside the walls).
   won't follow you far from home. Bandits fight like wolves with swords: a raised sword is the tell. Kill or drive
   off the last of them and the lair is cleared: **cleared stays cleared**, for now (a proof of concept).
 - **No more wolves out of nowhere:** wolves live in dens.
-- **Not yet:** goblins, cultists and the dead; lairs refilling; the nemesis (a camp's ranks); saving how many are
-  left in a half-cleared lair.
+- **Not yet:** lairs refilling; the nemesis (a camp's ranks); saving how many are left in a half-cleared lair.
+  *(Goblins, cultists and the dead came 2026-12-04: see the lairs' people.)*
 
 ## Decisions: how a fight feels (2026-12-04)
 
@@ -600,6 +600,15 @@ game/journey.ts JOURNEY), to be tuned in play.
 - **Carts:** from a place's market to the places its roads run to, a fare by the distance; slower than riding hard,
   and much safer. *Ships come next (ports need a list of their own).*
 - **The clock is saved** with the game.
+
+## Decisions: the lairs' people (2026-12-04, showcase first)
+
+- **Every lair has its people now** (game/lairlife.ts PEOPLE, game/combat.ts kinds): goblins in warrens (small,
+  quick and weak, two more than a den has, quick to run; asleep in their holes by day, out by night), cultists at
+  shrines (like bandits, fiercer, never run; awake day and night), the dead in barrows (slow, tough, a long tell before
+  each blow, never run; they come out only by night: by day the barrow is quiet). Each has its stash: a goblin hoard,
+  the offerings at the altar, the grave goods at a barrow's door (the richest).
+- They fight with the bandits' moves for now (each kind its own numbers); their own ways of fighting come later.
 
 ## Open questions
 

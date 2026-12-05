@@ -213,11 +213,13 @@ function shapeLayout(l: Lair): Layout | null {
       const a = a0 + i / n * Math.PI * 2, [x, y] = at(a, 5.2), h = dry(x, y); if (h === null) continue;
       out.houses.push({ x, y, a: .42 + r(20 + i) * .18, b: .28, rot: a + Math.PI / 2, roof: STONES[Math.floor(r(30 + i) * 4)], wall: 1.9 + r(40 + i) * 1.1, h, kind: 23 }); }
     for (let i = 0; i < 5; i++) { const [x, y] = at(r(50 + i) * Math.PI * 2, 1.6 + r(60 + i) * 1.8); if (dry(x, y) !== null) out.props.push({ x, y, kind: i < 2 ? 'skull' : 'bones' }); }
+    out.stash = at(a0 + .3, 1.7); for (let i = 0; i < 6; i++) out.spawn.push(at(a0 + (i + .5) / 6 * Math.PI * 2, 3)); // (the faithful stand inside the ring)
   } else if (l.kind === 'barrow') {
     const [face] = downhill(l.x, l.y), A = 7, B = 3.4; out.clear = 11;
     for (const [u, v] of [[A, 0], [-A, 0], [0, B], [0, -B]]) { const x = l.x + Math.cos(face) * u - Math.sin(face) * v, y = l.y + Math.sin(face) * u + Math.cos(face) * v; if (dry(x, y) === null) return null; }
     out.houses.push({ x: l.x, y: l.y, a: A, b: B, rot: face, roof: 0, wall: 0, h: g0.h, kind: 25 });
     for (let i = 0; i < 3; i++) { const [x, y] = at(face + (r(70 + i) - .5) * 1.2, A + 1.2 + r(80 + i) * 2); if (dry(x, y) !== null) out.props.push({ x, y, kind: i ? 'bones' : 'skull' }); }
+    out.stash = at(face, A * .8 + 1); for (let i = 0; i < 5; i++) out.spawn.push(at(face + (i - 2) * .3, A + 2.5 + (i & 1) * 1.5)); // (the dead come out at its door)
   } else {
     const [face] = downhill(l.x, l.y), cx = Math.cos(face), sy = Math.sin(face); out.clear = 12; out.ground = 9; out.smoke = [];
     // along the slope (across the fall), and one further up
@@ -226,6 +228,8 @@ function shapeLayout(l: Lair): Layout | null {
       out.houses.push({ x, y, a: 1.5, b: 1.2, rot: face, roof: 0x6e6a5a, wall: 0, h, kind: 26 });
       if (k < 2 || (k === 2 && !out.smoke.length)) out.smoke.push([x + cx * .5, y + sy * .5, h + .4]); }
     if (!out.houses.length) return null;
+    for (const hs of out.houses) out.spawn.push([hs.x + cx * 2, hs.y + sy * 2]); out.spawn.push(at(face, 3), at(face + .8, 5), at(face - .8, 5));
+    { const h0 = out.houses[0]; out.stash = [h0.x + cx * 1.2 - sy * 1.3, h0.y + sy * 1.2 + cx * 1.3]; }
     for (let i = 0; i < 7; i++) { const [x, y] = at(face + (r(90 + i) - .5) * 2.4, 2.5 + r(100 + i) * 5); if (dry(x, y) !== null) out.props.push({ x, y, kind: i < 1 ? 'skull' : i < 5 ? 'bones' : 'crate' }); }
   }
   return out;

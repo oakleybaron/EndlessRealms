@@ -9,7 +9,7 @@
 // - where things were a fight step ago: creatures are drawn between steps (feel.alpha), the fight steps at a fixed
 //   rate (main.ts).
 // Particles and numbers come from fixed pools with hard caps (PARTICLES, NUMBERS); quality tiers scale their count.
-import { fightEvents, fight } from '../game/combat';
+import { fightEvents, fight, KINDS } from '../game/combat';
 import type { Creature } from '../game/combat';
 import { P } from '../game/player';
 import { groundAt } from '../world/stream';
@@ -58,17 +58,17 @@ function burst(x: number, y: number, z: number, dx: number, dy: number, n: numbe
       tex: dot(ramp[tier], (o.size ?? 1) + (tier === 1 && rnd() < .3 ? 1 : 0)), h: .09 * ((o.size ?? 1) + (tier === 1 ? .5 : 0)) }); }
 }
 function number(c: Creature, dmg: number, col: number) {
-  const b = take(nums), z = (groundAt(c.x, c.y) ?? P.z) + (c.kind === 'wolf' ? 1.2 : 2.05);
+  const b = take(nums), z = (groundAt(c.x, c.y) ?? P.z) + (KINDS[c.kind].TALL + .3);
   Object.assign(b, { on: true, x: c.x + (rnd() - .5) * .3, y: c.y + (rnd() - .5) * .3, z, vx: 0, vy: 0, vz: 1.4, g: 0, drag: 1.5, life: 0, max: .75, tex: text(String(Math.max(1, Math.round(dmg))), col), h: .22, num: true });
 }
 const FUR = [0xe8e4dc, 0x9a9286, 0x4e4840], CLOTH = [0xe0c8a0, 0x6a4a34, 0x2e2218], SPARK = [0xffffff, 0xffd870, 0xd0602a], STEEL = [0xffffff, 0xe8eef4, 0x8a96a8], DUST = [0xd8ccb0, 0xb0a080, 0x7a6a50];
-const at = (c: Creature) => (groundAt(c.x, c.y) ?? P.z) + (c.kind === 'wolf' ? .7 : 1.25);
+const at = (c: Creature) => (groundAt(c.x, c.y) ?? P.z) + KINDS[c.kind].TALL * .7;
 
 fightEvents.push(e => {
   if (e.kind === 'hit') { const t = e.tier, c = e.c, z = at(c), big = e.combo >= 3; // (a long combo throws brighter, bigger sparks)
     feel.stop = Math.max(feel.stop, FEEL.STOP[t]); feel.shake = Math.max(feel.shake * Math.max(0, 1 - feel.shakeT / FEEL.SHAKE_T), FEEL.SHAKE[t]); feel.shakeT = 0; if (t === 2) feel.pushT = 0;
     burst(c.x, c.y, z, e.dx, e.dy, (t === 2 ? 18 : t ? 12 : 7) * (big ? 1.4 : 1), big ? [0xffffff, 0xffe27a, 0xe08a2a] : SPARK, { speed: t ? 7 : 5, size: big ? 2 : 1, life: .25 });
-    burst(c.x, c.y, z - .2, e.dx, e.dy, t === 2 ? 14 : 6, c.kind === 'wolf' ? FUR : CLOTH, { speed: 3.5, up: 3, g: 16, size: 2, life: .6 });
+    burst(c.x, c.y, z - .2, e.dx, e.dy, t === 2 ? 14 : 6, c.kind === 'wolf' ? FUR : c.kind === 'dead' ? DUST : CLOTH, { speed: 3.5, up: 3, g: 16, size: 2, life: .6 });
     if (t === 2) burst(c.x, c.y, z - .6, 0, 0, 12, DUST, { speed: 2.5, up: 1, g: 2, size: 2, life: .7, spread: 6.3 });
     number(c, e.dmg, t === 2 ? 0xffe27a : t ? 0xffc04a : 0xffffff); }
   else if (e.kind === 'block') { feel.stop = Math.max(feel.stop, FEEL.BLOCK_STOP); feel.shake = FEEL.SHAKE[1]; feel.shakeT = 0;
