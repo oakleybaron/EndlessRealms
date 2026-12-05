@@ -83,3 +83,8 @@ const WISP = [0x2a5a5a, 0x4a9a8a, 0x8ad8c0, 0xd0fff0];
 /** a falling star: a white-gold heart in a long glow (it falls through the sky: render/spells.ts trails embers) */
 export const starTex = cached(() => sprite(10, 10, (x, y) => { const r = Math.hypot(x + .5 - 5, y + .5 - 5); return r < 1.5 ? abgr(0xffffff) : r < 2.6 ? solid(.8, STAR, x, y) : lit(.55 * (1 - (r - 2.6) / 2.4), STAR, x, y); }));
 const STAR = [0x9a6a2a, 0xe8b04a, 0xfff0a8, 0xffffff];
+
+/** a mark over someone's head (game/events.ts Folk.mark; 0 gold: something to say; 1 red: the thief): an exclamation
+ *  mark, outlined dark */
+export const markTex = cached(k => { const C = k ? [0xff6a4a, 0xc02a1a] : [0xffe27a, 0xd08a2a], on = (x: number, y: number) => x >= 2 && x <= 4 && ((y >= 1 && y <= 7) || (y >= 9 && y <= 10));
+  return sprite(7, 12, (x, y) => on(x, y) ? abgr(x === 4 || y === 7 || y === 10 ? C[1] : C[0]) : on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1) ? abgr(0x1c1620) : 0); });

@@ -133,6 +133,13 @@ export function walkAt(x:number,y:number){
 /** how deep the water is where you stand (fresh or sea), 0 on land */
 export function wadeAt(x:number,y:number){const ix=Math.floor(x),iy=Math.floor(y),ch=chunkAt(ix,iy);if(!ch)return 0;
   const k=((iy&CM)<<CSH)|(ix&CM);return ch.side[k]===11?ch.wn[k]:Math.max(0,-ch.gnd[k]);}
+/** the ground's own height at (x, y), under any building there (its paved floor): what stands by a wall, or a little
+ *  under its eaves, stands on this, not on the roof (groundAt gives a building's walkable top) */
+export function floorAt(x:number,y:number){
+  const ix=Math.floor(x),iy=Math.floor(y),ch=chunkAt(ix,iy);if(!ch)return null;
+  const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx,g=ch.gnd,a=g[ci],b=lx<CM?g[ci+1]:gndAt(ix+1,iy),c=ly<CM?g[ci+CS]:gndAt(ix,iy+1),d=(lx<CM&&ly<CM)?g[ci+CS+1]:gndAt(ix+1,iy+1),u=x-ix,v=y-iy;
+  return Math.max(a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v,-1.25);
+}
 export function groundAt(x:number,y:number){
   const ix=Math.floor(x),iy=Math.floor(y),ch=chunkAt(ix,iy);if(!ch)return null;
   const lx=ix&CM,ly=iy&CM,ci=(ly<<CSH)|lx;if(ch.side[ci]>=8&&ch.side[ci]<11&&ch.top[ci]>=0)return ch.top[ci];

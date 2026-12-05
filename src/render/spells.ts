@@ -4,7 +4,9 @@
 // out of what you drew from into you; the dread's eye, blood red, glaring close over you.
 // The sprites are render/cpu/spellart.ts's (after pixel-vfx-codex). All of it glows (Shown.emit: the hour doesn't grade
 // it, clouds don't shade it). What to draw is read from the game each frame.
-import { boltTex, flareTex, runeTex, shadeTex, eyeTex, wispTex, starTex } from './cpu/spellart';
+import { boltTex, flareTex, runeTex, shadeTex, eyeTex, wispTex, starTex, markTex } from './cpu/spellart';
+import { extraFolk } from '../game/folk';
+import { floorAt } from '../world/stream';
 import { ev } from '../game/events';
 import { bolts, castHooks, landHooks } from '../game/sorcery';
 import { fight, KINDS } from '../game/combat';
@@ -64,6 +66,8 @@ export function spellShown(t: number): Shown[] {
   if (eye) { const k = t - eye.t0; if (k < 0 || k >= SPELL.EYE_T) eye = null; else { // (the dread's shorter: below)
     const T = eye.red ? SPELL.DREAD_T : SPELL.EYE_T, H = eye.red ? SPELL.DREAD_H : SPELL.EYE_H, open = Math.round(5 * Math.min(1, k / SPELL.EYE_OPEN, (T - k) / SPELL.EYE_OPEN)), look = eye.red ? 0 : Math.round(2 * Math.sin((k - SPELL.EYE_OPEN) * 1.9));
     if (k >= T) eye = null; else out.push({ x: eye.x, y: eye.y, z: eye.z - H / 2, tex: eyeTex(open * 5 + look + 2 + (eye.red ? 1000 : 0)), h: H, emit: true }); } }
+  // a mark over the head of someone in an event: gold, they've something to say; red, the thief (bobbing)
+  for (const f of extraFolk) if (f.mark && !f.unseen) { const z = floorAt(f.x, f.y); if (z !== null) out.push({ x: f.x, y: f.y, z: z + 2.05 + .08 * Math.sin(t * 4), tex: markTex(f.mark === 'thief' ? 1 : 0), h: .42, emit: true }); }
   // an event's lights (game/events.ts): ghost lights drifting toward a barrow; a falling star, then its glow where it lay
   for (const L of ev.active?.lights ?? []) { const k = t - L.t0; if (k < 0) continue;
     if (L.kind === 'wisp') out.push({ x: L.x, y: L.y, z: L.z, tex: wispTex(Math.floor(t * 5 + L.t0) % 3), h: .45, emit: true });

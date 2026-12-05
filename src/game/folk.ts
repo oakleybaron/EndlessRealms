@@ -37,9 +37,10 @@ export const ROLES: Record<Role, { title: string; hours: [number, number]; offer
 /** the stalls' trades in turn round the square, by the place's size */
 export const STALLS: Record<string, Trade[]> = { town: ['butcher', 'baker', 'clothier', 'tanner', 'pedlar'], city: ['butcher', 'baker', 'clothier', 'jeweller', 'tanner', 'pedlar'] };
 /** how near counts as talking range, and how wide in front of you (radians either side); how far behind a stall's
- *  middle its keeper stands (a share of its depth); the board beside the inn's door (along the wall, at most); the
+ *  middle its keeper stands (a share of its depth); the board beside the inn's door (along the wall, at most; out from
+ *  the wall, clear of the eaves); the
  *  stablemaster and the carter out in front of the inn (out, and to either side, a share of its width) */
-export const FOLK = { REACH: 2.8, ARC: 1, STALL_BACK: .3, BOARD: 2, YARD_OUT: 2.2, YARD_SIDE: .75 };
+export const FOLK = { REACH: 2.8, ARC: 1, STALL_BACK: .3, BOARD: 2, BOARD_OUT: .55, YARD_OUT: 2.2, YARD_SIDE: .75 };
 
 /** someone you can talk to: who, their role, where they stand and which way they face, their look (render/cpu/
  *  sprites.js personSprite; their portrait from the same) and the place */
@@ -47,7 +48,9 @@ export interface Folk { id: number; role: Role; name: string; woman: boolean; lo
   /** the floor they stand on where the ground isn't open (behind a stall's counter: the stall's floor) */ z?: number;
   /** someone in an event (game/events.ts): their script (src/talk/events.talk), what folk call them, what its choices
    *  do (/do:<name>), the use button's words; running (drawn walking), a bandit (drawn as one), unseen (a voice) */
-  script?: string; title?: string; acts?: Offer[]; act?: string; moving?: boolean; bandit?: boolean; unseen?: boolean }
+  script?: string; title?: string; acts?: Offer[]; act?: string; moving?: boolean; bandit?: boolean; unseen?: boolean;
+  /** walking up to you till this near; doesn't call out; marked over their head and on the compass (render/spells.ts,
+   *  ui/compass.ts: someone with something to say, a thief to chase) */ approach?: number; quiet?: boolean; mark?: 'call' | 'thief' }
 /** what folk call someone (their trade, or what an event says) */
 export const titleOf = (f: Folk) => f.title ?? ROLES[f.role].title;
 /** the people in an event now (game/events.ts fills it): about with everyone else */
@@ -68,11 +71,11 @@ export function keepersOf(st: St): { keepers: Folk[]; board: Board | null } {
   // stalls: a merchant behind each counter, the trades in turn
   const trades = STALLS[st.tier]; if (trades) H.filter(h => h.kind === 8).forEach((h, k) => { const [, , yaw] = front(h, 0), U = [Math.cos(h.rot), Math.sin(h.rot)], V = [-U[1], U[0]];
     add(trades[k % trades.length], h.x - V[0] * h.b * FOLK.STALL_BACK, h.y - V[1] * h.b * FOLK.STALL_BACK, yaw, h.h); });
-  const smithy = H.find(h => h.role === 'smithy'); if (smithy) { const [x, y, yaw] = front(smithy, .7); add('smith', x, y, yaw); }
-  const church = H.find(h => h.role === 'cathedral') ?? H.find(h => h.kind === 1); if (church) { const [x, y, yaw] = front(church, .9); add('priest', x, y, yaw); }
+  for (const smithy of H.filter(h => h.role === 'smithy')) { const [x, y, yaw] = front(smithy, .7); add('smith', x, y, yaw); } // (every smithy has its smith)
+  for (const church of H.filter(h => h.role === 'cathedral' || h.kind === 1)) { const [x, y, yaw] = front(church, .9); add('priest', x, y, yaw); }
   const inn = H.find(h => h.role === 'inn'); let board: Board | null = null;
   if (inn) { const [x, y, yaw] = front(inn, .7), U = [Math.cos(inn.rot), Math.sin(inn.rot)], s = Math.min(FOLK.BOARD, inn.a * .5); add('innkeeper', x, y, yaw);
-    const [bx, by] = front(inn, .15); board = { x: bx + U[0] * s, y: by + U[1] * s, yaw, place };
+    const [bx, by] = front(inn, FOLK.BOARD_OUT); board = { x: bx + U[0] * s, y: by + U[1] * s, yaw, place };
     const [ox, oy] = front(inn, FOLK.YARD_OUT), side = inn.a * FOLK.YARD_SIDE;
     if (hasStable(place)) { const sb = H.find(h => h.role === 'stables'); if (sb) { const [sx, sy, syaw] = front(sb, .8); add('stablemaster', sx, sy, syaw); } else add('stablemaster', ox - U[0] * side, oy - U[1] * side, yaw); }
     add('carter', ox + U[0] * side, oy + U[1] * side, yaw); }

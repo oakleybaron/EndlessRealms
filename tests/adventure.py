@@ -510,8 +510,12 @@ with sync_playwright() as p:
         pg.wait_for_timeout(250)
     check(a is not None and a["id"] in ("pickpocket", "crier", "preacher"), f"in a town, something happens round you before long ({a and a['id']})")
     J("()=>{const A=window.__realm.adventure,E=A.events;E.EVENTS.RATE=0;E.history().fired=[];A.hero.gold=100}")
-    J("()=>window.__realm.adventure.events.force('pickpocket')"); g0 = J("()=>window.__realm.adventure.hero.gold")
-    J("()=>{window.__pause=true}"); J("""()=>{const r=window.__realm,P=r.P,f=r.adventure.events.active().folk[0];P.x=f.x-1.2;P.y=f.y;P.yaw=0}"""); J("()=>{window.__pause=false}"); pg.wait_for_timeout(400); J("()=>{window.__pause=true}")
+    J("()=>window.__realm.adventure.events.force('pickpocket')"); J("()=>{window.__pause=true}"); d0 = J("()=>{const r=window.__realm,f=r.adventure.events.active().folk[0];return Math.hypot(f.x-r.P.x,f.y-r.P.y)}")
+    for _ in range(400):
+        if J("()=>window.__realm.adventure.hero.gold") < 100: break
+        J("()=>window.__realm.step(1/30)")
+    g0 = J("()=>window.__realm.adventure.hero.gold"); check(d0 > 10, f"the thief comes from off to one side, not out of nowhere ({d0:.0f} strides)")
+    J("""()=>{const r=window.__realm,P=r.P,f=r.adventure.events.active().folk[0];P.x=f.x-1.2;P.y=f.y;P.yaw=0}"""); J("()=>{window.__pause=false}"); pg.wait_for_timeout(400); J("()=>{window.__pause=true}")
     label = J("()=>document.getElementById('lootPrompt').textContent"); pg.locator("#lootPrompt").click(); pg.wait_for_timeout(300)
     pg.locator('#talkWin [data-to="/do:reeve"]').click(); g1 = J("()=>window.__realm.adventure.hero.gold")
     check(g0 < 100 and label == "Grab the thief" and g1 > 100, f"a thief lifts your purse ({100 - g0} gold); caught, you get it back and more ({g1})")

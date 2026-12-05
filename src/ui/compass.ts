@@ -5,6 +5,7 @@
 // Pixel icons as on the map (ui/lairs.ts LAIR_ICON). Redrawn a few times a second.
 import { P } from '../game/player';
 import { app } from '../app/state';
+import { extraFolk } from '../game/folk';
 import { dX } from '../world/shape';
 import { nearSettlements } from '../world/settlements';
 import { lairsSoFar } from '../world/lairs';
@@ -20,8 +21,9 @@ const ICONS: Record<string, string[]> = { ...LAIR_ICON,
   hamlet: ['.......', '...x...', '..xxx..', '.xxxxx.', '.xyxyx.', '.xxxxx.', '.xxyxx.'],
   village: ['.....x.', '..x.xxx', '.xxx.x.', 'xxxxxx.', 'xyxyxxx', 'xxxxxyx', 'xxyxxxx'],
   town: ['.x...x.', 'xxx.xxx', 'xxxxxxx', 'xyxxxyx', 'xxxxxxx', 'xxyxyxx', 'xxyxyxx'],
-  city: ['x.x.x.x', 'xxxxxxx', 'x.xxx.x', 'xxxxxxx', 'xyxyxyx', 'xxxxxxx', 'xxxyxxx'] };
-const COLS: Record<string, [number, number]> = { ...LAIR_COL, hamlet: [0xe8dcc0, 0x6a4a34], village: [0xe8dcc0, 0x6a4a34], town: [0xf0d898, 0x6a4a34], city: [0xf6e7b8, 0x5a4a6a] };
+  city: ['x.x.x.x', 'xxxxxxx', 'x.xxx.x', 'xxxxxxx', 'xyxyxyx', 'xxxxxxx', 'xxxyxxx'],
+  call: ['...x...', '...x...', '...x...', '...x...', '...x...', '.......', '...x...'], thief: ['...x...', '...x...', '...x...', '...x...', '...x...', '.......', '...x...'] };
+const COLS: Record<string, [number, number]> = { ...LAIR_COL, call: [0xffe27a, 0], thief: [0xff6a4a, 0], hamlet: [0xe8dcc0, 0x6a4a34], village: [0xe8dcc0, 0x6a4a34], town: [0xf0d898, 0x6a4a34], city: [0xf6e7b8, 0x5a4a6a] };
 const IMG = new Map<string, string>();
 /** an icon as a picture (3× its pixels, outlined), grey or in its colours */
 function icon(kind: string, lit: boolean): string {
@@ -55,6 +57,7 @@ export function compassTick(t: number) {
   const RL = COMPASS.LAIR; for (const l of lairsSoFar(P.x - RL, P.y - RL, P.x + RL, P.y + RL, 1).lairs) { const k = L.known[l.id]; if (!k || cleared(l)) continue; const x = at(l.x, l.y); if (x !== null) marks.push([x, icon(k === 2 ? l.kind : 'rumour', true)]); }
   const RO = COMPASS.LOOK; for (const o of lookoutsSoFar(P.x - RO, P.y - RO, P.x + RO, P.y + RO, 1).looks) { if (Math.hypot(dX(o.x - P.x), o.y - P.y) < 6) continue; const x = at(o.x, o.y); if (x !== null) marks.push([x, icon(o.kind, L.looked.includes(o.id))]); }
   for (const q of quests().taken) { const T = q.task; if (T.kind === 'bring') continue; const x = at(T.x, T.y); if (x !== null) marks.push([x, icon('quest', true)]); }
+  for (const f of extraFolk) if (f.mark && !f.unseen) { const x = at(f.x, f.y); if (x !== null) marks.push([x, icon(f.mark, true)]); } // (someone in an event: game/events.ts)
   for (const [x, u] of marks) s += `<img src="${u}" style="left:${x.toFixed(0)}px" alt="">`;
   strip.innerHTML = s;
 }

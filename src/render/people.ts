@@ -6,7 +6,7 @@ import {networkNear,ROAD} from '../world/roads';
 import {h32} from '../core/noise';
 import {puppetsOf,poseAt} from '../world/people';
 import {settlers} from '../game/settlers';
-import {groundAt} from '../world/stream';
+import {floorAt,groundAt} from '../world/stream';
 import {personSprite,wolfSprite,lootSprite,propSprite,smokeSprite,banditSprite,horseSprite,PROP_H} from './cpu/sprites';
 import {travel,STABLE} from '../game/horse';
 import {creatures,asleep,KINDS} from '../game/combat';
@@ -57,7 +57,7 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
     out.push({x:q.x,y:q.y,z,tex:personSprite(p.look,!!p.cold,view,q.act===4?1:q.act,q.frame)});}};
   const hr=hourNow();
   for(const st of nearSettlements(x-r,y-r,x+r,y+r)){each(puppetsOf(st));
-    if(__SHOWCASE__&&art.rules)for(const p of yardOf(st)){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});} // (the clutter: world/yards.ts)
+    if(__SHOWCASE__&&art.rules)for(const p of yardOf(st)){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=floorAt(px,p.y);if(z===null)continue;out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});} // (the clutter: world/yards.ts)
     if(!__ADVENTURE__)continue;
     // smoke from the chimneys while the fires are lit for cooking (morning and evening; all day where it's cold), from
     // some houses (render/cpu/models.js puts a house's chimney at a·.45 along, b·.35 back, its top .7 over the ridge)
@@ -69,10 +69,10 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
       for(let i=0;i<n;i++){const ph=frac(t*CHIMNEY.SPEED+i/n+H.x*.013);out.push({x:cx+ph*ph*1.6+Math.sin(t*.8+i*2.1)*.2*ph,y:cy+ph*ph*.6,z:cz+ph*CHIMNEY.RISE,tex:smokeSprite(i%3),h:.5+ph*CHIMNEY.SIZE});}}
     // the keepers at their posts and the notice board (game/folk.ts): a keeper faces out from their counter or door,
     // or you, while you talk
-    const K=keepersOf(st);for(const k of K.keepers){if(!atPost(k,hr))continue;const kx=nearX(k.x,x);if(Math.abs(kx-x)>r||Math.abs(k.y-y)>r)continue;const z=k.z??groundAt(kx,k.y);if(z===null||z===undefined)continue;
+    const K=keepersOf(st);for(const k of K.keepers){if(!atPost(k,hr))continue;const kx=nearX(k.x,x);if(Math.abs(kx-x)>r||Math.abs(k.y-y)>r)continue;const z=k.z??floorAt(kx,k.y);if(z===null||z===undefined)continue;
       const yaw=tk&&tk.id===k.id?Math.atan2(ME.y-k.y,ME.x-kx):k.yaw,dx=Math.cos(yaw),dy=Math.sin(yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
       out.push({x:kx,y:k.y,z,tex:personSprite(k.look,k.cold,view,1,Math.floor(t*.4+k.id)&1)});}
-    if(K.board){const b=K.board,bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r){const z=groundAt(bx,b.y);if(z!==null)out.push({x:bx,y:b.y,z,tex:propSprite('board'),h:PROP_H.board});}}}
+    if(K.board){const b=K.board,bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r){const z=floorAt(bx,b.y);if(z!==null)out.push({x:bx,y:b.y,z,tex:propSprite('board'),h:PROP_H.board});}}}
   // travellers on the roads between places (the adventure): a few to each main road and lane, walking it end to end
   // and back, each on a loop of its own (a pure function of the road and the clock, like the villagers)
   if(__ADVENTURE__)for(const q of networkNear(x-r,y-r,x+r,y+r)){if(q.cls===ROAD.TRACK)continue;const L=roadLen(q),n=Math.max(1,Math.floor(L/TRAVEL.EVERY)),P0=q.pts,seed=(P0[0]*7+P0[1]*13)|0;
@@ -98,10 +98,10 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
   if(__ADVENTURE__)for(const b of fxShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sparks, debris, numbers (render/fx.ts)
   if(__SHOWCASE__&&art.rules)for(const b of sprayShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // spray at the foot of falls (render/spray.ts)
   // an event's people (game/events.ts): standing facing you, or running (a thief); a bandit drawn as one; its props
-  if(__ADVENTURE__){for(const f of extraFolk){if(f.unseen)continue;const px=nearX(f.x,x);if(Math.abs(px-x)>r||Math.abs(f.y-y)>r)continue;const z=groundAt(px,f.y);if(z===null)continue;
+  if(__ADVENTURE__){for(const f of extraFolk){if(f.unseen)continue;const px=nearX(f.x,x);if(Math.abs(px-x)>r||Math.abs(f.y-y)>r)continue;const z=floorAt(px,f.y);if(z===null)continue;
       const yaw=f.moving?f.yaw:Math.atan2(ME.y-f.y,ME.x-px),dx=Math.cos(yaw),dy=Math.sin(yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3,frame=f.moving?Math.floor(t*8)&3:Math.floor(t*.4)&1;
       out.push({x:px,y:f.y,z,tex:f.bandit?banditSprite(f.look,view,0,frame,0):personSprite(f.look,f.cold,view,f.moving?0:1,frame)});}
-    for(const p of ev.active?.props??[]){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});}}
+    for(const p of ev.active?.props??[]){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=floorAt(px,p.y);if(z===null)continue;out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});}}
   // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels; and the high points' clutter
   // (world/lookouts.ts): a watchtower's stores, a ruin's old bones and beams
   if(__ADVENTURE__)for(const{L}of [...builtNear(x-r,y-r,x+r,y+r),...lookoutsBuilt(x-r,y-r,x+r,y+r)])for(const p of L.props){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;
