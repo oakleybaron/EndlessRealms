@@ -62,11 +62,11 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
     // smoke from the chimneys while the fires are lit for cooking (morning and evening; all day where it's cold), from
     // some houses (render/cpu/models.js puts a house's chimney at a·.45 along, b·.35 back, its top .7 over the ridge)
     const cooking=(hr>=CHIMNEY.MORNING[0]&&hr<CHIMNEY.MORNING[1])||(hr>=CHIMNEY.EVENING[0]&&hr<CHIMNEY.EVENING[1]);
-    for(const H of st.houses as {x:number;y:number;a:number;b:number;rot:number;h:number;kind:number;snow?:number;role?:string}[]){
-      if(H.kind!==0||!(cooking||H.snow)||h32(Math.round(H.x),Math.round(H.y),441)>CHIMNEY.SHARE)continue;
-      const U=[Math.cos(H.rot),Math.sin(H.rot)],cx=nearX(H.x+U[0]*H.a*.45+U[1]*H.b*.35,x),cy=H.y+U[1]*H.a*.45-U[0]*H.b*.35;if(Math.abs(cx-x)>CHIMNEY.REACH||Math.abs(cy-y)>CHIMNEY.REACH)continue;
-      const cz=H.h+2.6+H.b*.95+1.2,n=CHIMNEY.PUFFS;
-      for(let i=0;i<n;i++){const ph=frac(t*CHIMNEY.SPEED+i/n+H.x*.013);out.push({x:cx+ph*ph*1.6+Math.sin(t*.8+i*2.1)*.2*ph,y:cy+ph*ph*.6,z:cz+ph*CHIMNEY.RISE,tex:smokeSprite(i%3),h:.5+ph*CHIMNEY.SIZE});}}
+    const hearth=hearthOf(st);
+    for(const H of st.houses as House[]){
+      if(H.kind!==0)continue;const hh=H===hearth;if(!hh&&(!(cooking||H.snow)||h32(Math.round(H.x),Math.round(H.y),441)>CHIMNEY.SHARE))continue;
+      const[c0,cy,cz]=chimneyOf(H),cx=nearX(c0,x);if(Math.abs(cx-x)>CHIMNEY.REACH||Math.abs(cy-y)>CHIMNEY.REACH)continue;
+      if(hh)smokeColumn(out,cx,cy,cz,t,CHIMNEY.HEARTH.PUFFS,CHIMNEY.HEARTH.RISE,CHIMNEY.HEARTH.SIZE,H.x);else smokeColumn(out,cx,cy,cz,t,CHIMNEY.PUFFS,CHIMNEY.RISE,CHIMNEY.SIZE,H.x);}
     // the keepers at their posts and the notice board (game/folk.ts): a keeper faces out from their counter or door,
     // or you, while you talk
     const K=keepersOf(st);for(const k of K.keepers){if(!atPost(k,hr))continue;const kx=nearX(k.x,x);if(Math.abs(kx-x)>r||Math.abs(k.y-y)>r)continue;const z=k.z??floorAt(kx,k.y);if(z===null||z===undefined)continue;
@@ -119,7 +119,19 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
 const frac=(v:number)=>v-Math.floor(v);
 /** chimney smoke (in settlements, showcase): the hours fires are lit, what share of houses, how near it's drawn, puffs
  *  a column, how fast they rise, how high, how big they grow */
-export const CHIMNEY={MORNING:[5.5,9.5],EVENING:[16.5,22],SHARE:.6,REACH:55,PUFFS:7,SPEED:.11,RISE:8,SIZE:3};
+export const CHIMNEY={MORNING:[5.5,9.5],EVENING:[16.5,22],SHARE:.6,REACH:55,PUFFS:9,SPEED:.09,RISE:16,SIZE:4.5,
+  /** the hearth (an inn's, a smithy's, else the first house's): always going, tall, seen from afar and on the map */
+  HEARTH:{PUFFS:22,RISE:34,SIZE:11}};
+type House={x:number;y:number;a:number;b:number;rot:number;h:number;kind:number;snow?:number;role?:string};
+const HEARTH=new Map<number,House|null>();
+/** a settlement's hearth: the house whose chimney always smokes (the director: one always going, easy to see) */
+export function hearthOf(st:{id:number;houses:House[]}):House|null{let h=HEARTH.get(st.id);if(h!==undefined)return h;
+  h=st.houses.find(b=>b.role==='inn')??st.houses.find(b=>b.role==='smithy'&&b.kind===0)??st.houses.find(b=>b.kind===0&&!b.role)??null;HEARTH.set(st.id,h);return h;}
+/** where a house's chimney tops out (render/cpu/models.js: a·.45 along, b·.35 back, .7 over the ridge) */
+export function chimneyOf(H:House):[number,number,number]{const U=[Math.cos(H.rot),Math.sin(H.rot)];return[H.x+U[0]*H.a*.45+U[1]*H.b*.35,H.y+U[1]*H.a*.45-U[0]*H.b*.35,H.h+2.6+H.b*.95+1.2];}
+/** a column of smoke from (cx, cy, cz): puffs rising, drifting, growing */
+function smokeColumn(out:Shown[],cx:number,cy:number,cz:number,t:number,n:number,rise:number,size:number,seed:number){
+  for(let i=0;i<n;i++){const ph=frac(t*CHIMNEY.SPEED+i/n+seed*.013);out.push({x:cx+ph*ph*rise*.2+Math.sin(t*.8+i*2.1)*.2*ph,y:cy+ph*ph*rise*.07,z:cz+ph*rise,tex:smokeSprite(i%3),h:.5+ph*size});}}
 export const SIGHTS={REACH:460,PUFFS:14,RISE:32,SPEED:.12,THIN:{PUFFS:6,RISE:11,SIZE:2.4}};
 export function lairSights(x:number,y:number,t:number):{fires:[number,number,number][],puffs:Shown[]}{
   const fires:[number,number,number][]=[],puffs:Shown[]=[],R=SIGHTS.REACH;if(!__ADVENTURE__)return{fires,puffs};
@@ -130,5 +142,8 @@ export function lairSights(x:number,y:number,t:number):{fires:[number,number,num
       puffs.push({x:fx+drift*.8+Math.sin(t*.7+i*1.9)*.5*ph,y:fy+drift*.3,z:fz+1+ph*SIGHTS.RISE,tex:smokeSprite(i%3),h:1.2+ph*7});}}
   for(const{l,L}of B)if(L.smoke&&!cleared(l))for(const[sx0,sy,sz]of L.smoke){const sx=nearX(sx0,x),T=SIGHTS.THIN,n=Math.max(3,Math.round(T.PUFFS*feel.density));
     for(let i=0;i<n;i++){const ph=frac(t*SIGHTS.SPEED*1.3+i/n+sy*.01);puffs.push({x:sx+ph*ph*2.5+Math.sin(t*.9+i*2.3)*.3*ph,y:sy+ph*ph,z:sz+ph*T.RISE,tex:smokeSprite(i%3),h:.5+ph*T.SIZE});}}
+  // a settlement's hearth smoke, seen from afar (near, the people's own drawing has it)
+  for(const st of nearSettlements(x-R,y-R,x+R,y+R)){const H=hearthOf(st);if(!H)continue;const[c0,cy,cz]=chimneyOf(H),cx=nearX(c0,x),d=Math.hypot(cx-x,cy-y);if(d<CHIMNEY.REACH||d>R)continue;
+    smokeColumn(puffs,cx,cy,cz,t,Math.max(6,Math.round(CHIMNEY.HEARTH.PUFFS*feel.density)),CHIMNEY.HEARTH.RISE,CHIMNEY.HEARTH.SIZE,H.x);}
   return{fires,puffs};
 }

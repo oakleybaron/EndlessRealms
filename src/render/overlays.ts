@@ -4,7 +4,9 @@
 // The overview projects with the map camera at one pixel per sample; the close view projects through the
 // perspective camera, samples lines densely enough to stay unbroken, scales the sprites with distance, fills
 // footprints, and leaves out the planted banner (drawn there as a model).
-import {projectMap,MV} from './mapcam';
+import {projectMap,MV,MC} from './mapcam';
+import {nearSettlements} from '../world/settlements';
+import {hearthOf,chimneyOf} from './people';
 import {projectPersp} from './perspcam';
 import {P} from '../game/player';
 import {game} from '../game/state';
@@ -22,6 +24,7 @@ type RGB=[number,number,number];
 type Proj=(x:number,y:number,z:number)=>[number,number,number]|null;
 type Rect={x0:number,y0:number,x1:number,y1:number};
 
+declare const __SHOWCASE__:boolean;
 const rgb=(c:number):RGB=>[((c>>16)&255)/255,((c>>8)&255)/255,(c&255)/255];
 const MK=['..w..','.wrw.','..r..','.rrr.','.r.r.'];
 const BANNER=[
@@ -95,6 +98,11 @@ function overlay(W:number,H:number,proj:Proj,close:boolean):number[]{
   if(ghost.mode==='building'&&ghost.rect){const c=ghost.ok?OK:BAD;fill(ghost.rect,c,.22);rect(ghost.rect,c,.95,false);}
   if(ghost.mode==='road'&&ghost.cell){const r={x0:ghost.cell[0],y0:ghost.cell[1],x1:ghost.cell[0]+1,y1:ghost.cell[1]+1};fill(r,CREAM,.25);rect(r,CREAM,.95,false);}
   if(ghost.mode==='demolish'&&ghost.sel){fill(ghost.sel,PICK,.18);rect(ghost.sel,PICK,.95,true);}
+  // each settlement's hearth smoke rising over it (overview only; showcase): a column of soft grey puffs, drifting
+  if(!close&&__SHOWCASE__){const pxu=Math.hypot(MV.Rx,MV.Ry)||1,R=Math.max(W,H*2)/pxu*.75,t=clock.time,col=rgb(0xc8c4bc),sh=rgb(0x6a6660);
+    for(const st of nearSettlements(MC.x-R,MC.y-R,MC.x+R,MC.y+R)){const Hh=hearthOf(st);if(!Hh)continue;const[cx,cy,cz]=chimneyOf(Hh);
+      for(let i=0;i<10;i++){const ph=(t*.05+i/10)%1,p=proj(cx+ph*ph*14,cy+ph*ph*5,cz+ph*55);if(!p)continue;const r=1.5+ph*4.5,a=.75*(1-ph*.8);
+        for(let dy=-Math.ceil(r);dy<=Math.ceil(r);dy++)for(let dx=-Math.ceil(r);dx<=Math.ceil(r);dx++){const d=Math.hypot(dx,dy);if(d>r)continue;put(p[0]+dx,p[1]+dy,d>r-1?sh:col,a*(d>r-1?.6:1));}}}}
   // lairs: rumours, finds, or the whole layer while reviewing (overview only)
   if(!close)for(const m of lairMarks(W,H)){const p=at(m.x,m.y);if(!p)continue;const art=LAIR_ICON[m.kind],[c1,c2]=LAIR_COL[m.kind],a=m.faded?.45:1,sx=Math.round(p[0])-3,sy=Math.round(p[1])-8;
     const on=(r:number,c:number)=>r>=0&&c>=0&&r<7&&c<7&&art[r][c]!=='.';
