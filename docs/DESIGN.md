@@ -800,6 +800,11 @@ game/journey.ts JOURNEY), to be tuned in play.
   Clutter is for the eye (you walk through it), worked out from the plan like the people, so it costs nothing to keep.
 
 ## Open questions
+- **Brainstorm (2026-12-05, night, for the director to pick from):** random events (deterministic slots, templates
+  as data, by setting), new places to spread (roadhouse, wayside shrine, hermit's hut and more, one placement pattern),
+  camping (bedroll, fire, sleep with risk, cooking, gentle needs) and immersion (bells, chimney smoke, barks, footsteps,
+  lamps, beasts, a journal): the doc "Endless Realm — brainstorm: random events, new places, camping and immersion"
+  (https://claude.ai/artifact/8Y7aVbYQMC1tsZWgM1PGib), its questions at the end.
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,
   walls, organic streets and farmland round towns.

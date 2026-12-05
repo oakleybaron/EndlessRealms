@@ -72,21 +72,27 @@ with sync_playwright() as p:
     enter(); h0 = H()
     n = J("()=>window.__realm.adventure.creatures.length")
     check(n == 2, f"the view brings two wolves ({n})"); check(h0["hp"] == h0["max"], "and heals you first")
-    holding = False; closest = {}
-    for k in range(1200):
-        for st, d in J("()=>{const P=window.__realm.P;return window.__realm.adventure.creatures.filter(c=>c.state!=='dead').map(c=>[c.state,Math.hypot(c.x-P.x,c.y-P.y)])}"):
-            closest[st] = min(closest.get(st, 99), d)
-        w = J(near)
-        if w is None and k > 30: break
-        if w:
-            if w["crouch"] and not holding:
-                J("()=>__T('pointerdown',300,400)"); holding = True; pg.wait_for_timeout(300)  # (a hold is 260 ms of real time)
-            elif holding and not w["crouch"]:
-                J("()=>__T('pointerup',300,400)"); holding = False
-            elif not holding and w["d"] < 2.8 and w["s"] == "stagger":
-                J("()=>{__T('pointerdown',300,400);__T('pointerup',300,400)}")
-        J("()=>window.__realm.step(1/30)")
-    if holding: J("()=>__T('pointerup',300,400)")
+    closest = {}
+    def careful_fight(closest):  # (the bot: block what's coming, cut what staggers; holds are real time, so a run can end with the pack fled, not dead)
+        holding = False
+        for k in range(1200):
+            for st, d in J("()=>{const P=window.__realm.P;return window.__realm.adventure.creatures.filter(c=>c.state!=='dead').map(c=>[c.state,Math.hypot(c.x-P.x,c.y-P.y)])}"):
+                closest[st] = min(closest.get(st, 99), d)
+            w = J(near)
+            if w is None and k > 30: break
+            if w:
+                if w["crouch"] and not holding:
+                    J("()=>__T('pointerdown',300,400)"); holding = True; pg.wait_for_timeout(300)  # (a hold is 260 ms of real time)
+                elif holding and not w["crouch"]:
+                    J("()=>__T('pointerup',300,400)"); holding = False
+                elif not holding and w["d"] < 2.8 and w["s"] == "stagger":
+                    J("()=>{__T('pointerdown',300,400);__T('pointerup',300,400)}")
+            J("()=>window.__realm.step(1/30)")
+        if holding: J("()=>__T('pointerup',300,400)")
+        return k
+    k = careful_fight(closest)
+    if not J("()=>window.__realm.adventure.creatures.some(c=>c.state==='dead')"):  # (the pack fled before any fell: once more)
+        print("     (the pack fled; fighting again)"); enter(); k = careful_fight(closest)
     h1 = H(); dead = J("()=>window.__realm.adventure.creatures.filter(c=>c.state==='dead').length")
     print("     closest by state:", {k: round(v, 1) for k, v in closest.items()})
     check(closest.get("chase", 99) > 3 and closest.get("windup", 99) > 3, "wolves hold off a few strides until they lunge")
@@ -346,6 +352,7 @@ with sync_playwright() as p:
     check(J("()=>window.__realm.adventure.travel.horse")is None and J("()=>window.__realm.adventure.hero.gold") == g3 + 40, "given back, the deposit comes back")
     pg.locator("#marketWin [data-close]").click()
     # in a village there are no stalls: whoever you talk to sells what their household has
+    hour0 = J("()=>window.__realm.daytime.hour")  # (the rain view sets its own hour: the later tests keep the clock they had)
     tap_view("Rain in the village"); pg.wait_for_timeout(800); pg.wait_for_function("window.__realm.queue===0", timeout=90000)
     J("()=>{window.__pause=true;window.__realm.daytime.hour=11}"); who = None
     for _ in range(40):
@@ -359,7 +366,7 @@ with sync_playwright() as p:
     g4 = J("()=>window.__realm.adventure.hero.gold"); cells = pg.locator("#marketWin .grid > button:has(img)")
     if cells.count(): cells.first.click(); cells.first.click()
     check(who is not None and label.startswith("Talk to ") and has and J("()=>window.__realm.adventure.hero.gold") < g4, f"in a village, folk out and about sell what they have ({label!r})")
-    pg.locator("#marketWin [data-close]").click(); go("A city's market"); J("()=>{window.__pause=false}")
+    pg.locator("#marketWin [data-close]").click(); go("A city's market"); J(f"()=>{{window.__realm.daytime.hour={hour0};window.__pause=false}}")
     J("()=>{window.__realm.adventure.creatures.length=0;const r=window.__realm;r.enterMap();r.MC.x=r.P.x+300;r.MC.y=r.P.y}"); pg.wait_for_timeout(600)
     J("()=>{const r=window.__realm;r.MC.x=r.P.x+300;r.MC.y=r.P.y}"); pg.wait_for_timeout(200)
     box = pg.locator("#view").bounding_box(); pg.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2); pg.wait_for_timeout(1200)
@@ -498,7 +505,8 @@ with sync_playwright() as p:
     J("()=>{window.__pause=false}"); pg.locator("#artBtn").click(); J("()=>{window.__pause=true}")
     for _ in range(5): J("()=>window.__realm.step(1/30)")
     white_off = J(core)
-    check(white_on > 200 and white_off < white_on / 10, f"the CPU view draws the falls by the rules ({white_on} white-core pixels, {white_off} without)")
+    ctx = J("()=>{const r=window.__realm;return [r.daytime.hour,r.weather.cloud,r.weather.rain,r.weather.hold,r.adventure.sorcery.corruption,r.mode]}")
+    check(white_on > 200 and white_off < white_on / 10, f"the CPU view draws the falls by the rules ({white_on} white-core pixels, {white_off} without; hour, cloud, rain, hold, corruption, mode {ctx})")
     sp = J("()=>[window.__realm.showcase.art.rules,window.__realm.showcase.spray,document.getElementById('artBtn').getAttribute('aria-pressed')]")
     check(not sp[0] and sp[1] == 0 and sp[2] == 'false', f"and the button switches them off ({sp})")
     J("()=>{window.__pause=false}"); pg.locator("#artBtn").click(); J("()=>{window.__pause=true}")
