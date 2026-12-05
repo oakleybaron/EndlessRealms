@@ -720,8 +720,29 @@ game/journey.ts JOURNEY), to be tuned in play.
   patron fights back), then making amends (some NPCs never forgive). The deeper the fall, the longer the road back.
 - **Remnant:** after redemption one echo of the old power remains: strong enough to save you in a pinch; each use
   feeds the patron, and overuse restarts the fall.
-- *Engineering's proposal for fitting it to what's built, and the questions for the director: see the chat of
-  2026-12-04 (night); to be settled before building.*
+- **Settled (2026-12-04, night):**
+  - **Corruption** is one number on you, in stages (clean, marked, tainted, corrupt, sorcerer), and everything reads
+    it: how you look, how people treat you, how strong your powers are. **It can creep** (a relic carried, a pact's
+    hunger) **as long as it's telegraphed** (a word at each stage, your hands changing, the bar), and **you grow more
+    powerful as you sink.**
+  - **Sources:** relics in ruined towers' rubble (and grave relics in barrows); pacts with old gods at the cult
+    shrines (each patron a name, a domain, an appetite). **Patrons give quests** (the quest system's tasks, their
+    own words): a dark guild.
+  - **Powers** are a table like items and creatures: what each does (bolt, ward, fear, sight, drain, raise), what it
+    costs (always corruption, plus one of health, hours, standing with a place, a possession), how openly it shows.
+  - **It shows** on your hands and arms in first person, on your figure in the sheet, and in how people take you.
+    Open sorcery seen in a place costs you dearly there; further down, people flee, won't trade, call the guards;
+    bounties are posted on you.
+  - **The road back** is built from your deeds (pacts, prices paid with others' lives, places terrified): a turning
+    point from the worst of them, severing the pact (the patron's avatar at its shrine), amends at the places you
+    harmed (more the deeper you fell; some never forgive). **The remnant:** one power kept; each use feeds the patron's
+    hunger; past a threshold the fall begins again.
+  - **Guilds under this tone:** the Wardens hunt sorcerers (they turn on you as you fall); the Wayfinders lead to
+    ruins and relics; a temple order stands with you on the road back. The banner: by charter (clean) or seized
+    (the sorcerer-king's hold).
+  - **First slice:** corruption and its stages on your hands and the sheet; a relic in a ruined tower and a pact at a
+    shrine; three powers (a bolt, a ward, sight from high places); witnesses. Then the road back and the remnant;
+    then the sorcerer-king's hold.
 
 ## Open questions
 
