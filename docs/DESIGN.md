@@ -790,6 +790,15 @@ game/journey.ts JOURNEY), to be tuned in play.
   speed from the speaker; the same line always sounds the same. No sound files.
 - Later: named people with their own scripts (guild masters, patrons), going inside, travellers on the road who talk.
 
+## Decisions: the clutter pass (2026-12-05, night; the director)
+- **Lived-in places get their clutter** (showcase, by the art rules): a house's door has a barrel, a pot of flowers, a
+  bench or a basket, and often a woodpile against a wall; a barn has hay and sacks, and on a farm a handcart; stalls
+  have crates and baskets either side; the smithy a trough, a barrel and a woodpile; the inn barrels and a bench by its
+  door, its notice board on the wall; the mill sacks; the church its graves and a wooden cross or two; a square its
+  well; a pier crates and barrels at its foot; a farm's or a hamlet's field a scarecrow. A watchtower has stores at its
+  foot (barrels, a crate, logs); a ruined tower old bones and fallen beams. Nothing lands in a building or in water.
+  Clutter is for the eye (you walk through it), worked out from the plan like the people, so it costs nothing to keep.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

@@ -643,7 +643,7 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   buttons, keys and controller hooks, the cast flash, the corruption bar, the pact window; ui/hero.ts the hand,
   ui/icons.ts `figure(stage)`, ui/sheet.ts the Sorcery section.
 - **Patrons' demands** (`game/patrons.ts`): `DEMANDS` by patron (data: clear lairs of some kinds, or bring n of an
-  item; words), `demandOf(shrine)` (this week's, as a game/quests.ts Quest whose `from` is `fromShrine(l)`, negative),
+  item; words), `demandOf(shrine)` (this week's, as a game/quests.ts Quest whose `tpl` is 'patron' and `from` is `fromShrine(l)`, 10¹² + the shrine's id: place and lair ids can both be negative),
   `takeDemand`, `meetDemand` (handIn at the shrine, `favour` +1, corruption). game/sorcery.ts: `GIFTS` (a patron's
   power), `DRAUGHT`, `DREAD`, `FAVOUR_K`; `castHooks` pass the creature drawn from. The altar's act: kneel (a pact) or
   kneel before your patron (`pactHooks.demand`, ui/sorcery.ts).
@@ -665,6 +665,11 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   `buysIt`. ui/talk.ts the talk window (typing, voice, portrait), ui/market.ts the counter (`openCounter`: one
   person's tabs, Back to the talk). render/cpu/portrait.ts `portrait(look, role, mood, open, blink, cold)`
   (tools/portrait-sheet.ts); audio/voice.ts `voiceOf`, `syllable`. render/people.ts draws keepers and the board.
+- **Clutter** (showcase, by the art rules): `world/yards.ts` `yardOf(st)` (props round a settlement's buildings by
+  kind and role, cached, kept out of buildings and water; `YARD` the odds), drawn by render/people.ts with the people;
+  sprites `render/cpu/yard.ts` (`yardTwice`, `YARD_H`; tools/yard-sheet.ts) through sprites.js `propSprite`, which
+  draws them only by the art rules. High points' clutter is `props` on world/lookouts.ts layouts (the lairs' prop
+  kinds, so it draws either way).
 - **Rest and the treasury** (`game/rest.ts`): `sleepAtInn(p)` (the market's Inn tab), and an act at your banner
   that moves `hero.gold` into `game.resources.gold`.
 - **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.

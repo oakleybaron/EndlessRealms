@@ -28,13 +28,14 @@ export const DEMANDS: Record<string, Demand[]> = {
 /** how far round the shrine a demand looks for its lair; its gold; how long it allows (hours); what meeting it costs
  *  in corruption */
 export const PATRON = { REACH: 1500, GOLD: [30, 70], HOURS: 72, DUE: 2 };
-/** a quest from a shrine counts as from -(its id) − 1, so a patron's never mixes with a place's */
-export const fromShrine = (l: Lair) => -l.id - 1;
+/** a quest from a shrine counts as from 10¹² + its id, so a patron's never mixes with a place's (ids of either can be
+ *  negative) */
+export const fromShrine = (l: Lair) => 1e12 + l.id;
 const tell = (t: string, k: 'find' | 'level' = 'find') => { for (const f of heroEvents) f(t, k); };
 
 /** this week's demand at a shrine (null: none it can make), or the one of its you've taken */
 export function demandOf(l: Lair): Quest | null {
-  const from = fromShrine(l), mine = quests().taken.find(q => q.from === from); if (mine) return mine;
+  const from = fromShrine(l), mine = quests().taken.find(q => q.tpl === 'patron' && q.from === from); if (mine) return mine;
   const patron = patronOf(l.id), week = Math.floor(daytime.day / 7), id = `pat:${l.id}:${week}`; if (quests().over.includes(id)) return null;
   const r = mulberry32((l.id * 7919 + week * 104729) >>> 0), D = DEMANDS[patron][Math.floor(r() * DEMANDS[patron].length)], gold = Math.round(PATRON.GOLD[0] + r() * (PATRON.GOLD[1] - PATRON.GOLD[0]));
   let task: Task, words: Record<string, string> = { gold: String(gold) };
@@ -49,7 +50,7 @@ export function demandOf(l: Lair): Quest | null {
 export function takeDemand(l: Lair): string | null { const q = demandOf(l); if (!q) return 'It asks nothing more this week'; const r = take(q); if (!r && q.task.kind === 'clear') lore().known[q.task.lair] = 1; return r; }
 /** hands in a demand met at its shrine: the gold, a favour owed, the corruption it takes; what was said, or '' */
 export function meetDemand(l: Lair): string {
-  const from = fromShrine(l), q = quests().taken.find(x => x.from === from); if (!q || !met(q)) return '';
+  const from = fromShrine(l), q = quests().taken.find(x => x.tpl === 'patron' && x.from === from); if (!q || !met(q)) return '';
   const said = handIn(from); if (!said) return ''; const S = sorcery(), patron = patronOf(l.id); S.favour[patron] = (S.favour[patron] ?? 0) + 1; corrupt(PATRON.DUE);
   tell(`${patron} is pleased, and owes you. Your powers grow.`, 'level'); changed('hero'); return said;
 }

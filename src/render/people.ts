@@ -14,6 +14,7 @@ import {containers} from '../game/loot';
 import type {Tex} from './gl/models';
 import {nearX} from '../world/shape';
 import {builtNear} from '../world/lairs';
+import {lookoutsBuilt} from '../world/lookouts';
 import {cleared} from '../game/lore';
 import {fxShown,feel} from './fx';
 import {spellShown} from './spells';
@@ -21,6 +22,7 @@ import {art} from './artrules';
 import {sprayShown} from './spray';
 import {isNight,hourNow} from '../world/daytime';
 import {keepersOf,atPost,talking} from '../game/folk';
+import {yardOf} from '../world/yards';
 import {P as ME} from '../game/player';
 
 declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
@@ -53,7 +55,9 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
     const view=!tool&&Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
     out.push({x:q.x,y:q.y,z,tex:personSprite(p.look,!!p.cold,view,q.act===4?1:q.act,q.frame)});}};
   const hr=hourNow();
-  for(const st of nearSettlements(x-r,y-r,x+r,y+r)){each(puppetsOf(st));if(!__ADVENTURE__)continue;
+  for(const st of nearSettlements(x-r,y-r,x+r,y+r)){each(puppetsOf(st));
+    if(__SHOWCASE__&&art.rules)for(const p of yardOf(st)){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});} // (the clutter: world/yards.ts)
+    if(!__ADVENTURE__)continue;
     // the keepers at their posts and the notice board (game/folk.ts): a keeper faces out from their counter or door,
     // or you, while you talk
     const K=keepersOf(st);for(const k of K.keepers){if(!atPost(k,hr))continue;const kx=nearX(k.x,x);if(Math.abs(kx-x)>r||Math.abs(k.y-y)>r)continue;const z=k.z??groundAt(kx,k.y);if(z===null||z===undefined)continue;
@@ -84,8 +88,9 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
   if(__ADVENTURE__)for(const b of spellShown(t)){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sorcery (render/spells.ts)
   if(__ADVENTURE__)for(const b of fxShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sparks, debris, numbers (render/fx.ts)
   if(__SHOWCASE__&&art.rules)for(const b of sprayShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // spray at the foot of falls (render/spray.ts)
-  // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels
-  if(__ADVENTURE__)for(const{L}of builtNear(x-r,y-r,x+r,y+r))for(const p of L.props){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;
+  // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels; and the high points' clutter
+  // (world/lookouts.ts): a watchtower's stores, a ruin's old bones and beams
+  if(__ADVENTURE__)for(const{L}of [...builtNear(x-r,y-r,x+r,y+r),...lookoutsBuilt(x-r,y-r,x+r,y+r)])for(const p of L.props){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;
     out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});}
   // things to search (game/loot.ts) that aren't a body: a pack, a bundle, a chest (a pixel about as big as a wolf's)
   for(const k of containers){if(k.creature!==undefined)continue;const kx=nearX(k.x,x);if(Math.abs(kx-x)>r||Math.abs(k.y-y)>r)continue;const z=groundAt(kx,k.y);if(z===null)continue;

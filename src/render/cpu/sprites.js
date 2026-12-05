@@ -5,6 +5,7 @@ import {h32} from '../../core/noise';
 import {art} from '../artrules';
 import {treeRiver,halve} from './trees';
 import {personTwice,banditTwice,wolfTwice,plantTwice,tuftTwice,hedgeTwice,lootTwice,propTwice,puffTwice,flameTwice,horseTwice} from './twice';
+import {yardTwice,YARD_H} from './yard';
 import {FLAME} from '../models/settlement';
 
 // ── by the art rules (render/artrules.ts; the showcase) every sprite here is drawn twice (render/cpu/trees.ts,
@@ -211,10 +212,10 @@ export function lootSprite(kind){
 // ── the litter round a lair (world/lairs.ts Layout props) and a den's remains: bones (8×3), a skull (5×4), a deer
 // carcass picked half clean (16×6), a log to sit on (10×3), a barrel (5×7), a crate (6×6), a heap of bones (9×5)
 export const BONE=0xe6dcc0,BONE_D=0xa89e84,HIDE=0x8a6440,HIDE_D=0x5e4430,RIB=0xd8ccb0,FLESH=0x8a3a30;
-export const PROP_H={bones:.22,skull:.28,carcass:.6,log:.32,barrel:.95,crate:.72,remains:.42,board:1.9};
+export const PROP_H={bones:.22,skull:.28,carcass:.6,log:.32,barrel:.95,crate:.72,remains:.42,board:1.9,...YARD_H};
 export function propSprite(kind){
-  if(art.rules){const tw=twice('r'+kind,()=>propTwice(kind),0);if(tw)return tw;}
-
+  if(art.rules){const tw=twice('r'+kind,()=>kind in YARD_H?yardTwice(kind):propTwice(kind),0);if(tw)return tw;}
+  // (the clutter of lived-in places, render/cpu/yard.ts, is drawn only by the art rules: world/yards.ts)
   const K=['bones','skull','carcass','log','barrel','crate','remains','board'].indexOf(kind),key=-(4.1e9+K);let s=SPR.get(key);if(s)return s;
   const dims=[[8,3],[5,4],[16,6],[10,3],[5,7],[6,6],[9,5],[10,12]][K],w=dims[0],h=dims[1],b=new Uint32Array(w*h);
   const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};

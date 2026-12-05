@@ -145,7 +145,7 @@ export function lairsSoFar(x0: number, y0: number, x1: number, y1: number, ms: n
 // only: the others are shapes on the land for now). Worked out the same on every thread from the lair and the land (a
 // spot under water is skipped).
 export interface LairHouse { x: number; y: number; a: number; b: number; rot: number; roof: number; wall: number; h: number; kind: number }
-export type PropKind = 'bones' | 'skull' | 'carcass' | 'log' | 'barrel' | 'crate';
+export type PropKind = 'bones' | 'skull' | 'carcass' | 'log' | 'barrel' | 'crate' | 'remains';
 export interface Layout { houses: LairHouse[]; fire: [number, number, number] | null; stash: [number, number] | null;
   props: { x: number; y: number; kind: PropKind }[]; clear: number; ground: number; spawn: [number, number][];
   /** thin smoke rising out of the ground (a warren's holes) */ smoke?: [number, number, number][] }

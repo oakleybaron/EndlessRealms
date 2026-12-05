@@ -11,7 +11,7 @@ import { groundInfo } from './water';
 import { drawnNear } from './roads';
 import { gridOf, ringCell, nearX, dX } from './shape';
 import { surroundings, spot, lairsNear } from './lairs';
-import type { Spot, Layout } from './lairs';
+import type { Spot, Layout, PropKind } from './lairs';
 import { KIND, STAND } from './chunk';
 
 export type LookKind = 'hill' | 'watch' | 'ruin';
@@ -113,7 +113,13 @@ export function lookoutLayout(o: Lookout): Layout | null {
         out.houses.push({ x: o.x, y: o.y, a: 1.05, b: 1.05, rot: r(1) * Math.PI, roof: 0x8e8b82, wall: 0, h: g0.h, kind: KIND.CAIRN }); }
       else { const A = LOOKOUT.HALF[o.kind], watch = o.kind === 'watch', rot = watch && best < 400 ? Math.atan2(by - o.y, bx - o.x) : r(2) * Math.PI * 2;
         out.clear = A + (watch ? 10 : 6); out.ground = watch ? A + 2.5 : 0; // (a watchtower keeps its view clear)
-        out.houses.push({ x: o.x, y: o.y, a: A, b: A, rot, roof: 0, wall: 0, h: g0.h, kind: watch ? KIND.WATCH : KIND.RUIN }); }
+        out.houses.push({ x: o.x, y: o.y, a: A, b: A, rot, roof: 0, wall: 0, h: g0.h, kind: watch ? KIND.WATCH : KIND.RUIN });
+        // the clutter (the director's clutter pass): a watch's stores at its foot, away from its door; a ruin's old
+        // bones and fallen beams
+        const at = (a: number, d: number): [number, number] => [o.x + Math.cos(rot + a) * d, o.y + Math.sin(rot + a) * d], dry = (x: number, y: number) => !groundInfo(x, y).wet;
+        const stuff: [number, number, PropKind][] = watch ? [[Math.PI - .5, A + 1.3, 'barrel'], [Math.PI - .2, A + 1.4, 'barrel'], [Math.PI / 2, A + 1.5, 'crate'], [-Math.PI / 2, A + 2.2, 'log'], [-Math.PI / 2 + .25, A + 2.4, 'log']]
+          : [[r(3) * 6.28, A + 2 + r(4) * 2, 'skull'], [r(5) * 6.28, A + 2 + r(6) * 2, 'bones'], [r(7) * 6.28, A + 1.5 + r(8) * 2, 'log'], [r(9) * 6.28, A + 2.5 + r(10) * 2, 'log'], [r(11) * 6.28, A + 3 + r(12) * 2, 'remains']];
+        for (const [a, d, kind] of stuff) { const [x, y] = at(a, d); if (dry(x, y)) out.props.push({ x, y, kind }); } }
       L = out; } }
   LAYOUTS.set(o.id, L); return L;
 }

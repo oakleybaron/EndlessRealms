@@ -419,11 +419,14 @@ with sync_playwright() as p:
     dem = J("()=>document.getElementById('pactWin').innerText")
     check(label.startswith("Kneel before ") and pg.locator("#pactWin [data-take]").count() == 1, f"kneel again, and the patron makes a demand ({dem[:90]!r})")
     pg.locator("#pactWin [data-take]").click()
-    q = J("()=>window.__realm.adventure.quests.taken.find(q=>q.from<0)")
+    q = J("()=>window.__realm.adventure.quests.taken.find(q=>q.tpl==='patron')")
     check(q is not None, f"taken, it's one of your quests ({q and q['title']!r})")
-    J("""()=>{const A=window.__realm.adventure,q=A.quests.taken.find(q=>q.from<0),h=A.hero;if(q.task.kind==='clear')A.lore.cleared.push(q.task.lair);
+    J("""()=>{const A=window.__realm.adventure,q=A.quests.taken.find(q=>q.tpl==='patron'),h=A.hero;if(q.task.kind==='clear')A.lore.cleared.push(q.task.lair);
       else{const i=Math.max(0,h.pack.findIndex(x=>!x));h.pack[i]={id:q.task.item,grade:1,n:q.task.n}}}""")
-    g0 = J("()=>window.__realm.adventure.hero.gold"); pg.keyboard.press("r"); pg.wait_for_timeout(100); pg.locator("#pactWin [data-meet]").click()
+    J("()=>document.activeElement&&document.activeElement.blur()"); J("()=>{window.__pause=false}"); pg.wait_for_timeout(200); J("()=>{window.__pause=true}")
+    g0 = J("()=>window.__realm.adventure.hero.gold"); pg.keyboard.press("r"); pg.wait_for_timeout(100)
+    if pg.locator("#pactWin [data-meet]").count() == 0: print("     (no offer:", repr(J("()=>[document.getElementById('lootPrompt').textContent,document.getElementById('pactWin').innerText,JSON.stringify(window.__realm.adventure.quests.taken.filter(q=>q.tpl==='patron').map(q=>[q.task,q.state]))]")), ")")
+    else: pg.locator("#pactWin [data-meet]").click()
     fav = J("()=>Object.values(window.__realm.adventure.sorcery.favour).reduce((a,b)=>a+b,0)")
     check(fav == 1 and J("()=>window.__realm.adventure.hero.gold") > g0, f"met and offered up: gold, and a favour owed ({fav})")
     # the red draught (a grave cup from a barrow) draws life into you; the dread (the Pale Rider's gift) sends them running
