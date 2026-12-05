@@ -388,10 +388,11 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   // people (render/people.ts): billboards like the tufts, each turned to its own view and never mirrored for the sun
   const sights=cam.closeView?{fires:[],puffs:[]}:lairSights(cam.x,cam.y,t);
   {const det=cam.closeView,ppl=[...peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry),...sights.puffs];
-    if(ppl.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),xs:number[]=[];for(const p of ppl){const h=p.h??PERSON_H;xs.push(p.x-bx,p.y-by,p.z,h,...farRect(p.tex,h*f/Math.max(.5,(p.x-cam.x)*fx+(p.y-cam.y)*fy)));}
+    if(ppl.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),xs:number[]=[],gs:number[]=[];for(const p of ppl){const h=p.h??PERSON_H;(p.emit?gs:xs).push(p.x-bx,p.y-by,p.z,h,...farRect(p.tex,h*f/Math.max(.5,(p.x-cam.x)*fx+(p.y-cam.y)*fy)));}
       gl.uniform1f(P_bb.u.u_cut,det?det.cut:0);gl.uniform1i(P_bb.u.u_flip,0);gl.uniform2f(P_bb.u.u_org,bx-cam.x,by-cam.y);gl.uniform2i(P_bb.u.u_oc,bx,by);
-      gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(xs),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,ppl.length);
-      gl.uniform1f(P_bb.u.u_cut,0);}}
+      for(const[list,glow]of[[xs,0],[gs,1]] as [number[],number][]){if(!list.length)continue;gl.uniform1i(P_bb.u.u_emit,glow); // (what glows, sorcery's: not graded, not shaded)
+        gl.bindBuffer(gl.ARRAY_BUFFER,tuftBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(list),gl.DYNAMIC_DRAW);gl.bindVertexArray(tuftVao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,list.length/8);}
+      gl.uniform1i(P_bb.u.u_emit,0);gl.uniform1f(P_bb.u.u_cut,0);}}
   const fires=fire?[fire,...sights.fires]:sights.fires;
   if(fires.length){const bx=Math.floor(cam.x),by=Math.floor(cam.y),fl=flameSprite(Math.floor(t*8)%3),xs:number[]=[];for(const fr of fires)xs.push(dX(fr[0]-bx),fr[1]-by,fr[2]+.05,.95,...farRect(fl,.95*f/Math.max(.5,dX(fr[0]-cam.x)*fx+(fr[1]-cam.y)*fy)));
     gl.uniform1i(P_bb.u.u_emit,1);gl.uniform1i(P_bb.u.u_flip,0);gl.uniform2f(P_bb.u.u_org,bx-cam.x,by-cam.y);gl.uniform2i(P_bb.u.u_oc,bx,by);

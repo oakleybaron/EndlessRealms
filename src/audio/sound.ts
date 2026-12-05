@@ -15,6 +15,7 @@ import { lootEvents } from '../game/loot';
 import { heroEvents, hero, maxHp } from '../game/hero';
 import { P } from '../game/player';
 import { dX } from '../world/shape';
+import { castHooks, landHooks } from '../game/sorcery';
 
 export const SOUND = { MASTER: .8, MUSIC: .22, SFX: .7, BPM: 84, PICKUP_GAP: 1.6, LOW_HP: .3 };
 let ctx: AudioContext | null = null, master: GainNode, music: GainNode, duck: GainNode, muffle: BiquadFilterNode, sfx: GainNode, noise: AudioBuffer;
@@ -80,6 +81,13 @@ let pickN = 0, pickT = -9;
 lootEvents.push(() => { if (!ctx || !on) return; const t = now(); pickN = t - pickT < SOUND.PICKUP_GAP ? pickN + 1 : 0; pickT = t;
   const f = step(Math.min(pickN, 11), 659.25); tone(f, f, .35, .16, 'sine'); tone(f * 2, f * 2, .2, .05, 'sine'); });
 heroEvents.push((_, kind) => { if (!ctx || !on) return; if (kind === 'level' || kind === 'find') [0, 2, 4].forEach((n, i) => tone(step(n + 5, 392), step(n + 5, 392), .5, .12, 'triangle', sfx, now() + i * .09)); });
+// sorcery (game/sorcery.ts): witchfire's roar as it leaves your hand and a dark boom where it lands; the ward's low
+// drone with a shimmer over it; the far eye's slow swell under a cold glassy ring
+castHooks.push(p => { if (!ctx || !on) return;
+  if (p === 'bolt') { hiss(400, 2600, .9, .28, .28); tone(70, 150, .3, .35, 'sawtooth'); }
+  if (p === 'ward') { tone(55, 52, 1.4, .4, 'sine'); tone(110, 104, 1.2, .1, 'triangle'); hiss(6000, 3000, 4, .7, .07); }
+  if (p === 'sight') { tone(38, 58, 1.8, .55, 'sine'); tone(1046, 1040, 1.6, .05, 'sine', sfx, now() + .4); tone(1568, 1560, 1.4, .035, 'sine', sfx, now() + .55); } });
+landHooks.push((x, y) => { if (!ctx || !on) return; const o = out(panOf(x, y)); tone(95, 30, .4, .7, 'sine', o); hiss(900, 200, .8, .35, .3, o); });
 /** the music dips (half a beat) as a heavy cut comes in, leaving a gap for it */
 function dip() { const t = now(), half = 30 / SOUND.BPM; duck.gain.cancelScheduledValues(t); duck.gain.setValueAtTime(duck.gain.value, t); duck.gain.linearRampToValueAtTime(.25, t + .04); duck.gain.linearRampToValueAtTime(1, t + half + .25); }
 /** everything goes muffled a moment (you're hurt) */

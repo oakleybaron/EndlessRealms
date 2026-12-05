@@ -750,6 +750,14 @@ game/journey.ts JOURNEY), to be tuned in play.
     place costs you there; **corrupt, a place bars its doors** unless it thinks well of you. Keys 1–3, the buttons on
     the right, a controller's D-pad left (cast) and right (choose). Next: patrons' quests, the road back, the remnant,
     the sorcerer-king's hold.
+  - **Effects (built 2026-12-04, night; the director approved porting from pixel-vfx-codex, MIT, credited):**
+    witchfire is a bolt that flies from your hand (an ember at the heart of black fire, violet rim, a trail of embers)
+    and strikes when it reaches its target; where it lands, a ring of black fire is thrown out and breaks up. The black
+    ward lights a ring of runes round you at your waist, one after another, with three hooded shadows circling at your
+    knees; the runes go out one by one as it ends. The far eye opens in the sky ahead, looks about, and closes. All of
+    it glows (not darkened by night). As you fall, **the world shows it**: from tainted on, the light drains greyer and
+    toward violet and the sky's top bruises; corrupt, the edges of your sight darken; a sorcerer's darkness pulses.
+    Sounds for each (a roar and a dark boom, a low drone, a slow swell).
 
 ## Open questions
 

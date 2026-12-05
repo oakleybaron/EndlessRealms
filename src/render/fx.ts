@@ -29,7 +29,7 @@ export const FEEL = {
 export const feel = { stop: 0, shake: 0, shakeT: 9, pushT: 9, density: 1, alpha: 1 };
 
 // ── pools
-interface Bit { on: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; g: number; drag: number; life: number; max: number; tex: Tex; h: number; num?: boolean }
+interface Bit { on: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; g: number; drag: number; life: number; max: number; tex: Tex; h: number; num?: boolean; /** glows (sorcery's embers) */ emit?: boolean }
 const mk = (): Bit => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, life: 0, max: 1, tex: null as unknown as Tex, h: .1 });
 const bits: Bit[] = Array.from({ length: FEEL.PARTICLES }, mk), nums: Bit[] = Array.from({ length: FEEL.NUMBERS }, mk);
 let rr = 1; const rnd = () => (rr = (rr * 16807) % 2147483647) / 2147483647;
@@ -50,24 +50,30 @@ function text(s: string, c: number): Tex {
   t = { w, h, px }; TEXTS.set(k, t); return t;
 }
 
-/** a burst: n bits from (x, y, z) mostly along (dx, dy), from a three-tier ramp (core, main, edge) */
-function burst(x: number, y: number, z: number, dx: number, dy: number, n: number, ramp: number[], o: { speed?: number; up?: number; g?: number; size?: number; life?: number; spread?: number } = {}) {
+type BurstOpts = { speed?: number; up?: number; g?: number; size?: number; life?: number; spread?: number; emit?: boolean; /** how big a pixel of it is (units) */ px?: number };
+/** a burst: n bits from (x, y, z) mostly along (dx, dy), from a three-tier ramp (core, main, edge); emit: they glow */
+function burst(x: number, y: number, z: number, dx: number, dy: number, n: number, ramp: number[], o: BurstOpts = {}) {
   n = Math.max(1, Math.round(n * feel.density));
   for (let i = 0; i < n; i++) { const b = take(bits), a = Math.atan2(dy, dx) + (rnd() - .5) * (o.spread ?? 1.6), sp = (o.speed ?? 5) * (.5 + rnd() * .8), tier = i < n * .2 ? 0 : i < n * .7 ? 1 : 2;
     Object.assign(b, { on: true, x, y, z, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: (o.up ?? 2.5) * (.4 + rnd()), g: o.g ?? 12, drag: 3.5, life: 0, max: (o.life ?? .35) * (.6 + rnd() * .7),
-      tex: dot(ramp[tier], (o.size ?? 1) + (tier === 1 && rnd() < .3 ? 1 : 0)), h: .09 * ((o.size ?? 1) + (tier === 1 ? .5 : 0)) }); }
+      tex: dot(ramp[tier], (o.size ?? 1) + (tier === 1 && rnd() < .3 ? 1 : 0)), h: (o.px ?? .09) * ((o.size ?? 1) + (tier === 1 ? .5 : 0)), emit: !!o.emit }); }
 }
+/** a burst of glowing embers (render/spells.ts: witchfire's trail and where it lands) */
+export const glowBurst = (x: number, y: number, z: number, dx: number, dy: number, n: number, ramp: number[], o: BurstOpts = {}) => burst(x, y, z, dx, dy, n, ramp, { ...o, emit: true });
 function number(c: Creature, dmg: number, col: number) {
   const b = take(nums), z = (groundAt(c.x, c.y) ?? P.z) + (KINDS[c.kind].TALL + .3);
   Object.assign(b, { on: true, x: c.x + (rnd() - .5) * .3, y: c.y + (rnd() - .5) * .3, z, vx: 0, vy: 0, vz: 1.4, g: 0, drag: 1.5, life: 0, max: .75, tex: text(String(Math.max(1, Math.round(dmg))), col), h: .22, num: true });
 }
+/** witchfire's sparks where it strikes: a pale core, violet, a deep violet edge (render/spells.ts RAMP.RIM) */
+export const WITCH = [0xf8dcff, 0xb84ad8, 0x5a1a78];
 const FUR = [0xe8e4dc, 0x9a9286, 0x4e4840], CLOTH = [0xe0c8a0, 0x6a4a34, 0x2e2218], SPARK = [0xffffff, 0xffd870, 0xd0602a], STEEL = [0xffffff, 0xe8eef4, 0x8a96a8], DUST = [0xd8ccb0, 0xb0a080, 0x7a6a50];
 const at = (c: Creature) => (groundAt(c.x, c.y) ?? P.z) + KINDS[c.kind].TALL * .7;
 
 fightEvents.push(e => {
   if (e.kind === 'hit') { const t = e.tier, c = e.c, z = at(c), big = e.combo >= 3; // (a long combo throws brighter, bigger sparks)
     feel.stop = Math.max(feel.stop, FEEL.STOP[t]); feel.shake = Math.max(feel.shake * Math.max(0, 1 - feel.shakeT / FEEL.SHAKE_T), FEEL.SHAKE[t]); feel.shakeT = 0; if (t === 2) feel.pushT = 0;
-    burst(c.x, c.y, z, e.dx, e.dy, (t === 2 ? 18 : t ? 12 : 7) * (big ? 1.4 : 1), big ? [0xffffff, 0xffe27a, 0xe08a2a] : SPARK, { speed: t ? 7 : 5, size: big ? 2 : 1, life: .25 });
+    if (e.src === 'witchfire') burst(c.x, c.y, z, e.dx, e.dy, t === 2 ? 22 : 14, WITCH, { speed: 6, up: 3.5, g: 5, size: 1, life: .45, spread: 3, emit: true }); // (black fire, not steel)
+    else burst(c.x, c.y, z, e.dx, e.dy, (t === 2 ? 18 : t ? 12 : 7) * (big ? 1.4 : 1), big ? [0xffffff, 0xffe27a, 0xe08a2a] : SPARK, { speed: t ? 7 : 5, size: big ? 2 : 1, life: .25 });
     burst(c.x, c.y, z - .2, e.dx, e.dy, t === 2 ? 14 : 6, c.kind === 'wolf' ? FUR : c.kind === 'dead' ? DUST : CLOTH, { speed: 3.5, up: 3, g: 16, size: 2, life: .6 });
     if (t === 2) burst(c.x, c.y, z - .6, 0, 0, 12, DUST, { speed: 2.5, up: 1, g: 2, size: 2, life: .7, spread: 6.3 });
     number(c, e.dmg, t === 2 ? 0xffe27a : t ? 0xffc04a : 0xffffff); }
@@ -89,7 +95,7 @@ export function tickFx(dt: number) {
 export function fxShown(): Shown[] {
   const out: Shown[] = [];
   for (const pool of [bits, nums]) for (const b of pool) { if (!b.on) continue; const k = b.life / b.max, s = b.num ? (k > .7 ? 1 - (k - .7) / .3 : 1) : k > .6 ? 1 - (k - .6) / .4 : 1;
-    if (s > .05) out.push({ x: b.x, y: b.y, z: b.z, tex: b.tex, h: b.h * s }); }
+    if (s > .05) out.push({ x: b.x, y: b.y, z: b.z, tex: b.tex, h: b.h * s, emit: b.emit }); }
   return out;
 }
 /** the camera's shake (yaw, pitch: whole-pixel jumps 30 times a second, dying away) and a finisher's push forward */

@@ -37,13 +37,17 @@ export function grade(c: number, L: Light): number {
   if (!L.on) return c; const [r, g, b] = rgb(c), y = r * .3 + g * .59 + b * .11;
   return hex([Math.min(255, lerp(r, y, L.desat) * L.tint[0]), Math.min(255, lerp(g, y, L.desat) * L.tint[1]), Math.min(255, lerp(b, y, L.desat) * L.tint[2])]);
 }
-let cacheH = -1, cacheW = -1, cache: Light;
+let cacheH = -1, cacheW = -1, cacheT = -1, cache: Light;
+/** corruption's taint on how the world looks (ui/sorcery.ts sets k, 0–1, from game/sorcery.ts): the light drained
+ *  greyer and toward violet, the sky's top darkened toward a bruise (TAINT at k = 1) */
+export const taint = { k: 0 };
+const TAINT = { TINT: [.12, .2, .03], DESAT: .2, SKY: 0x3a2a52, SKY_K: .3 };
 /** under cloud (world/weather.ts): the light dimmer and greyer, the sky grey, the sun hidden */
 const OVERCAST = { DIM: .2, RAIN_DIM: .1, DESAT: .32, SKY: 0x8e989e, SKY_K: .75 };
 /** the light at hour h (the game build: always noon, and off) */
 export function daylight(h = hourNow()): Light {
   if (!__SHOWCASE__) return cache ??= { on: false, tint: [1, 1, 1], desat: 0, top: SKYT, horizon: SKYH, glow: SKYH, glowK: 0, clw: CLW, cls: CLS, win: 0, stars: 0, sun: 1 };
-  const wk = weather.cloud + weather.rain * 2; if (Math.abs(h - cacheH) < 1 / 240 && Math.abs(wk - cacheW) < .01 && cache) return cache;
+  const wk = weather.cloud + weather.rain * 2; if (Math.abs(h - cacheH) < 1 / 240 && Math.abs(wk - cacheW) < .01 && Math.abs(taint.k - cacheT) < .005 && cache) return cache;
   let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].h <= h) i++;
   const A = KEYS[i], B = KEYS[i + 1], u = (h - A.h) / (B.h - A.h || 1), t = u * u * (3 - 2 * u);
   const L: Light = { on: true, tint: [0, 1, 2].map(k => lerp(A.tint[k], B.tint[k], t)) as RGB, desat: lerp(A.desat, B.desat, t), top: mix(A.top, B.top, t),
@@ -51,8 +55,9 @@ export function daylight(h = hourNow()): Light {
   const c = weather.cloud, O = OVERCAST;
   if (c > .005) { const d = 1 - O.DIM * c - O.RAIN_DIM * weather.rain; L.tint = L.tint.map(v => v * d) as RGB; L.desat = Math.min(1, L.desat + O.DESAT * c);
     L.top = mix(L.top, grade(O.SKY, L), O.SKY_K * c); L.glow = mix(L.glow, grade(O.SKY, L), c); L.glowK *= 1 - c; L.sun *= 1 - c; L.stars *= 1 - c; }
+  const k = taint.k; if (k > 0) { L.tint = L.tint.map((v, i) => v * (1 - TAINT.TINT[i] * k)) as RGB; L.desat = Math.min(1, L.desat + TAINT.DESAT * k); L.top = mix(L.top, TAINT.SKY, TAINT.SKY_K * k); }
   L.horizon = grade(SKYH, L); L.clw = mix(grade(CLW, L), L.glow, L.glowK * .45); L.cls = mix(grade(CLS, L), L.glow, L.glowK * .25);
-  cacheH = h; cacheW = wk; cache = L; return L;
+  cacheH = h; cacheW = wk; cacheT = taint.k; cache = L; return L;
 }
 /** [r, g, b] 0–1 of an RGB number, for uniforms */
 export const unit = (c: number): RGB => rgb(c).map(v => v / 255) as RGB;

@@ -41,7 +41,7 @@ export interface Creature { id: number; kind: CreatureKind; x: number; y: number
  *  stumbling enemy: a punish), 2 a finisher (a kill). Directions are world vectors from you toward the other */
 export type FightEvent =
   | { kind: 'swing'; heavy: boolean } | { kind: 'whiff' } | { kind: 'dodge' }
-  | { kind: 'hit'; c: Creature; dmg: number; tier: 0 | 1 | 2; combo: number; dx: number; dy: number }
+  | { kind: 'hit'; c: Creature; dmg: number; tier: 0 | 1 | 2; combo: number; dx: number; dy: number; /** what struck it, if not your blade */ src?: 'witchfire' }
   | { kind: 'block' | 'hurt'; c: Creature; dmg: number; dx: number; dy: number }
   | { kind: 'dodged' | 'windup' | 'lunge'; c: Creature };
 export const fightEvents: ((e: FightEvent) => void)[] = [];
@@ -170,19 +170,21 @@ function land(t: number) {
   const h = hero(), heavy = best.state === 'stagger', dmg = strikeDamage(h) * (.85 + rng() * .3) * (heavy ? 1.25 : 1);
   useSkill('swordplay', t, 1.5); hitCreature(best, dmg, heavy, t);
 }
-/** sorcery's bolt (game/sorcery.ts): the nearest living creature within range and arc in front takes dmg; whether one did */
-export function blast(range: number, arc: number, dmg: number, t: number): boolean {
+/** sorcery's aim (game/sorcery.ts): the nearest living creature within range and arc in front, if any */
+export function aimAt(range: number, arc: number): Creature | null {
   const fx = Math.cos(P.yaw), fy = Math.sin(P.yaw); let best: Creature | null = null, bd = 1e9;
   for (const c of creatures) { if (c.state === 'dead') continue; const { dx, dy, d } = toPlayer(c); if (d > range) continue; if (-(dx * fx + dy * fy) / (d || 1) < Math.cos(arc)) continue; if (d < bd) { bd = d; best = c; } }
-  if (!best) return false; hitCreature(best, dmg, best.state === 'stagger', t); return true;
+  return best;
 }
+/** a creature struck by sorcery (game/sorcery.ts: witchfire, when its bolt lands); src tells the views what struck it */
+export function sorceryHit(c: Creature, dmg: number, t: number, src: 'witchfire') { if (c.state !== 'dead') hitCreature(c, dmg, c.state === 'stagger', t, src); }
 /** a creature hit for dmg: knocked back, told, killed (its body to search) or sent running */
-function hitCreature(best: Creature, dmg: number, heavy: boolean, t: number) {
+function hitCreature(best: Creature, dmg: number, heavy: boolean, t: number, src?: 'witchfire') {
   const K = KINDS[best.kind]; best.hp -= dmg; best.hurt = 0; alarm(best);
   fight.combo = fight.comboT < FAVOUR.COMBO_GAP ? fight.combo + 1 : 1; fight.comboT = 0;
   const { dx, dy, d } = toPlayer(best), kill = best.hp <= 0, push = kill ? 7 : heavy ? 5 : 3.2;
   best.kx = -dx / (d || 1) * push; best.ky = -dy / (d || 1) * push;
-  emit({ kind: 'hit', c: best, dmg, tier: kill ? 2 : heavy ? 1 : 0, combo: fight.combo, dx: -dx / (d || 1), dy: -dy / (d || 1) });
+  emit({ kind: 'hit', c: best, dmg, tier: kill ? 2 : heavy ? 1 : 0, combo: fight.combo, dx: -dx / (d || 1), dy: -dy / (d || 1), src });
   if (kill) { best.state = 'dead'; gainXp(K.XP, NAMES[best.kind][0]); addContainer('corpse', NAMES[best.kind][2], best.x, best.y, rolled(K.LOOT, best.id * 7919 + Math.floor(t)), best.id);
     for (const f of creatureEvents) f(best, 'dead'); }
   else if (best.hp < best.max * K.FLEE_AT && best.state !== 'flee') { best.state = 'flee'; best.t = 8; }

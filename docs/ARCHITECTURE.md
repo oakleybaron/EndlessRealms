@@ -635,12 +635,21 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   slot); the Equipment tab lists what fits a slot, sorted by `best`. Window sizes and squares from CSS variables
   (`--win`, `--cell`, `--winfont`) that grow on bigger screens.
 - **Sorcery** (`game/sorcery.ts`, saved as `game.sorcery`: corruption, pacts, relics taken, deeds): `POWERS` and
-  `STAGES` (tables), `powers()` (from relics carried, items' `power`, and pacts), `cast` (game/combat.ts `blast` for
-  the bolt, `fight.ward` with `WARD_LETS`, game/lore.ts `lookOut` for the far eye; prices; witnesses through
+  `STAGES` (tables), `powers()` (from relics carried, items' `power`, and pacts), `cast` (game/combat.ts `aimAt` for
+  the bolt, which flies as a `Bolt` in `bolts` and lands through `tickBolts` → `sorceryHit` (a hit event with
+  `src: 'witchfire'`) and `landHooks`; `fight.ward` with `WARD_LETS`, game/lore.ts `lookOut` for the far eye; prices; witnesses through
   game/market.ts `placeHere`), `corrupt` (stages told), `tickSorcery` (hunger by the hour), `ruinTop` (game/lookouts.ts
   at a ruin's top: the relic), the altar's act and `makePact`, `shunned` (ui/market.ts). ui/sorcery.ts: the power
   buttons, keys and controller hooks, the cast flash, the corruption bar, the pact window; ui/hero.ts the hand,
   ui/icons.ts `figure(stage)`, ui/sheet.ts the Sorcery section.
+- **Sorcery on screen** (`render/spells.ts`, `render/cpu/spellart.ts`): `spellShown(t)` lists what to draw (bolts,
+  where they landed, the ward's runes and shadows, the far eye) as `Shown` with `emit` (it glows); render/people.ts
+  adds it with the people; both renderers draw glowing people unshaded (GL: a second batch with `u_emit`; CPU: kind
+  501, which sets `emis`). The sprites (spellart.ts, after pixel-vfx-codex, MIT) are pure functions of their frame:
+  `lit`/`solid` resolve light through `RAMP`s with a 4×4 ordered dither; tools/spells-sheet.ts pictures them.
+  render/fx.ts `glowBurst` (embers that glow; `px` sets their size). The world's taint: render/daylight.ts `taint.k`
+  (set by ui/sorcery.ts from corruption, `TAINT_SHOWS`) tints and greys the light and bruises the sky; `#taintEdge`
+  darkens the screen's edges by stage. audio/sound.ts listens to `castHooks` and `landHooks`.
 - **Rest and the treasury** (`game/rest.ts`): `sleepAtInn(p)` (the market's Inn tab), and an act at your banner
   that moves `hero.gold` into `game.resources.gold`.
 - **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.

@@ -13,7 +13,9 @@ import { hero, maxHp, heroEvents } from './hero';
 import { def, makeItem } from './items';
 import { addContainer, containers } from './loot';
 import { lookOut } from './lore';
-import { blast, fight } from './combat';
+import { aimAt, sorceryHit, fight, KINDS } from './combat';
+import type { Creature } from './combat';
+import { groundAt } from '../world/stream';
 import { placeHere } from './market';
 import { nudge } from './standing';
 import { game, changed } from './state';
@@ -58,13 +60,32 @@ export function cast(p: PowerId, t: number): string | null {
   if (!powers().includes(p)) return 'You don’t have that power'; if ((ready[p] ?? 0) > t) return `${POWERS[p].name} isn’t ready`;
   const P0 = POWERS[p], c = P0.cost, h = hero(), S = sorcery(), k = 1 + S.corruption * SORCERY.STRONGER;
   if (c.stamina && h.stamina < c.stamina) return 'Too tired';
-  if (p === 'bolt' && !blast(14, .45, 18 * k, t)) return 'Nothing there to strike';
+  const prey = p === 'bolt' ? aimAt(BOLT.RANGE, BOLT.ARC) : null; if (p === 'bolt' && !prey) return 'Nothing there to strike';
+  if (prey) { const fx = Math.cos(P.yaw), fy = Math.sin(P.yaw); bolts.push({ x: P.x + fx * BOLT.FROM[0] - fy * BOLT.FROM[1], y: P.y + fy * BOLT.FROM[0] + fx * BOLT.FROM[1], z: P.z + BOLT.FROM[2], dx: fx, dy: fy, c: prey, dmg: BOLT.DMG * k, age: 0 }); }
   if (p === 'ward') fight.ward = 6 * k;
   if (p === 'sight') lookOut(P.x, P.y, 300 + Math.max(0, P.z) * 4 + S.corruption * 3, 'the far eye');
   if (c.hp) h.hp = Math.max(1, h.hp - c.hp); if (c.stamina) h.stamina -= c.stamina; if (c.hours) advanceHours(c.hours);
   ready[p] = t + P0.cool; corrupt(c.corruption); for (const f of castHooks) f(p);
   if (P0.open) { const pl = placeHere(); if (pl) { nudge(pl.id, -SORCERY.SEEN); S.deeds.push({ kind: 'seen', at: hoursNow(), place: pl.id }); tell(`They saw. In ${pl.name} they won’t forget it.`); } }
   changed('hero'); return null;
+}
+// ── witchfire in flight: a bolt leaves your hand and flies at what you aimed at, following it; it strikes when it
+// reaches it (render/spells.ts draws it, its trail and where it lands)
+/** how far it reaches and how wide it looks for a target (radians), how hard it hits (before corruption's strength),
+ *  where it leaves from (ahead, right, up from your feet), how fast it flies, how long before it gives out, how near
+ *  counts as there (units, seconds) */
+export const BOLT = { RANGE: 14, ARC: .45, DMG: 18, FROM: [1.8, .35, 1.25], SPEED: 40, LIFE: 1, REACH: .5 };
+export interface Bolt { x: number; y: number; z: number; /** which way it's flying */ dx: number; dy: number; c: Creature; dmg: number; age: number }
+export const bolts: Bolt[] = [];
+/** where a bolt landed (the views: black fire, a sound) */
+export const landHooks: ((x: number, y: number, z: number) => void)[] = [];
+/** each frame the fight runs (dt seconds, t the clock): bolts fly on, strike, or give out (their prey dead already) */
+export function tickBolts(dt: number, t: number) {
+  for (let i = bolts.length - 1; i >= 0; i--) { const b = bolts[i], c = b.c; b.age += dt;
+    const tz = (groundAt(c.x, c.y) ?? P.z) + KINDS[c.kind].TALL * .6, dx = dX(c.x - b.x), dy = c.y - b.y, dz = tz - b.z, d = Math.hypot(dx, dy, dz), s = BOLT.SPEED * dt;
+    const done = c.state === 'dead' || b.age > BOLT.LIFE, hit = !done && d <= s + BOLT.REACH;
+    if (done || hit) { bolts.splice(i, 1); if (hit) { b.x += dx; b.y = c.y; b.z = tz; sorceryHit(c, b.dmg, t, 'witchfire'); } for (const f of landHooks) f(b.x, b.y, b.z); continue; }
+    const h = Math.hypot(dx, dy) || 1; b.dx = dx / h; b.dy = dy / h; b.x += dx / d * s; b.y += dy / d * s; b.z += dz / d * s; }
 }
 /** something cast (the views: a flash, a sound) */
 export const castHooks: ((p: PowerId) => void)[] = [];

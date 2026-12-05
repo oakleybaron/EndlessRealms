@@ -16,6 +16,7 @@ import {nearX} from '../world/shape';
 import {builtNear} from '../world/lairs';
 import {cleared} from '../game/lore';
 import {fxShown,feel} from './fx';
+import {spellShown} from './spells';
 import {art} from './artrules';
 import {sprayShown} from './spray';
 import {isNight} from '../world/daytime';
@@ -38,7 +39,7 @@ const LOOKS:Record<string,number>={bandit:0,goblin:2e6,cultist:3e6,dead:4e6};
  *  the things sized by their pixels (a dead bandit, a wolf lying down, a chest a pixel as big as a wolf's) */
 const pxH=(t:Tex)=>t.h/((t as Tex&{s?:number}).s??1);
 /** a person or creature to draw: where, its sprite, and how tall it stands (a person PERSON_H) */
-export interface Shown { x:number; y:number; z:number; tex:Tex; h?:number }
+export interface Shown { x:number; y:number; z:number; tex:Tex; h?:number; /** it glows: not graded by the hour nor shaded by clouds (sorcery: render/spells.ts) */ emit?:boolean }
 /** people within r of (x, y) at time t, as seen along the camera's forward (fx, fy) and right (rx, ry) */
 export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:number,rx:number,ry:number):Shown[]{
   const out:Shown[]=[];
@@ -70,6 +71,7 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
   if(__ADVENTURE__){const T=travel(),H=T.horse;if(H&&!T.riding){const hx=nearX(H.x,x);if(Math.abs(hx-x)<r&&Math.abs(H.y-y)<r){const z=groundAt(hx,H.y);if(z!==null){
     const dx=Math.cos(H.yaw),dy=Math.sin(H.yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3,tex=horseSprite(view,0,0,STABLE.COATS[H.coat]);
     out.push({x:hx,y:H.y,z,tex,h:HORSE_H*pxH(tex)/22});}}}}
+  if(__ADVENTURE__)for(const b of spellShown(t)){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sorcery (render/spells.ts)
   if(__ADVENTURE__)for(const b of fxShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sparks, debris, numbers (render/fx.ts)
   if(__SHOWCASE__&&art.rules)for(const b of sprayShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // spray at the foot of falls (render/spray.ts)
   // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels
