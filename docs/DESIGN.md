@@ -623,6 +623,22 @@ game/journey.ts JOURNEY), to be tuned in play.
   night), the one holding the view you're on lit; tapping a bucket drops its views down in a list, and picking one
   folds it away. The note that opens with a view now starts with its name. Each view names its bucket.
 
+## Decisions: ships, standing, weather and travellers (2026-12-04, showcase first)
+
+- **Ships:** a town or city on the coast with a pier is a port; its market's Ships tab sails to the other ports
+  within about three thousand strides, for a fare by the distance (quicker than a cart; the sea is quiet for now:
+  pirates later). The way is drawn straight on the map.
+- **Standing with places:** each place thinks something of you. Clearing a lair raises it with every place within
+  about twelve hundred strides, and each owes you a bounty (ten gold a point of the lair's danger), paid at its
+  market; trading there raises it a little; losing a horse hired there lowers it. Its market's prices follow it (up to
+  a quarter better or worse), and the market says how they see you.
+- **Weather:** fronts of cloud and rain drift over the world and pass in a few hours, the same for everyone at a
+  place and an hour. Under cloud the light greys and dims and the sun hides; rain falls in streaks, slows you a little
+  (mud) and hides you a little from things resting at their lairs. The showcase holds a clear sky in its views; its
+  Weather button holds clear, overcast or rain, or lets it run. *Not yet: fog, snow, storms, rain on the map.*
+- **Travellers on the roads:** people walk the main roads and lanes between places, each its own way and back.
+  *Not yet: talking to them, merchants' carts, pilgrims, wayside shrines and milestones.*
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

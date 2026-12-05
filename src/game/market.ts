@@ -16,6 +16,7 @@ import type { Item } from './items';
 import { changed } from './state';
 import { actSource, ACT } from './acts';
 import { goodwill } from './horse';
+import { nudge, STANDING } from './standing';
 
 type Tier = 'farm' | 'hamlet' | 'village' | 'town' | 'city';
 /** a place you can trade in: the settlement's id, size and name, where it is */
@@ -66,7 +67,7 @@ const used = (t: number) => useSkill('haggling', t, 1);
 /** sells pack square i (the whole stack); returns what happened */
 export function sell(p: Place, i: number, t: number): string {
   const h = hero(), it = h.pack[i]; if (!it) return 'Nothing there';
-  const g = sellPrice(it, p); h.pack[i] = null; h.gold += g; used(t); changed('hero');
+  const g = sellPrice(it, p); h.pack[i] = null; h.gold += g; used(t); nudge(p.id, STANDING.TRADE); changed('hero');
   return `Sold ${itemName(it).toLowerCase()}${it.n > 1 ? ` ×${it.n}` : ''} for ${g} gold`;
 }
 /** buys one from line k of the stock; returns what happened */
@@ -74,7 +75,7 @@ export function buy(p: Place, k: number, t: number): string {
   const h = hero(), it = wares(p)[k]; if (!it || !it.n) return 'Sold out';
   const one = { ...it, n: 1 }, g = buyPrice(one, p); if (h.gold < g) return `You need ${g} gold`;
   if (stow(h, one)) return 'No room in your pack';
-  h.gold -= g; used(t); const key = `${p.id}:${daytime.day}`, gone = sold.get(key) ?? []; gone[k] = (gone[k] ?? 0) + 1; sold.set(key, gone);
+  h.gold -= g; used(t); nudge(p.id, STANDING.TRADE); const key = `${p.id}:${daytime.day}`, gone = sold.get(key) ?? []; gone[k] = (gone[k] ?? 0) + 1; sold.set(key, gone);
   changed('hero'); return `Bought ${itemName(one).toLowerCase()} for ${g} gold`;
 }
 

@@ -47,7 +47,8 @@ import {atlas,drawAtlas,openAtlas,closeAtlas,atlasAvailable,atlasDebug,zoomTo as
 import {zoomHooks} from './input/zoom';
 import {worldRealms} from './world/kingdoms';
 import {world,GLOBE,wrapX} from './world/shape';
-import {tickDay,daytime} from './world/daytime';
+import {tickDay,daytime,hoursNow} from './world/daytime';
+import {tickWeather,weather} from './world/weather';
 import {keys} from './input/input';
 import {$,showHint,setCruise,setFly} from './ui/hud';
 import {enterFPV,enterMap} from './app/modes';
@@ -128,7 +129,7 @@ function tickRules(dt:number){economy.tickEconomy(dt);tickConstruction(dt);tickS
 let last=0,rt=0,frames=0,checked=false,dtAvg=1/60;
 function frame(now:number){
   if(dbg.__pause){last=now;requestAnimationFrame(frame);return;}
-  const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;tickDay(dt);hudTick(now);dtAvg=dtAvg*.95+dt*.05;
+  const dt=Math.min(.05,(now-(last||now))/1000);last=now;clock.time+=dt;tickDay(dt);tickWeather(P.x,P.y,hoursNow(),dt);hudTick(now);dtAvg=dtAvg*.95+dt*.05;
   if(__ADVENTURE__)pollPad(dt);
   keepInLap();if(__ADVENTURE__)adventureFrame(dt,false);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);
   if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);
@@ -205,7 +206,7 @@ async function boot(){
     if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);if(__SHOWCASE__)showcaseUI($('hint'));}};
   step();
   // test/debug handle (used by tests/golden.py and the screenshot scripts)
-  dbg.__realm={get SEED(){return SEED},daytime,get shape(){return world.shape},GLOBE,SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,walkAt,wadeAt,probe,findSet,
+  dbg.__realm={get SEED(){return SEED},daytime,weather,get shape(){return world.shape},GLOBE,SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,walkAt,wadeAt,probe,findSet,
     get mode(){return app.mode},get rt(){return rt},get S(){return S},get queue(){return queue.length+inflight},
     zoom(v:number){setZoomNow(Math.min(v,scale.max));},setTime(t:number){clock.time=t;},
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */

@@ -6,6 +6,7 @@
 // moon come out at night, the sun shows by day, both where the light comes from. Lit windows and fires aren't graded:
 // they glow (windows by WINDOW, as much as the table says).
 import { hourNow } from '../world/daytime';
+import { weather } from '../world/weather';
 import { mix } from '../core/color';
 import { SKYT, SKYH, CLW, CLS } from './cpu/palette';
 declare const __SHOWCASE__: boolean;
@@ -36,17 +37,22 @@ export function grade(c: number, L: Light): number {
   if (!L.on) return c; const [r, g, b] = rgb(c), y = r * .3 + g * .59 + b * .11;
   return hex([Math.min(255, lerp(r, y, L.desat) * L.tint[0]), Math.min(255, lerp(g, y, L.desat) * L.tint[1]), Math.min(255, lerp(b, y, L.desat) * L.tint[2])]);
 }
-let cacheH = -1, cache: Light;
+let cacheH = -1, cacheW = -1, cache: Light;
+/** under cloud (world/weather.ts): the light dimmer and greyer, the sky grey, the sun hidden */
+const OVERCAST = { DIM: .2, RAIN_DIM: .1, DESAT: .32, SKY: 0x8e989e, SKY_K: .75 };
 /** the light at hour h (the game build: always noon, and off) */
 export function daylight(h = hourNow()): Light {
   if (!__SHOWCASE__) return cache ??= { on: false, tint: [1, 1, 1], desat: 0, top: SKYT, horizon: SKYH, glow: SKYH, glowK: 0, clw: CLW, cls: CLS, win: 0, stars: 0, sun: 1 };
-  if (Math.abs(h - cacheH) < 1 / 240 && cache) return cache;
+  const wk = weather.cloud + weather.rain * 2; if (Math.abs(h - cacheH) < 1 / 240 && Math.abs(wk - cacheW) < .01 && cache) return cache;
   let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].h <= h) i++;
   const A = KEYS[i], B = KEYS[i + 1], u = (h - A.h) / (B.h - A.h || 1), t = u * u * (3 - 2 * u);
   const L: Light = { on: true, tint: [0, 1, 2].map(k => lerp(A.tint[k], B.tint[k], t)) as RGB, desat: lerp(A.desat, B.desat, t), top: mix(A.top, B.top, t),
     horizon: 0, glow: mix(A.glow, B.glow, t), glowK: lerp(A.glowK, B.glowK, t), clw: 0, cls: 0, win: lerp(A.win, B.win, t), stars: lerp(A.stars, B.stars, t), sun: 1 - lerp(A.stars, B.stars, t) };
+  const c = weather.cloud, O = OVERCAST;
+  if (c > .005) { const d = 1 - O.DIM * c - O.RAIN_DIM * weather.rain; L.tint = L.tint.map(v => v * d) as RGB; L.desat = Math.min(1, L.desat + O.DESAT * c);
+    L.top = mix(L.top, grade(O.SKY, L), O.SKY_K * c); L.glow = mix(L.glow, grade(O.SKY, L), c); L.glowK *= 1 - c; L.sun *= 1 - c; L.stars *= 1 - c; }
   L.horizon = grade(SKYH, L); L.clw = mix(grade(CLW, L), L.glow, L.glowK * .45); L.cls = mix(grade(CLS, L), L.glow, L.glowK * .25);
-  cacheH = h; cache = L; return L;
+  cacheH = h; cacheW = wk; cache = L; return L;
 }
 /** [r, g, b] 0–1 of an RGB number, for uniforms */
 export const unit = (c: number): RGB => rgb(c).map(v => v / 255) as RGB;

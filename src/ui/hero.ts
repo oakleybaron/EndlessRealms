@@ -17,6 +17,7 @@ import { SHEET_CSS, initSheet, toggleSheet, sheetOpen } from './sheet';
 import { LOOT_CSS, initLoot, lootTick, search, close as closeLoot, lootOpen } from './loot';
 import { MARKET_CSS, initMarket, marketTick, close as closeMarket, marketOpen } from './market';
 import { travel, STABLE } from '../game/horse';
+import { weather } from '../world/weather';
 import { fight, strike, setBlock, dodge, inFight, MOVES, fightEvents, creatures, KINDS } from '../game/combat';
 import { onChange } from '../game/state';
 
@@ -116,7 +117,7 @@ const px = (x: number, y: number, w: number, h: number, c: string) => { cx.fillS
 function drawArms() {
   const u = Math.max(2, Math.round(Math.min(innerWidth, innerHeight) / 100)), W = Math.ceil(innerWidth / u), H = Math.ceil(innerHeight / u);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  const low = (1 - shown) * 40; cx.clearRect(0, 0, W, H); drawMount(W, H); if (shown < .02) return;
+  const low = (1 - shown) * 40; cx.clearRect(0, 0, W, H); drawRain(W, H); drawMount(W, H); if (shown < .02) return;
   // shield: a round wooden one with an iron rim and boss, brought up in front while blocking
   const sx = fight.blocking ? W * .42 : W * .12, sy = fight.blocking ? H * .6 : H + 3;
   for (let y = -13; y <= 13; y++) for (let x = -13; x <= 13; x++) { const d = Math.hypot(x, y); if (d > 13) continue;
@@ -134,6 +135,12 @@ function drawArms() {
   px(hx - 3, hy - 3, 6, 6, '#d9a878'); // the hand
 }
 
+/** rain (world/weather.ts): short pale streaks falling a little aslant, as many as it's raining hard */
+function drawRain(W: number, H: number) {
+  const n = Math.round(weather.rain * W * H / 260); if (!n) return; const t = performance.now() / 1000;
+  for (let i = 0; i < n; i++) { const sx = (i * 97.13) % W, sp = 70 + (i * 13) % 50, y = ((i * 53.7 + t * sp) % (H + 8)) - 4, x = (sx - y * .18 + W) % W;
+    px(x, y, 1, 3, i % 3 ? '#c4ced8' : '#e2e8ee'); }
+}
 /** on a horse: its neck and mane rising from the bottom of the view, its ears, nodding with its stride */
 function drawMount(W: number, H: number) {
   const T = travel(); if (!T.riding || !T.horse) return; const coat = STABLE.COATS[T.horse.coat], hex = (c: number) => '#' + c.toString(16).padStart(6, '0');

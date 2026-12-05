@@ -8,8 +8,9 @@ import { wares, sell, buy, sellPrice, buyPrice } from '../game/market';
 import type { Place } from '../game/market';
 import { marketHooks } from '../game/market';
 import { travel, hire, buyHorse, giveBack, payOwed, returnValue, hasStable, horseNear, goodwill, STABLE } from '../game/horse';
-import { passages, takePassage } from '../game/journey';
+import { passages, takePassage, ports, takeShip } from '../game/journey';
 import { hasInn, sleepAtInn, REST } from '../game/rest';
+import { collectBounty, standingWords } from '../game/standing';
 import { dX } from '../world/shape';
 import { P } from '../game/player';
 import { cell, describe } from './sheet';
@@ -23,9 +24,10 @@ export const MARKET_CSS = `
 #marketWin .tabs button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--gold);color:var(--gold)}#marketWin .stable p{margin:4px 0}#marketWin .stable button{margin:3px 6px 3px 0;box-shadow:inset 0 0 0 2px var(--gold)}
 #marketWin .msg{color:#ffd38a;margin-top:6px}`;
 
-let win: HTMLElement, at: Place | null = null, tab: 'sell' | 'buy' | 'stable' | 'cart' | 'inn' = 'sell', peek = -1, msg = '', ox = 0, oy = 0;
+let win: HTMLElement, at: Place | null = null, tab: 'sell' | 'buy' | 'stable' | 'cart' | 'ship' | 'inn' = 'sell', peek = -1, msg = '', ox = 0, oy = 0;
 export function initMarket(w: HTMLElement) {
-  win = w; marketHooks.open = p => { at = p; tab = 'sell'; peek = -1; msg = ''; ox = P.x; oy = P.y; win.hidden = false;
+  win = w; marketHooks.open = p => { at = p; tab = 'sell'; peek = -1; ox = P.x; oy = P.y; win.hidden = false;
+    const b = collectBounty(p.id); msg = b ? `The reeve pays you ${b} gold for the lairs you cleared near ${p.name}` : '';
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* (none) */ } draw(); };
   win.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b || !at) return; const d = b.dataset;
@@ -34,6 +36,7 @@ export function initMarket(w: HTMLElement) {
     else if (d.k !== undefined) { const k = +d.k; if (peek !== k) { peek = k; msg = ''; } else { msg = tab === 'sell' ? sell(at, k, clock.time) : buy(at, k, clock.time); peek = -1; } }
     else if (d.sleep !== undefined) msg = sleepAtInn(at) ?? 'You sleep the night through and wake rested';
     else if (d.go !== undefined) { const r = takePassage(at, +d.go); if (!r) { close(); return; } msg = r; }
+    else if (d.sail !== undefined) { const r = takeShip(at, +d.sail); if (!r) { close(); return; } msg = r; }
     else if (d.act) { const r = d.act === 'hire' ? hire(at) : d.act === 'buy' ? buyHorse(at) : d.act === 'back' ? giveBack(at) : payOwed(at);
       msg = r ?? (d.act === 'hire' ? 'Your horse is saddled beside you' : d.act === 'buy' ? 'The horse is yours: it waits beside you' : d.act === 'back' ? 'The stable takes the horse back' : 'Paid. They nod at you again'); }
     draw();
@@ -46,7 +49,7 @@ export function marketTick() { if (at && (app.mode !== 'fpv' || Math.hypot(dX(ox
 function draw() {
   if (!at) return; const h = hero(), p = at, gw = goodwill(p.id);
   let s = `<h3><span>${p.name} · market</span><button data-close aria-label="Close">✕</button></h3>`;
-  s += `<div class="tabs"><button data-tab="sell" aria-pressed="${tab === 'sell'}">Sell</button><button data-tab="buy" aria-pressed="${tab === 'buy'}">Buy</button>${hasStable(p) ? `<button data-tab="stable" aria-pressed="${tab === 'stable'}">Stable</button>` : ''}${passages(p).length ? `<button data-tab="cart" aria-pressed="${tab === 'cart'}">Carts</button>` : ''}${hasInn(p) ? `<button data-tab="inn" aria-pressed="${tab === 'inn'}">Inn</button>` : ''}</div>`;
+  s += `<div class="tabs"><button data-tab="sell" aria-pressed="${tab === 'sell'}">Sell</button><button data-tab="buy" aria-pressed="${tab === 'buy'}">Buy</button>${hasStable(p) ? `<button data-tab="stable" aria-pressed="${tab === 'stable'}">Stable</button>` : ''}${passages(p).length ? `<button data-tab="cart" aria-pressed="${tab === 'cart'}">Carts</button>` : ''}${ports(p).length ? `<button data-tab="ship" aria-pressed="${tab === 'ship'}">Ships</button>` : ''}${hasInn(p) ? `<button data-tab="inn" aria-pressed="${tab === 'inn'}">Inn</button>` : ''}</div>`;
   if (tab === 'sell') {
     s += `<div class="grid">${h.pack.map((it, k) => cell(it, `data-k="${k}"`, peek === k)).join('')}</div>`;
     const it = h.pack[peek]; if (it) s += `<div class="detail">${describe(it)}<div class="note">They’ll pay ${sellPrice(it, p)} gold. Tap again to sell.</div></div>`;
@@ -55,6 +58,10 @@ function draw() {
     const it = w[peek]; if (it && it.n) s += `<div class="detail">${describe({ ...it, n: 1 })}<div class="note">${buyPrice({ ...it, n: 1 }, p)} gold${it.n > 1 ? ` each (${it.n} left)` : ''}. Tap again to buy.</div></div>`;
   } else if (tab === 'inn') {
     s += `<div class="stable"><p>A bed for the night: you sleep till morning and wake rested.</p><button data-sleep>Sleep (${REST.BED[p.tier]} gold)</button></div>`;
+  } else if (tab === 'ship') {
+    s += `<div class="stable"><p>Ships sail from the pier to the ports along the coast: quick, and the sea's quiet for now.</p>`;
+    ports(p).forEach((q, k) => { s += `<p>${q.name} (${q.tier}) · ${(q.dist / 1000).toFixed(1)} thousand strides · ${Math.round(q.hours)} h<br><button data-sail="${k}">Sail (${q.fare} gold)</button></p>`; });
+    s += `</div>`;
   } else if (tab === 'cart') {
     s += `<div class="stable"><p>Carts leave for the places the roads run to: slower than riding hard, and safer.</p>`;
     passages(p).forEach((q, k) => { s += `<p>${q.name} (${q.tier}) · ${(q.dist / 1000).toFixed(1)} thousand strides · ${Math.round(q.hours)} h<br><button data-go="${k}">Go (${q.fare} gold)</button></p>`; });
@@ -69,7 +76,7 @@ function draw() {
     else s += `<p>Your horse is somewhere else.</p>`;
     s += `</div>`;
   }
-  if (gw < 0) s += `<div class="note">They remember the horse you lost: prices here are worse.</div>`;
+  const words = standingWords(gw); if (words) s += `<div class="note">${words}.</div>`;
   s += `<div class="note" style="margin-top:6px">Your purse: ${h.gold} gold</div>`;
   if (msg) s += `<div class="msg">${msg}</div>`;
   win.innerHTML = s;

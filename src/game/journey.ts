@@ -18,20 +18,20 @@ import { heroEvents } from './hero';
 import { game, changed } from './state';
 import { hero } from './hero';
 import { anchorAt, anchorGrid, nearSettlements } from '../world/settlements';
-import { linksOf } from '../world/roads';
+import { linksOf, anchorsIn } from '../world/roads';
 import { height } from '../world/terrain';
 import { placeName } from '../world/names';
 import type { Place } from './market';
 
-export type Pace = 'walk' | 'hurry' | 'ride' | 'gallop' | 'cart';
-export const PACE_NAMES: Record<Pace, string> = { walk: 'Walk', hurry: 'Hurry', ride: 'Ride', gallop: 'Gallop', cart: 'By cart' };
+export type Pace = 'walk' | 'hurry' | 'ride' | 'gallop' | 'cart' | 'ship';
+export const PACE_NAMES: Record<Pace, string> = { walk: 'Walk', hurry: 'Hurry', ride: 'Ride', gallop: 'Gallop', cart: 'By cart', ship: 'By ship' };
 /** units an hour at each pace (game hours: walking matches your stride in first person); trouble per thousand units
  *  at each pace in quiet country; what each point of danger of a lair within LAIR_R of a stretch adds to its chance
  *  (at walking pace; faster paces as much more as their own risk is); how much more by night; game hours a real
  *  second while the marker moves; a stretch of the way (units) */
 export const JOURNEY = {
-  SPEED: { walk: 190, hurry: 280, ride: 380, gallop: 560, cart: 300 } as Record<Pace, number>,
-  RISK: { walk: .05, hurry: .09, ride: .06, gallop: .11, cart: .015 } as Record<Pace, number>,
+  SPEED: { walk: 190, hurry: 280, ride: 380, gallop: 560, cart: 300, ship: 480 } as Record<Pace, number>,
+  RISK: { walk: .05, hurry: .09, ride: .06, gallop: .11, cart: .015, ship: 0 } as Record<Pace, number>,
   LAIR: .02, LAIR_R: 300, NIGHT: 2, PLAY: 1.5, STEP: 100,
 };
 /** the chance of trouble on the stretch at (x, y) */
@@ -116,4 +116,25 @@ export function passages(p: Place): Passage[] {
 export function takePassage(p: Place, k: number): string | null {
   const q = passages(p)[k], h = hero(); if (!q) return 'No cart goes there'; if (h.gold < q.fare) return `You need ${q.fare} gold`;
   h.gold -= q.fare; changed('hero'); setOff(q.x, q.y, 'cart', [], q.name); return null;
+}
+
+// ── a ship's passage: from a port (a town or city with a pier) to the other ports within SHIP.REACH, for a fare by the
+// distance (the sea is no trouble yet: pirates come later). The way is drawn straight on the map
+export const SHIP = { REACH: 3000, PER: 120, MIN: 8, COAST: 160 };
+const coastal = (x: number, y: number) => { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; if (height(x + Math.cos(a) * SHIP.COAST, y + Math.sin(a) * SHIP.COAST) < -1) return true; } return false; };
+const piered = (id: number, x: number, y: number) => { const st = nearSettlements(x - 120, y - 120, x + 120, y + 120).find(s => s.id === id); return st && st.houses.some((h: { kind: number }) => h.kind === 11) ? st : null; };
+const PORTS = new Map<number, Passage[]>();
+/** the ports a ship sails to from here (none if this isn't a port) */
+export function ports(p: Place): Passage[] {
+  let out = PORTS.get(p.id); if (out) return out; out = [];
+  if ((p.tier === 'town' || p.tier === 'city') && coastal(p.x, p.y) && piered(p.id, p.ax, p.ay)) { const R = SHIP.REACH;
+    for (const b of anchorsIn(p.x - R, p.y - R, p.x + R, p.y + R, 3)) { if (b.id === p.id || !coastal(b.x, b.y)) continue; const st = piered(b.id, b.x, b.y); if (!st) continue;
+      const dist = Math.hypot(dX(st.x - p.x), st.y - p.y); if (dist > R) continue;
+      out.push({ id: b.id, name: placeName(b.id, b.tier), tier: b.tier, x: st.x, y: st.y, dist, hours: dist / JOURNEY.SPEED.ship, fare: Math.max(SHIP.MIN, Math.round(dist / SHIP.PER)) }); }
+    out.sort((a, b) => a.dist - b.dist); }
+  PORTS.set(p.id, out); return out;
+}
+export function takeShip(p: Place, k: number): string | null {
+  const q = ports(p)[k], h = hero(); if (!q) return 'No ship sails there'; if (h.gold < q.fare) return `You need ${q.fare} gold`;
+  h.gold -= q.fare; changed('hero'); setOff(q.x, q.y, 'ship', [], q.name); return null;
 }

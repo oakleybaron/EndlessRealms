@@ -19,6 +19,7 @@ import { addContainer, containers, rolled, tickLoot } from './loot';
 import { burden } from './pack';
 import { hearRumours, tickLore } from './lore';
 import { isNight } from '../world/daytime';
+import { weather } from '../world/weather';
 declare const __SHOWCASE__: boolean;
 
 export type CreatureKind = 'wolf' | 'bandit' | 'goblin' | 'cultist' | 'dead';
@@ -93,6 +94,8 @@ export const asleep = (c: Creature) => { const K = KINDS[c.kind]; return c.state
  *  range ROAM units round it (ROAM_SPEED units a second); how far each notices you by day and night is its kind's DAY
  *  and NIGHT; one asleep (under .5: a camp by night, a warren by day) wakes sooner if you come running (SLEEP_RUN) */
 export const NIGHT = { ROAM: 16, ROAM_SPEED: 1.2, SLEEP_RUN: .75 };
+/** in full rain (world/weather.ts) a resting creature notices you this much less far */
+export const RAIN_HIDES = .3;
 /** your actions: a cut (how long, its cost, reach, how wide), the shield (stamina a blocked bite costs), a dodge */
 /** a creature's half-width: your cut reaches its near side, not its middle */
 const BODY = .4;
@@ -241,7 +244,7 @@ export function updateCombat(dt: number, t: number) {
       case 'rest': { dir = c.yaw; const night = __SHOWCASE__ && isNight(), k = night ? K.NIGHT : K.DAY; // (the showcase: by night wolves range round their den, bandits sleep)
         if (night && K.ROAM && c.home) { const a = t * NIGHT.ROAM_SPEED / NIGHT.ROAM + c.id * 2.3, tx = c.home.x + Math.cos(a) * NIGHT.ROAM - c.x, ty = c.home.y + Math.sin(a) * NIGHT.ROAM - c.y;
           if (Math.hypot(tx, ty) > 1) { speed = K.PROWL; dir = Math.atan2(ty, tx); } }
-        if (d < K.NOTICE * (k < .5 && P.running ? NIGHT.SLEEP_RUN : k)) alarm(c); break; }
+        if (d < K.NOTICE * (k < .5 && P.running ? NIGHT.SLEEP_RUN : k) * (1 - RAIN_HIDES * weather.rain)) alarm(c); break; } // (rain hides you a little)
       case 'home': { const hx = dX(c.home!.x - c.x), hy = c.home!.y - c.y; speed = K.SPEED * .6; dir = Math.atan2(hy, hx); if (Math.hypot(hx, hy) < 1.5) { c.state = 'rest'; c.yaw = face; } break; }
       case 'prowl': speed = K.PROWL; dir = face + Math.sin(t * .5 + c.id * 2.1) * 1.1; if (d < K.SIGHT) c.state = 'chase'; break; // (drifting your way)
       case 'chase': { // closing in from a side to a few strides off; if another has its turn, circling further out

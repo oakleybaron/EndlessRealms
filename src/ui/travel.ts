@@ -24,7 +24,7 @@ const CSS = `#travelWin{position:fixed;left:12px;bottom:16px;width:min(330px,cal
 #travelBar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:33;background:#1f2c38f0;color:var(--ink);padding:6px 12px;font-size:14px;box-shadow:inset 0 0 0 2px var(--gold),3px 3px 0 #0006;display:flex;gap:10px;align-items:center}
 #travelBar[hidden]{display:none}`;
 const hrs = (h: number) => h < 59.5 / 60 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.floor(h)} h${h % 1 >= .25 ? ` ${Math.round((h % 1) * 60)} min` : ''}`;
-const GOING: Record<Pace, string> = { walk: 'Walking', hurry: 'Hurrying', ride: 'Riding', gallop: 'Galloping', cart: 'By cart' };
+const GOING: Record<Pace, string> = { walk: 'Walking', hurry: 'Hurrying', ride: 'Riding', gallop: 'Galloping', cart: 'By cart', ship: 'Sailing' };
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 
 export function initTravelUI() {

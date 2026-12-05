@@ -14,7 +14,8 @@ python3 tests/adventure.py dist/showcase.html
   (saved); a camp's bandits likewise, with their stash
 - high points: the use button climbs a watchtower from its foot; on top you look out (told, and the high point marked)
   and it climbs down again
-- trade and travel: in a place the button trades (selling pays, buying costs); the stable hires a horse that you ride
+- trade and travel: in a place the button trades (selling pays, buying costs; a lair cleared near it earns a
+  bounty there); the stable hires a horse that you ride
   (quicker) and give back for the deposit; a tap on the map plans a journey, and walking it brings you there
 - feel: hit-stop on a heavy cut, a buffered cut, a short hop when the jump is let go early, sound on a touch
 - a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
@@ -280,6 +281,8 @@ with sync_playwright() as p:
     check(label.startswith("Trade in "), f"in a place the button trades ({label!r})")
     pg.locator("#lootPrompt").click(); pg.wait_for_timeout(200)
     check(J("()=>!document.getElementById('marketWin').hidden"), "and opens its market")
+    paid = J("()=>document.querySelector('#marketWin .msg')?.textContent||''")
+    check("reeve pays you" in paid, f"the den you cleared near it earns a bounty there ({paid!r})")
     g0 = J("()=>window.__realm.adventure.hero.gold"); cells = pg.locator("#marketWin .grid button:has(img)")
     cells.first.click(); cells.first.click(); g1 = J("()=>window.__realm.adventure.hero.gold")
     check(g1 > g0, f"selling pays ({g0} → {g1})")

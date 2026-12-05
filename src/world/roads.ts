@@ -40,7 +40,8 @@ const meets=(r:{x0:number,y0:number,x1:number,y1:number},x0:number,y0:number,x1:
 const cellKey=(a:Anchor)=>a.gx*100003+a.gy,same=(a:Anchor,b:Anchor)=>a.gx===b.gx&&a.gy===b.gy;
 
 /** anchors in a rectangle (by their grid cells) */
-function anchorsIn(x0:number,y0:number,x1:number,y1:number,minRank=0,maxRank=9){
+/** the anchors in a rectangle, of rank minRank to maxRank (game/journey.ts finds ports with it) */
+export function anchorsIn(x0:number,y0:number,x1:number,y1:number,minRank=0,maxRank=9){
   const SG=anchorGrid(),out:Anchor[]=[];
   for(let gy=Math.floor(y0/SG);gy<=Math.floor(y1/SG);gy++)for(let gx=Math.floor(x0/SG);gx<=Math.floor(x1/SG);gx++){
     const a=anchorAt(gx,gy) as Anchor|null;if(a&&a.x>=x0&&a.x<=x1&&a.y>=y0&&a.y<=y1){const r=rank(a);if(r>=minRank&&r<=maxRank)out.push(a);}}

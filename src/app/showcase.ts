@@ -10,6 +10,8 @@ import {app} from './state';
 import {art} from '../render/artrules';
 import {daytime,nightness,clockText} from '../world/daytime';
 import {clearSpray} from '../render/spray';
+import {weather} from '../world/weather';
+import type {Sky} from '../world/weather';
 import {scale} from '../render/cpu/display';
 import {clearCreatures,spawnPack,fight} from '../game/combat';
 import {addContainer,clearContainers,rolled} from '../game/loot';
@@ -34,6 +36,8 @@ export interface View {
   find?: [ContainerKind, string, string, number];
   /** the hour to show it at (world/daytime.ts; the clock keeps running from there); otherwise it's left as it is */
   hour?: number;
+  /** the sky to hold it under (world/weather.ts); clear if not said (the Weather button lets it run) */
+  weather?: Sky;
 }
 
 /** where two of the views stand, shown again at other hours */
@@ -81,9 +85,10 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
   {name: "Farm track", group: "Villages", note: "A farm's track: narrower still, two ruts with grass between, over a stream on a plank bridge.", mode: 'close', x: -29166, y: -518, a: 0.35, d: 34},
   {name: "Hamlet", group: "Villages", note: "A hamlet: half a dozen houses along a lane, no church (too few people to keep one).", mode: 'close', x: -29595, y: 5420, a: 0.4, d: 55},
   {name: "Farmstead", group: "Villages", note: "One household and its hands: farmhouse and cottages, the barn across the yard where the track comes in.", mode: 'close', x: -29639, y: 4899, a: 0.6, d: 42},
-  {name: "Dusk in the village", group: "Day and night", note: "The light warms and drains toward evening; windows begin to glow as the sky goes orange at the horizon.", mode: 'fpv', x: VS.x, y: VS.y, a: VS.a, pitch: VS.pitch, hour: 19.7},
-  {name: "Night in the village", group: "Day and night", note: "Night: a moonlit blue, readable, stars out; lit windows and fires glow. (The Time button holds an hour or lets the clock run: a day is 24 minutes.)", mode: 'fpv', x: VS.x, y: VS.y, a: VS.a, pitch: VS.pitch, hour: 23},
-  {name: "A camp asleep", group: "Day and night", note: "By night a bandit camp sleeps round its fire: walk up quietly and they wake only when you're close; come running and they hear you sooner. A den's wolves range round it instead, and notice you from further.", mode: 'fpv', x: CAMP.x, y: CAMP.y, a: CAMP.a, pitch: CAMP.pitch, hour: 23.5},
+  {name: "Dusk in the village", group: "Hours and weather", note: "The light warms and drains toward evening; windows begin to glow as the sky goes orange at the horizon.", mode: 'fpv', x: VS.x, y: VS.y, a: VS.a, pitch: VS.pitch, hour: 19.7},
+  {name: "Night in the village", group: "Hours and weather", note: "Night: a moonlit blue, readable, stars out; lit windows and fires glow. (The Time button holds an hour or lets the clock run: a day is 24 minutes.)", mode: 'fpv', x: VS.x, y: VS.y, a: VS.a, pitch: VS.pitch, hour: 23},
+  {name: "A camp asleep", group: "Hours and weather", note: "By night a bandit camp sleeps round its fire: walk up quietly and they wake only when you're close; come running and they hear you sooner. A den's wolves range round it instead, and notice you from further.", mode: 'fpv', x: CAMP.x, y: CAMP.y, a: CAMP.a, pitch: CAMP.pitch, hour: 23.5},
+  {name: "Rain in the village", group: "Hours and weather", note: "Weather: fronts of cloud and rain drift over the world and pass in a few hours. Under cloud the light greys and dims; in rain you go a little slower in the mud, and it hides you a little from things resting at their lairs. The Weather button holds clear, overcast or rain, or lets it run.", mode: 'fpv', x: VS.x, y: VS.y, a: VS.a, pitch: VS.pitch, hour: 12.5, weather: 'rain'},
   {name: "A watchtower", group: "High points", note: "A high point: a watchtower on a rise by the main road, its door toward the road. Walk to its foot and the use button (R, or X on a controller) climbs it; from the top it climbs down again.", mode: 'fpv', x: -29120.6, y: 4107.2, a: 1.375, pitch: 0.2, hour: 12.5},
   {name: "From the watchtower", group: "High points", note: "On top of the watchtower. From a high point you see signs of the lairs round it: they become question marks on the map, further the higher you stand over the land and the better a scout you are. The first look from each gives a little XP, and the map marks it.", mode: 'fpv', x: -29116.3, y: 4128.8, a: 1.0, pitch: -0.12, hour: 12.5},
   {name: "A hilltop cairn", group: "High points", note: "A hilltop that stands well over the land round, a cairn on its crest. Walk up to the cairn to look out from it.", mode: 'fpv', x: -30388.7, y: 4180.1, a: 5.105, pitch: 0.05, hour: 12.5},
@@ -100,12 +105,16 @@ export const SHOWCASE: {seed: number; views: View[]} = {seed: 4038400, views: [
 
 /** the hours the time button holds, in turn (then it runs again) */
 const HOLDS: [string, number][] = [['Morning', 8], ['Noon', 12.5], ['Dusk', 19.6], ['Night', 23]];
+/** the skies the weather button holds, in turn (then it runs: world/weather.ts) */
+const SKIES: [Sky, string][] = [['clear', '☀ Clear'], ['overcast', '☁ Overcast'], ['rain', '☂ Rain']];
+let skyBtn: HTMLElement | null = null;
+function showSky() { if (skyBtn) skyBtn.textContent = weather.hold ? SKIES.find(k => k[0] === weather.hold)![1] : '≈ Weather runs'; }
 let timeBtn: HTMLElement | null = null;
 function showTime() { if (!timeBtn) return; const h = HOLDS.find(h => !daytime.running && Math.abs(daytime.hour - h[1]) < .01);
   timeBtn.textContent = `${nightness() > .5 ? '☾' : '☀'} ${h ? h[0] : clockText()}`; timeBtn.setAttribute('aria-label', `Time of day: ${h ? h[0] + ', held' : clockText() + ', running'}`); }
 /** puts the camera on a view */
 export function go(v: View) {
-  clearSpray();if (v.hour !== undefined) { daytime.hour = v.hour; showTime(); }
+  clearSpray();if (v.hour !== undefined) { daytime.hour = v.hour; showTime(); } weather.hold = v.weather ?? 'clear'; showSky();
   if (v.mode === 'fpv') { enterFPV(v.x, v.y, false); P.yaw = v.a; P.pitch = v.pitch ?? 0; updateFPV(0);
     if (__ADVENTURE__) { sleepAll(); clearCreatures(); clearContainers(); clearFx(); fight.since = 99;
       if (v.find) { const [kind, name, table, seed] = v.find, a = v.a + .6; addContainer(kind, name, v.x + Math.cos(a) * 5, v.y + Math.sin(a) * 5, rolled(table, seed)); }
@@ -117,7 +126,7 @@ export function go(v: View) {
 }
 
 /** the strip's buckets, in order (each view names its own) */
-export const GROUPS = ['Water', 'Villages', 'Cities', 'The wild', 'High points', 'Day and night'];
+export const GROUPS = ['Water', 'Villages', 'Cities', 'The wild', 'High points', 'Hours and weather'];
 /** opens a view by name, as tapping it would (tests, the console) */
 export let pickView: (name: string) => void = () => {};
 /** the strip: a button per bucket (the one holding the view you're on lit); tapping one drops its views down in a
@@ -155,5 +164,9 @@ export function showcaseUI(hint: HTMLElement) {
   time.addEventListener('click', () => { const k = HOLDS.findIndex(h => !daytime.running && Math.abs(daytime.hour - h[1]) < .01);
     if (k === HOLDS.length - 1) daytime.running = true; else { const n = HOLDS[k + 1]; daytime.hour = n[1]; daytime.running = false; } showTime(); });
   document.body.appendChild(time); timeBtn = time; showTime(); setInterval(showTime, 1000);
+  // the weather (world/weather.ts): tap to hold it clear, overcast or raining, and again to let it run
+  const sky = document.createElement('button'); sky.id = 'skyBtn'; sky.className = 'px';
+  sky.addEventListener('click', () => { const k = SKIES.findIndex(s => s[0] === weather.hold); weather.hold = k < 0 ? 'clear' : k === SKIES.length - 1 ? null : SKIES[k + 1][0]; showSky(); });
+  document.body.appendChild(sky); skyBtn = sky; showSky();
   pick(0);
 }

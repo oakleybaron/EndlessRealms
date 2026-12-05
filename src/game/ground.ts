@@ -8,11 +8,13 @@ import { height, gMARSH } from '../world/terrain';
 import { dX } from '../world/shape';
 import { P } from './player';
 import { travel, STABLE } from './horse';
+import { weather } from '../world/weather';
 declare const __SHOWCASE__: boolean;
 
 /** pace on each kind of ground: [on foot, on a horse] */
 export const GROUND = { ROAD: [1.15, 1.25], WOODS: [.85, .55], SNOW: [.75, .6], SAND: [.9, .8], MARSH: [.7, .45], OPEN: [1, 1],
-  /** trees within WOOD_R that make it woods */ WOOD_N: 3, WOOD_R: 4.5 } as const;
+  /** trees within WOOD_R that make it woods */ WOOD_N: 3, WOOD_R: 4.5,
+  /** how much slower in full rain (world/weather.ts) */ RAIN: .1 } as const;
 export type Ground = 'ROAD' | 'WOODS' | 'SNOW' | 'SAND' | 'MARSH' | 'OPEN';
 /** what kind of ground (x, y) is */
 export function groundKind(x: number, y: number): Ground {
@@ -29,6 +31,6 @@ let next = 0, kind: Ground = 'OPEN';
 /** each frame in first person (t the clock): your pace from the ground (looked at a few times a second) and your horse */
 export function tickPace(t: number) {
   if (t >= next) { next = t + .25; kind = groundKind(P.x, P.y); }
-  const riding = travel().riding; P.pace = GROUND[kind][riding ? 1 : 0] * (riding ? STABLE.PACE : 1);
+  const riding = travel().riding; P.pace = GROUND[kind][riding ? 1 : 0] * (riding ? STABLE.PACE : 1) * (1 - GROUND.RAIN * weather.rain); // (rain: mud underfoot)
 }
 export const groundHere = () => kind;

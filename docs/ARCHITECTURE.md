@@ -606,6 +606,16 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   the clock, rolls trouble per stretch: `trouble` spawns wolves or bandits and drops you in), `halt`; carts:
   `passages(p)` (world/roads.ts `linksOf` from the place's anchor) and `takePassage`. ui/travel.ts: the map-tap panel
   (wraps `mapHooks.tap` after ui/lairs.ts), the bar, the camera following, `journeyHooks.arrive` → `enterFPV`.
+- **Ships:** `game/journey.ts ports(p)` (towns and cities near the sea, `coastal`, with a pier, kind 11, within
+  `SHIP.REACH`; world/roads.ts `anchorsIn`; the first look plans those settlements, about a second) and `takeShip`
+  (the 'ship' pace, no trouble).
+- **Standing** (`game/standing.ts`, stored in `travel().goodwill` and `travel().bounty`): `nudge`, `lairCleared`
+  (game/lairlife.ts calls it), `collectBounty` (ui/market.ts on opening), `standingWords`.
+- **Weather** (`world/weather.ts`): `skyAt(x, y, hours)` (two noises over position and time), `tickWeather` (main.ts,
+  eased; `weather.hold` for the showcase) → render/daylight.ts dims, greys and hides the sun under cloud (cached by
+  hour and sky), ui/hero.ts `drawRain`, game/ground.ts slows (`GROUND.RAIN`), game/combat.ts `RAIN_HIDES`.
+- **Travellers** (render/people.ts): along world/roads.ts `networkNear` roads (not tracks), one to `TRAVEL.EVERY`
+  units, ping-ponging at `TRAVEL.SPEED` from a phase hashed from the road and their index.
 - **Rest and the treasury** (`game/rest.ts`): `sleepAtInn(p)` (the market's Inn tab), and an act at your banner
   that moves `hero.gold` into `game.resources.gold`.
 - **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.

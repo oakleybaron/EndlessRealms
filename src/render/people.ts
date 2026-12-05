@@ -2,6 +2,8 @@
 // player's settlers (world/people.ts, game/settlers.ts), posed at the clock, stood on the ground, and given the
 // sprite that shows them from where the camera is (front, back, or side by which way they walk on screen).
 import {nearSettlements} from '../world/settlements';
+import {networkNear,ROAD} from '../world/roads';
+import {h32} from '../core/noise';
 import {puppetsOf,poseAt} from '../world/people';
 import {settlers} from '../game/settlers';
 import {groundAt} from '../world/stream';
@@ -23,6 +25,13 @@ declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 export const PERSON_H=1.75;
 /** a wolf at the shoulder, units */
 export const WOLF_H=.95,HORSE_H=2.3;
+/** road travellers: one to every EVERY units of road; their walking speed (units a second) */
+const TRAVEL={EVERY:220,SPEED:1.25};
+const LENS=new WeakMap<object,number>();
+const roadLen=(q:{pts:number[]})=>{let L=LENS.get(q);if(L!==undefined)return L;L=0;for(let i=0;i+3<q.pts.length;i+=2)L+=Math.hypot(q.pts[i+2]-q.pts[i],q.pts[i+3]-q.pts[i+1]);LENS.set(q,L);return L;};
+/** the point s units along a polyline, and the way it runs there */
+function alongRoad(p:number[],s:number):[number,number,number,number]|null{
+  for(let i=0;i+3<p.length;i+=2){const vx=p[i+2]-p[i],vy=p[i+3]-p[i+1],l=Math.hypot(vx,vy);if(s<=l&&l>0)return[p[i]+vx*s/l,p[i+1]+vy*s/l,vx/l,vy/l];s-=l;}return null;}
 /** the people-shaped creatures' looks (render/cpu/twice.ts lookOf): a bandit's own, goblins', cultists', the dead's */
 const LOOKS:Record<string,number>={bandit:0,goblin:2e6,cultist:3e6,dead:4e6};
 /** a sprite's height in today's pixels (a sprite drawn twice, render/cpu/sprites.js, has twice as many: .s = 2), for
@@ -40,6 +49,13 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
     const view=!tool&&Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
     out.push({x:q.x,y:q.y,z,tex:personSprite(p.look,!!p.cold,view,q.act===4?1:q.act,q.frame)});}};
   for(const st of nearSettlements(x-r,y-r,x+r,y+r))each(puppetsOf(st));
+  // travellers on the roads between places (the adventure): a few to each main road and lane, walking it end to end
+  // and back, each on a loop of its own (a pure function of the road and the clock, like the villagers)
+  if(__ADVENTURE__)for(const q of networkNear(x-r,y-r,x+r,y+r)){if(q.cls===ROAD.TRACK)continue;const L=roadLen(q),n=Math.max(1,Math.floor(L/TRAVEL.EVERY)),P0=q.pts,seed=(P0[0]*7+P0[1]*13)|0;
+    for(let k=0;k<n;k++){const s0=(h32(seed,k,881)*2*L+t*TRAVEL.SPEED*(.8+h32(seed,k,882)*.4))%(2*L),back=s0>L,s=back?2*L-s0:s0;
+      const at=alongRoad(P0,s);if(!at)continue;const tx=nearX(at[0],x),ty=at[1];if(Math.abs(tx-x)>r||Math.abs(ty-y)>r)continue;const z=groundAt(tx,ty);if(z===null)continue;
+      const dx=(back?-1:1)*at[2],dy=(back?-1:1)*at[3],a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
+      out.push({x:tx+at[3]*.7*(back?1:-1),y:ty-at[2]*.7*(back?1:-1),z,tex:personSprite(5000+((seed+k*7)&31),false,view,0,Math.floor(s*1.6)&1)});}} // (keeping to their side of the road)
   each(settlers());
   // creatures (game/combat.ts): a wolf's sprite by which way it faces on screen and what it's doing
   for(const c of creatures){const al=feel.alpha,lx=c.px===undefined?c.x:c.px+(c.x-c.px)*al,ly=c.py===undefined?c.y:c.py+(c.y-c.py)*al; // (between fight steps)

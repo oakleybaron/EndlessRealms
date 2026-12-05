@@ -16,6 +16,7 @@ import { addContainer, containers, rolled } from './loot';
 import type { Container, ContainerKind } from './loot';
 import { cleared, clear } from './lore';
 import { gainXp, heroEvents } from './hero';
+import { lairCleared } from './standing';
 
 /** how near a lair wakes and how far it sleeps; how often to look; members by danger; XP for clearing one */
 export const LIFE = { WAKE: 150, SLEEP: 230, CHECK: .5, XP: { den: 15, camp: 40, warren: 45, shrine: 60, barrow: 70 } as Record<string, number> };
@@ -34,7 +35,7 @@ const members = (l: Lair) => Math.max(1, 2 + Math.floor(l.danger / 2) + (h32(l.i
 
 creatureEvents.push(c => {
   if (!c.home) return; const s = states.get(c.home.lair); if (!s || s.alive <= 0) return;
-  if (--s.alive > 0) return; clear(s.lair);
+  if (--s.alive > 0) return; clear(s.lair); lairCleared(s.lair);
   for (const f of heroEvents) f(PEOPLE[s.lair.kind].done, 'level');
   gainXp(LIFE.XP[s.lair.kind] ?? 10, `a ${LAIR_NAMES[s.lair.kind].toLowerCase()} cleared`);
 });

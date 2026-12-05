@@ -25,8 +25,9 @@ export interface Horse { x: number; y: number; yaw: number; hp: number; coat: nu
   /** hired: from which place (its id and name), the deposit, the hour it's paid to */ hired: { from: number; name: string; deposit: number; until: number } | null;
   /** hours it's been left far off */ away: number }
 export interface Travel { horse: Horse | null; riding: boolean; /** gold owed to a place's stable */ owed: Record<number, number>;
-  /** what a place thinks of you (0 fine; less is worse: game/market.ts prices) */ goodwill: Record<number, number> }
-export function travel(): Travel { const g = game as unknown as { travel?: Travel }; return g.travel ??= { horse: null, riding: false, owed: {}, goodwill: {} }; }
+  /** what a place thinks of you (game/standing.ts: 0 fine; less worse, more better: game/market.ts prices) */ goodwill: Record<number, number>;
+  /** gold a place owes you for lairs cleared near it (game/standing.ts) */ bounty: Record<number, number> }
+export function travel(): Travel { const g = game as unknown as { travel?: Travel }; const T = g.travel ??= { horse: null, riding: false, owed: {}, goodwill: {}, bounty: {} }; T.bounty ??= {}; return T; }
 const tell = (t: string) => { for (const f of heroEvents) f(t, 'find'); };
 export const goodwill = (id: number) => travel().goodwill[id] ?? 0;
 export const hasStable = (p: Place) => p.tier === 'town' || p.tier === 'city';
@@ -95,10 +96,10 @@ export function tickHorse() {
 }
 /** reads saved travel (anything broken starts fresh) */
 export function readTravel(o: unknown): Travel {
-  const s = o as Partial<Travel> | null, T: Travel = { horse: null, riding: false, owed: {}, goodwill: {} }; if (!s || typeof s !== 'object') return T;
+  const s = o as Partial<Travel> | null, T: Travel = { horse: null, riding: false, owed: {}, goodwill: {}, bounty: {} }; if (!s || typeof s !== 'object') return T;
   const num = (v: unknown) => Number.isFinite(v) ? Number(v) : 0, rec = (r: unknown) => Object.fromEntries(Object.entries(r && typeof r === 'object' ? r : {}).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [+k, +v]));
   const H = s.horse as Horse | null;
   if (H && typeof H === 'object') T.horse = { x: num(H.x), y: num(H.y), yaw: num(H.yaw), hp: Math.max(1, Math.min(STABLE.HP, num(H.hp) || STABLE.HP)), coat: Math.abs(Math.round(num(H.coat))) % STABLE.COATS.length,
     hired: H.hired && typeof H.hired === 'object' ? { from: num(H.hired.from), name: String(H.hired.name ?? 'the stable'), deposit: num(H.hired.deposit), until: num(H.hired.until) } : null, away: num(H.away) };
-  T.riding = !!s.riding && !!T.horse; T.owed = rec(s.owed); T.goodwill = rec(s.goodwill); return T;
+  T.riding = !!s.riding && !!T.horse; T.owed = rec(s.owed); T.goodwill = rec(s.goodwill); T.bounty = rec(s.bounty); return T;
 }
