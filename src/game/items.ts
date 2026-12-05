@@ -71,6 +71,7 @@ export const ITEMS: Record<string, ItemDef> = {
   'honey-cake': { name: 'Honey cake', icon: 'bread', weight: .2, value: 3, stack: 10, heal: 20 },
   // relics (game/sorcery.ts): found in ruins and barrows; no merchant will touch them
   'ember-brand': { name: 'The ember brand', icon: 'charm', weight: .4, value: 0, named: true, power: 'bolt', hunger: .35, note: 'A black iron brand, warm in the hand. It wants to be used.' },
+  'star-iron': { name: 'Star-iron', icon: 'charm', weight: 1.2, value: 150, named: true, note: 'A lump of black iron from a fallen star, still faintly warm. Smiths would kill for it.' },
   'grave-cup': { name: 'The grave cup', icon: 'charm', weight: .3, value: 0, named: true, power: 'drain', hunger: .3, note: 'A black cup from a barrow. Something dark dries in it, and never quite dries.' },
   'far-eye-stone': { name: 'The far-eye stone', icon: 'pendant', weight: .1, value: 0, named: true, power: 'sight', hunger: .25, note: 'A milky stone with a hole worn through it. Look through it and the hills come near.' },
   // things a quest gives you to carry (game/quests.ts): worth nothing to a merchant
@@ -120,6 +121,8 @@ export const LOOT: Record<string, LootLine[]> = {
   stash: [{ chance: 1, id: 'gold', n: [15, 60] }, { chance: .9, pick: ['silver-pendant', 'copper-ring', 'rucksack', 'riding-boots', 'mail-shirt', 'iron-helm', 'falchion'] },
     { chance: .5, pick: ['leather-gloves', 'leather-cap', 'buckler', 'padded-jack'] }, { chance: .7, id: 'bread', n: [2, 5] },
     { chance: .08, pick: ['hollins-ring', 'greywolf-cloak', 'saints-knot'] }],
+  // what lies round a fallen star (game/events.ts); a lost camp's torn pack is a traveller's (above)
+  star: [{ chance: .6, id: 'gold', n: [5, 15] }],
   // a goblin: a few coins and scraps, a crude blade; their hoard: what they took from the farms below
   goblin: [{ chance: .6, id: 'gold', n: [1, 6] }, { chance: .3, pick: ['hatchet', 'leather-cap', 'copper-ring', 'buckler'] }, { chance: .3, id: 'bread', n: [1, 1] }],
   hoard: [{ chance: 1, id: 'gold', n: [10, 40] }, { chance: .8, pick: ['copper-ring', 'silver-pendant', 'leather-gloves', 'boots', 'satchel', 'hatchet'] },

@@ -18,6 +18,7 @@ import {addContainer,clearContainers,rolled} from '../game/loot';
 import {sleepAll} from '../game/lairlife';
 import {clearFx} from '../render/fx';
 import {clearSpells} from '../render/spells';
+import {end as endEvent} from '../game/events';
 import type {ContainerKind} from '../game/loot';
 import {hero,maxHp,maxStamina} from '../game/hero';
 declare const __ADVENTURE__:boolean;
@@ -117,7 +118,7 @@ function showTime() { if (!timeBtn) return; const h = HOLDS.find(h => !daytime.r
 export function go(v: View) {
   clearSpray();if (v.hour !== undefined) { daytime.hour = v.hour; showTime(); } weather.hold = v.weather ?? 'clear'; showSky();
   if (v.mode === 'fpv') { enterFPV(v.x, v.y, false); P.yaw = v.a; P.pitch = v.pitch ?? 0; updateFPV(0);
-    if (__ADVENTURE__) { sleepAll(); clearCreatures(); clearContainers(); clearFx(); clearSpells(); fight.since = 99;
+    if (__ADVENTURE__) { sleepAll(); clearCreatures(); clearContainers(); clearFx(); clearSpells(); endEvent(); fight.since = 99;
       if (v.find) { const [kind, name, table, seed] = v.find, a = v.a + .6; addContainer(kind, name, v.x + Math.cos(a) * 5, v.y + Math.sin(a) * 5, rolled(table, seed)); }
       if (v.wolves) { const h = hero(); h.hp = maxHp(h); h.stamina = maxStamina(h); spawnPack(v.wolves, 38); } }
     return; }

@@ -38,12 +38,12 @@ export function tickAmbience(dt: number) {
   if (hr !== lastHour) { if (lastHour >= 0 && (hr - lastHour + 24) % 24 === 1 && AMB.BELLS[hr]) bells(AMB.BELLS[hr]); lastHour = hr; }
   if ((lookIn -= dt) <= 0) { folk = folkAround(AMB.HAMMER_R); lookIn = .5; } // (who's about: twice a second is enough)
   // the smithy's hammer: three blows and a rest, while the smith's at work
-  const smith = folk.find(f => f.role === 'smith'); if (smith && (hammerIn -= dt) <= 0) { const d = Math.hypot(dX(smith.x - P.x), smith.y - P.y), g = .5 * (1 - d / AMB.HAMMER_R) ** 1.5, o = amb.at(smith.x, smith.y, g), t = amb.now();
+  const smith = folk.find(f => f.role === 'smith'); if (smith && (hammerIn -= dt) <= 0) { const d = Math.hypot(dX(smith.x - P.x), smith.y - P.y), g = .5 * Math.max(0, 1 - d / AMB.HAMMER_R) ** 1.5, o = amb.at(smith.x, smith.y, g), t = amb.now();
     amb.tone(1180, 1120, .3, .5, 'triangle', o, t); amb.tone(2630, 2600, .2, .22, 'sine', o, t); amb.hiss(5200, 3000, 2, .05, .25, o, t); hammerN = (hammerN + 1) % 4; hammerIn = hammerN === 3 ? AMB.HAMMER * 2.4 : AMB.HAMMER * (.9 + R() * .2); }
   // the market's babble: a word now and then from a seller near, in their own voice, quiet
   const sellers = folk.filter(f => STALLS.city.includes(f.role as never) && Math.hypot(dX(f.x - P.x), f.y - P.y) < AMB.BABBLE_R);
   if (sellers.length >= 2 && (babbleIn -= dt) <= 0) { const f = sellers[Math.floor(R() * sellers.length)], d = Math.hypot(dX(f.x - P.x), f.y - P.y), w = ['ah', 'oh', 'eh', 'uh', 'ay', 'ee'][Math.floor(R() * 6)];
-    syllable(voiceOf(f.look, f.woman, f.role), w, w.search(/[aeiouy]/), .22 * (1 - d / AMB.BABBLE_R), amb.at(f.x, f.y, 1)); babbleIn = AMB.BABBLE * (.5 + R()); }
+    syllable(voiceOf(f.look, f.woman, f.role), w, w.search(/[aeiouy]/), .22 * Math.max(0, 1 - d / AMB.BABBLE_R), amb.at(f.x, f.y, 1)); babbleIn = AMB.BABBLE * (.5 + R()); }
   // dogs bark at the corrupt, from the houses round
   if (stageOf() >= AMB.DOG_STAGE && (dogIn -= dt) <= 0) { dogIn = between(AMB.DOG); const st = nearSettlements(P.x - AMB.DOG_R, P.y - AMB.DOG_R, P.x + AMB.DOG_R, P.y + AMB.DOG_R)[0];
     const H = st?.houses?.[Math.floor(R() * (st?.houses?.length ?? 0))]; if (H) { const o = amb.at(H.x, H.y, .35), t = amb.now(); for (const k of [0, .22]) { amb.tone(430, 250, .1, .6, 'sawtooth', o, t + k); amb.hiss(1500, 700, 1.2, .09, .4, o, t + k); } } }
@@ -71,6 +71,6 @@ function steps(moved: number, dt: number) {
 function bells(n: number) {
   let best: { x: number; y: number } | null = null, bd = AMB.BELL_R;
   for (const st of nearSettlements(P.x - AMB.BELL_R, P.y - AMB.BELL_R, P.x + AMB.BELL_R, P.y + AMB.BELL_R)) for (const H of st.houses as { x: number; y: number; kind: number }[]) if (H.kind === 2) { const d = Math.hypot(dX(H.x - P.x), H.y - P.y); if (d < bd) { bd = d; best = H; } }
-  if (!best) return; const g = .45 * (1 - bd / AMB.BELL_R) ** 1.4, o = amb.at(best.x, best.y, g), t = amb.now(), f = 330 * (1 - h32(Math.round(best.x), Math.round(best.y), 5) * .25);
+  if (!best) return; const g = .45 * Math.max(0, 1 - bd / AMB.BELL_R) ** 1.4, o = amb.at(best.x, best.y, g), t = amb.now(), f = 330 * (1 - h32(Math.round(best.x), Math.round(best.y), 5) * .25);
   for (let i = 0; i < n; i++) { const at = t + i * 1.7; for (const [m, k, d] of [[1, .5, 3], [2, .3, 2.4], [2.4, .22, 1.8], [3, .14, 1.4], [4.2, .08, 1]]) amb.tone(f * m, f * m * .998, d, k, 'sine', o, at); }
 }

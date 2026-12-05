@@ -4,7 +4,9 @@
 // (tap, keys 1–9, a controller's D-pad and A: input/padmenu.ts). A choice goes on in the talk, or opens their counter
 // (ui/market.ts: Back returns here), or is done here (a bed). The notice board opens straight to its notices. It
 // closes when you walk off or say goodbye.
-import { talkHooks, talking, ROLES, offers, folkAround } from '../game/folk';
+import { talkHooks, talking, offers, folkAround, titleOf } from '../game/folk';
+import { eventHooks, eventDo } from '../game/events';
+import { heroEvents } from '../game/hero';
 import { inFight } from '../game/combat';
 import { amb } from '../audio/sound';
 import type { Folk, Board } from '../game/folk';
@@ -46,7 +48,7 @@ function barkTick(dt: number) {
     if (changed) { const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'); barkEl.innerHTML = `<b>${esc(b.f.name)}:</b> ${esc(b.text.slice(0, b.shown)).replace(/\(([^)]*)\)?/g, (m, x) => `<i>(${x}${m.endsWith(')') ? ')' : ''}</i>`)}`; }
     return; }
   barkGap -= dt; barkLook -= dt; if (barkGap > 0 || barkLook > 0 || cur || app.mode !== 'fpv' || inFight()) return; barkLook = .4;
-  const now = clock.time, f = folkAround(BARK.R).filter(o => now - (barked.get(o.id) ?? -1e9) > BARK.AGAIN).sort((a, b) => Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y))[0]; if (!f) return;
+  const now = clock.time, f = folkAround(BARK.R).filter(o => !o.script && now - (barked.get(o.id) ?? -1e9) > BARK.AGAIN).sort((a, b) => Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y))[0]; if (!f) return;
   const text = say(ctxOf(f), 'bark').text; barked.set(f.id, now); if (!text) return;
   barkGap = BARK.GAP; bark = { f, text, shown: 0, wait: 0, v: voiceOf(f.look, f.woman, f.role), hold: BARK.HOLD }; barkEl.hidden = false; barkEl.textContent = '';
 }
@@ -58,12 +60,14 @@ export function initTalk(w: HTMLElement) {
     if (t.closest('.said') && cur && shown < cur.s.text.length) { shown = cur.s.text.length; paint(); return; }
     if (!b) return; if (b.dataset.close !== undefined) { close(); return; } if (b.dataset.to) choose(b.dataset.to); });
   addEventListener('keydown', e => { if (!cur || win.hidden || e.repeat) return; const k = /^Digit([1-9])$/.exec(e.code); if (!k) return; const c = cur.s.choices[+k[1] - 1]; if (c) { e.stopImmediatePropagation(); choose(c.to); } }, true);
+  eventHooks.call = f => { if (bark || cur) return; const text = say(ctxOf(f), 'call').text; if (text) { bark = { f, text, shown: 0, wait: 0, v: voiceOf(f.look, f.woman, f.role), hold: BARK.HOLD }; barkEl.hidden = false; barkEl.textContent = ''; } };
+  eventHooks.talk = f => open(f); eventHooks.over = t => { for (const h of heroEvents) h(t, 'find'); };
   talkHooks.folk = open; talkHooks.board = (b: Board) => { close(); openCounter({ place: b.place, folk: null, tabs: ['notices'] }, 'notices'); };
 }
 export const talkOpen = () => !!cur && !win.hidden;
 function open(f: Folk) {
   closeCounter(); cur = { f, c: ctxOf(f), s: { text: '', choices: [], mood: 0 }, v: voiceOf(f.look, f.woman, f.role), node: 'hello' }; talking.folk = f; ox = P.x; oy = P.y; note = '';
-  const title = ROLES[f.role].title; who.textContent = `${f.name}${title ? `, ${title}` : ''}`; win.hidden = false;
+  const title = titleOf(f); who.textContent = `${f.name}${title ? `, ${title}` : ''}`; win.hidden = false;
   try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* (none) */ }
   show('hello'); meet(f.id);
 }
@@ -76,6 +80,7 @@ function choose(to: string) {
   if (!cur) return; const f = cur.f; cur.c.met = true; note = '';
   if (!to.startsWith('/')) { show(to); return; }
   const a = to.slice(1); if (a === 'bye') { close(); return; }
+  if (a.startsWith('do:')) { const o = eventDo(a.slice(3)); note = o.say; if (o.end) { cur.s = { text: '', choices: [{ label: 'Go on.', to: '/bye' }], mood: cur.s.mood }; shown = 0; render(); } else show('hello'); return; } // (an event's choice: game/events.ts)
   if (a === 'bed') { const r = sleepAtInn(f.place); note = r ?? 'You sleep the night through and wake rested.'; show('hello'); return; }
   const tabs: Tab[] = [], of = offers(f); if (of.includes('trade')) tabs.push('buy', 'sell'); if (of.includes('stable')) tabs.push('stable'); if (of.includes('carts')) tabs.push('cart'); if (of.includes('ships')) tabs.push('ship'); if (of.includes('notices')) tabs.push('notices');
   const first: Tab = a === 'trade' ? 'buy' : a === 'carts' ? 'cart' : a === 'ships' ? 'ship' : a as Tab;

@@ -75,3 +75,11 @@ export const eyeTex = cached(k0 => { const red = k0 >= 1000, k = k0 % 1000, open
     const rh = (dx / 46) ** 2 + (dy / 22) ** 2; return rh < 1 ? lit((1 - rh) * (.2 + .45 * open), RAMP.GAZE, x, y) : 0;
   }); });
 
+
+/** a ghost light (3 frames, game/events.ts): a pale green-blue orb that flickers, a soft glow round it */
+export const wispTex = cached(f => sprite(12, 12, (x, y) => { const r = Math.hypot(x + .5 - 6, y + .5 - 6) * (1 + .08 * Math.sin(f * 2.1 + x)); if (r < 1.6) return abgr(0xf0fff8);
+  return r < 3 ? solid(.85 - (r - 1.6) * .3, WISP, x, y) : lit(.5 * (1 - (r - 3) / 3), WISP, x, y); }));
+const WISP = [0x2a5a5a, 0x4a9a8a, 0x8ad8c0, 0xd0fff0];
+/** a falling star: a white-gold heart in a long glow (it falls through the sky: render/spells.ts trails embers) */
+export const starTex = cached(() => sprite(10, 10, (x, y) => { const r = Math.hypot(x + .5 - 5, y + .5 - 5); return r < 1.5 ? abgr(0xffffff) : r < 2.6 ? solid(.8, STAR, x, y) : lit(.55 * (1 - (r - 2.6) / 2.4), STAR, x, y); }));
+const STAR = [0x9a6a2a, 0xe8b04a, 0xfff0a8, 0xffffff];

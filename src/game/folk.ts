@@ -24,7 +24,7 @@ import { clock } from '../app/state';
 export type Role = Trade | 'stablemaster' | 'carter' | 'ferryman' | 'priest';
 /** what someone can do for you (ui/talk.ts: a script's actions): trade at their counter, the notices, a bed, the
  *  stable, carts, ships */
-export type Offer = 'trade' | 'notices' | 'bed' | 'stable' | 'carts' | 'ships';
+export type Offer = 'trade' | 'notices' | 'bed' | 'stable' | 'carts' | 'ships' | `do:${string}`;
 /** each role: what folk call them, the hours they're at their post (from, to: the innkeeper always), what they offer */
 export const ROLES: Record<Role, { title: string; hours: [number, number]; offers: Offer[] }> = {
   butcher: { title: 'butcher', hours: [7, 19], offers: ['trade'] }, baker: { title: 'baker', hours: [6, 17], offers: ['trade'] },
@@ -44,7 +44,14 @@ export const FOLK = { REACH: 2.8, ARC: 1, STALL_BACK: .3, BOARD: 2, YARD_OUT: 2.
 /** someone you can talk to: who, their role, where they stand and which way they face, their look (render/cpu/
  *  sprites.js personSprite; their portrait from the same) and the place */
 export interface Folk { id: number; role: Role; name: string; woman: boolean; look: number; x: number; y: number; yaw: number; place: Place; cold: boolean; /** a puppet (walking about), not a keeper */ about?: boolean;
-  /** the floor they stand on where the ground isn't open (behind a stall's counter: the stall's floor) */ z?: number }
+  /** the floor they stand on where the ground isn't open (behind a stall's counter: the stall's floor) */ z?: number;
+  /** someone in an event (game/events.ts): their script (src/talk/events.talk), what folk call them, what its choices
+   *  do (/do:<name>), the use button's words; running (drawn walking), a bandit (drawn as one), unseen (a voice) */
+  script?: string; title?: string; acts?: Offer[]; act?: string; moving?: boolean; bandit?: boolean; unseen?: boolean }
+/** what folk call someone (their trade, or what an event says) */
+export const titleOf = (f: Folk) => f.title ?? ROLES[f.role].title;
+/** the people in an event now (game/events.ts fills it): about with everyone else */
+export const extraFolk: Folk[] = [];
 /** the notice board by an inn's door */
 export interface Board { x: number; y: number; yaw: number; place: Place }
 
@@ -79,7 +86,7 @@ export const atPost = (f: Folk, h = hourNow()) => { const [a, b] = ROLES[f.role]
 /** what someone offers here (the stable only where there's one, carts where roads run on, ships from a port, a bed
  *  where there's an inn; folk in a town or a city don't sell, they send you to the stalls) */
 export function offers(f: Folk): Offer[] {
-  const p = f.place, small = p.tier !== 'town' && p.tier !== 'city';
+  if (f.acts) return f.acts; const p = f.place, small = p.tier !== 'town' && p.tier !== 'city';
   return ROLES[f.role].offers.filter(o => o === 'stable' ? hasStable(p) : o === 'carts' ? passages(p).length > 0 : o === 'ships' ? ports(p).length > 0 : o === 'bed' ? hasInn(p) && (f.role === 'innkeeper' || !keepersOf(settled(p)).keepers.some(k => k.role === 'innkeeper'))
     : o === 'trade' && f.role === 'folk' ? small : o === 'notices' && f.role === 'folk' ? !keepersOf(settled(p)).board : true);
 }
@@ -95,6 +102,7 @@ export function folkAround(r: number): Folk[] {
     for (const f of K.keepers) if (atPost(f, h) && Math.hypot(dX(f.x - P.x), f.y - P.y) < r) out.push(f);
     for (const q of puppetsOf(st)) { const ps = poseAt(q, t); if (!ps) continue; const x = nearX(ps.x, P.x); if (Math.hypot(x - P.x, ps.y - P.y) > r) continue; const woman = isWoman(q.look);
       out.push({ id: q.id, role: 'folk', name: personName(q.id, woman), woman, look: q.look, x, y: ps.y, yaw: Math.atan2(P.y - ps.y, P.x - x), place, cold: !!q.cold, about: true }); } }
+  for (const f of extraFolk) if (!f.unseen && Math.hypot(dX(f.x - P.x), f.y - P.y) < r) out.push(f);
   return out;
 }
 export function talkableNear(): Talkable | null {
@@ -116,7 +124,7 @@ export const talking: { folk: Folk | null } = { folk: null };
 export const talkHooks: { folk?: (f: Folk) => void; board?: (b: Board) => void } = {};
 actSource(ACT.MARKET, () => { const T = talkableNear(); if (!T || !talkHooks.folk) return null;
   if ('board' in T) return { label: 'Read the notice board', run: () => talkHooks.board!(T.board) };
-  const f = T.folk, title = ROLES[f.role].title; return { label: `Talk to ${f.name}${title ? `, the ${title}` : ''}`, run: () => talkHooks.folk!(f) }; });
+  const f = T.folk, title = titleOf(f); return { label: f.act ?? `Talk to ${f.name}${title ? `, the ${title}` : ''}`, run: () => talkHooks.folk!(f) }; });
 /** what a keeper's trade is (folk: their household's) */
 export const tradeOf = (f: Folk): Trade => (f.role in TRADES ? f.role : 'folk') as Trade;
 /** forgets the cached keepers (a new world) */

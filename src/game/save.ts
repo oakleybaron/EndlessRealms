@@ -9,6 +9,7 @@ import { readTravel } from './horse';
 import { readQuests } from './quests';
 import { readSorcery } from './sorcery';
 import { readTalk } from './talk';
+import { readEvents } from './events';
 import { daytime } from '../world/daytime';
 
 /** a world's shape (world/shape.ts): saves from before round worlds have none and stay 'plane' */
@@ -60,6 +61,7 @@ export function readSave(text: string): { save: SaveFile | null; error?: string 
       quests: st.quests ? readQuests(st.quests) : undefined,
       sorcery: st.sorcery ? readSorcery(st.sorcery) : undefined,
       talk: st.talk ? readTalk(st.talk) : undefined,
+      events: st.events ? readEvents(st.events) : undefined,
       time: st.time && Number.isFinite(st.time.day) && Number.isFinite(st.time.hour) ? { day: Math.max(0, Math.floor(st.time.day)), hour: ((+st.time.hour % 24) + 24) % 24 } : undefined,
       nextId: Math.max(Number(st.nextId) || 1, 1 + (Array.isArray(st.buildings) ? st.buildings.reduce((m: number, b: any) => Math.max(m, Number(b?.id) || 0), 0) : 0)) },
     view: s.view && s.view.player && s.view.camera ? s.view : { mode: 'map', player: { x: 0, y: 0, z: 0, yaw: 0, placed: false }, camera: { x: 0, y: 0, a: .35, zoom: 0 } },

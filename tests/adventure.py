@@ -34,6 +34,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(); ctx = browser.new_context(viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True); pg = ctx.new_page()
     errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.goto("file://" + HTML + "#cpu"); pg.wait_for_function("window.__realm && document.getElementById('load').classList.contains('gone')", timeout=180000)
+    pg.evaluate("()=>{window.__realm.adventure.events.EVENTS.RATE=0}")  # (no events but the ones a test asks for: game/events.ts)
     J = lambda c, *a: pg.evaluate(c, list(a))
     check(J("()=>!!window.__realm.adventure"), "the showcase has the adventurer")
     J("""()=>{window.__T=(type,x,y,id=7)=>document.getElementById('view').dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:id,clientX:x,clientY:y,bubbles:true,isPrimary:true}))}""")
@@ -347,7 +348,7 @@ with sync_playwright() as p:
     pg.locator("#marketWin [data-close]").click()
     J("()=>{const r=window.__realm,H=r.adventure.travel.horse,P=r.P;P.x=H.x+1.5;P.y=H.y;P.yaw=Math.PI}"); pg.wait_for_timeout(300)
     label = J("()=>document.getElementById('lootPrompt').textContent")
-    check(label == "Ride the hired horse", f"by it the button rides it ({label!r})")
+    check(label == "Ride the hired horse", f"by it the button rides it ({label!r}; {J('()=>{const r=window.__realm,H=r.adventure.travel.horse,P=r.P;return [H&&H.x-P.x,H&&H.y-P.y,P.yaw,window.__pause,!document.getElementById(`talkWin`).hidden,!document.getElementById(`marketWin`).hidden]}')}; errors {errors[:2]})")
     pg.locator("#lootPrompt").click(); pg.wait_for_timeout(300)
     check(J("()=>window.__realm.adventure.travel.riding&&window.__realm.P.pace>=1.8"), f"riding is quicker (pace {J('()=>window.__realm.P.pace')})")
     pg.locator("#lootPrompt").click(); pg.wait_for_timeout(300)
@@ -498,6 +499,40 @@ with sync_playwright() as p:
     f = J("()=>[document.getElementById('view').style.filter,document.getElementById('glview')?.style.filter??'']"); J("()=>{window.__pause=true}")
     check(f == ['', ''], f"and comes back with health ({f})")
 
+    # 7b. events (game/events.ts): a slot in a town picks something to happen round you; a thief takes your gold and
+    #     runs, and you catch them; a second thief in that town is a gang's (escalation), the first never comes back
+    #     there; the same thing never twice running; bandits on the road take a toll; a star falls in the wild; corrupt,
+    #     a voice speaks to you out there
+    go("A city's market"); J("()=>{const A=window.__realm.adventure,E=A.events;A.hero.gold=100;window.__realm.daytime.hour=12;E.EVENTS.RATE=1;E.EVENTS.WALK=0;E.history().done=[];E.history().fired=[];E.history().last=-99;window.__pause=false}")
+    for _ in range(20):
+        a = J("()=>window.__realm.adventure.events.active()")
+        if a: break
+        pg.wait_for_timeout(250)
+    check(a is not None and a["id"] in ("pickpocket", "crier", "preacher"), f"in a town, something happens round you before long ({a and a['id']})")
+    J("()=>{const A=window.__realm.adventure,E=A.events;E.EVENTS.RATE=0;E.history().fired=[];A.hero.gold=100}")
+    J("()=>window.__realm.adventure.events.force('pickpocket')"); g0 = J("()=>window.__realm.adventure.hero.gold")
+    J("()=>{window.__pause=true}"); J("""()=>{const r=window.__realm,P=r.P,f=r.adventure.events.active().folk[0];P.x=f.x-1.2;P.y=f.y;P.yaw=0}"""); J("()=>{window.__pause=false}"); pg.wait_for_timeout(400); J("()=>{window.__pause=true}")
+    label = J("()=>document.getElementById('lootPrompt').textContent"); pg.locator("#lootPrompt").click(); pg.wait_for_timeout(300)
+    pg.locator('#talkWin [data-to="/do:reeve"]').click(); g1 = J("()=>window.__realm.adventure.hero.gold")
+    check(g0 < 100 and label == "Grab the thief" and g1 > 100, f"a thief lifts your purse ({100 - g0} gold); caught, you get it back and more ({g1})")
+    pg.locator('#talkWin [data-to="/bye"]').click(); J("()=>{window.__pause=false}")
+    el = J("()=>window.__realm.adventure.events.eligible()")
+    check("thieves" in el and "pickpocket" not in el, f"the next thief in that town is a gang's, and the lone one doesn't come back ({el})")
+    J("()=>window.__realm.adventure.events.force('crier')"); J("()=>window.__realm.adventure.events.do('listen')"); el = J("()=>window.__realm.adventure.events.eligible()")
+    check("crier" not in el, f"the same thing never happens twice running ({el})")
+    go("A first fight"); J("()=>{window.__realm.adventure.creatures.length=0;window.__realm.adventure.hero.gold=40}")
+    J("()=>window.__realm.adventure.events.force('toll')"); a = J("()=>window.__realm.adventure.events.active()")
+    r = J("()=>window.__realm.adventure.events.do('pay')"); st = J("()=>window.__realm.adventure.creatures.map(c=>c.state)")
+    check(a and a["creatures"] == 2 and "15 gold" in r["say"] and all(s == "flee" for s in st), f"bandits take a toll on the road, and let you pass ({st})")
+    J("()=>{window.__realm.adventure.creatures.length=0}"); J("()=>window.__realm.adventure.events.force('star')"); a = J("()=>window.__realm.adventure.events.active()")
+    chest = J("()=>window.__realm.adventure.containers.some(c=>c.items.some(i=>i.id==='star-iron'))")
+    check(a and a["lights"] == 1 and chest, f"a star falls, and star-iron lies where it landed ({a and a['lights']} light)")
+    J("()=>{window.__realm.adventure.creatures.length=0;window.__realm.adventure.sorcery.corruption=30}"); J("()=>window.__realm.adventure.events.force('whisper')"); pg.wait_for_timeout(300)
+    wt = J("()=>!document.getElementById('talkWin').hidden&&document.querySelector('#talkWin .choices').innerText")
+    check(bool(wt) and "Take it" in wt, f"tainted and alone, a voice speaks to you from the dark ({wt!r})")
+    pg.locator('#talkWin [data-to="/do:refuse"]').click(); pg.locator('#talkWin [data-to="/bye"]').click()
+    J("()=>{const A=window.__realm.adventure;A.sorcery.corruption=0;A.events.EVENTS.RATE=0;A.events.EVENTS.WALK=40}")
+
     # 8. the art rules (render/artrules.ts, render/spray.ts): on in the showcase, the button switches them off and on;
     #    spray rises at the foot of the falls while they're on
     go("Waterfall")
@@ -507,6 +542,9 @@ with sync_playwright() as p:
     # (the CPU view draws the falls from the rules' ramp, render/artrules.ts FALL_RAMP: its pale and white steps show)
     core = "()=>{const r=window.__realm;r.render();const v=document.getElementById('view'),d=v.getContext('2d').getImageData(0,0,v.width,v.height).data;let n=0;for(let i=0;i<d.length;i+=4)if((d[i]===0xf0&&d[i+1]===0xf5&&d[i+2]===0xf4)||(d[i]===0xdf&&d[i+1]===0xea&&d[i+2]===0xea))n++;return n}"
     white_on = J(core)
+    for _ in range(6):  # (the falls' chunks can still be coming in: a few more frames)
+        if white_on > 200: break
+        J("()=>{window.__pause=false}"); pg.wait_for_timeout(500); J("()=>{window.__pause=true}"); white_on = J(core)
     J("()=>{window.__pause=false}"); pg.locator("#artBtn").click(); J("()=>{window.__pause=true}")
     for _ in range(5): J("()=>window.__realm.step(1/30)")
     white_off = J(core)

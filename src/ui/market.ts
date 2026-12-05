@@ -12,7 +12,7 @@ import { passages, takePassage, ports, takeShip } from '../game/journey';
 import { collectBounty, standingWords } from '../game/standing';
 import { notices } from '../game/notices';
 import { quests, take, handIn, hoursLeft, met } from '../game/quests';
-import { ROLES } from '../game/folk';
+import { titleOf } from '../game/folk';
 import type { Folk } from '../game/folk';
 import { tradeOf } from '../game/folk';
 import { dX } from '../world/shape';
@@ -61,7 +61,7 @@ export const marketOpen = () => !!at;
 /** each frame: shut when you walk off or leave first person */
 export function marketTick() { if (at && (app.mode !== 'fpv' || Math.hypot(dX(ox - P.x), oy - P.y) > 12)) close(); }
 function draw() {
-  if (!at) return; const h = hero(), p = at.place, f = at.folk, gw = goodwill(p.id), tr: Trade = f ? tradeOf(f) : 'folk', who = f?.id ?? 0, title = f ? ROLES[f.role].title : '';
+  if (!at) return; const h = hero(), p = at.place, f = at.folk, gw = goodwill(p.id), tr: Trade = f ? tradeOf(f) : 'folk', who = f?.id ?? 0, title = f ? titleOf(f) : '';
   let s = `<h3><span>${f ? `${f.name}${title ? `, ${title}` : ''}` : 'The notice board'} · ${p.name}</span><button data-close aria-label="Close">✕</button></h3>`;
   if (at.tabs.length > 1) s += `<div class="tabs">${at.tabs.map(t => `<button data-tab="${t}" aria-pressed="${tab === t}">${NAMES[t]}</button>`).join('')}</div>`;
   if (tab === 'notices') {

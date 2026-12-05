@@ -12,7 +12,8 @@
 //   --- hello                                        a node (talk starts at hello)
 //   [first] I'm {me}. Best meat in {place}.          a line, said if its conditions all hold ([a !b]: a and not b);
 //   Back again? The {cut}'s good today.              lines with conditions come first, in order; else a plain one
-//   * [!poor] Show me your meat. -> /trade           a choice: its label, where it goes (a node, or /action)
+//   * [!poor] Show me your meat. -> /trade           a choice: its label, where it goes (a node, or /action; in an
+//                                                    event, /do:<what> does its template's thing: game/events.ts)
 import { h32 } from '../core/noise';
 import { dX } from '../world/shape';
 import { daytime, hourNow } from '../world/daytime';
@@ -27,9 +28,10 @@ import { travel } from './horse';
 import { lore, known } from './lore';
 import { quests, met } from './quests';
 import { game, changed } from './state';
-import { offers, ROLES } from './folk';
+import { offers, titleOf } from './folk';
 import type { Folk, Offer } from './folk';
 import SCRIPTS from '../talk/folk.talk';
+import EVENT_SCRIPTS from '../talk/events.talk';
 
 interface Line { when: string[]; text: string }
 interface Choice { when: string[]; label: string; to: string }
@@ -53,7 +55,7 @@ export function parse(src: string): Book {
   // everything a script names must be there: nodes, actions, conditions, words
   for (const [sn, S] of Object.entries(B.scripts)) for (const [nn, N] of Object.entries(S)) {
     const at = `${sn} / ${nn}`;
-    for (const c of N.choices) { if (c.to.startsWith('/')) { if (!(ACTIONS as readonly string[]).includes(c.to.slice(1))) B.problems.push(`${at}: no action ${c.to}`); }
+    for (const c of N.choices) { if (c.to.startsWith('/')) { if (!(ACTIONS as readonly string[]).includes(c.to.slice(1)) && !/^\/do:\w+$/.test(c.to)) B.problems.push(`${at}: no action ${c.to}`); }
       else if (!S[c.to] && !B.scripts['*']?.[c.to] && !(sn === '*' && c.to === 'hello')) B.problems.push(`${at}: no node ${c.to}`); } // (shared nodes go back to the speaker's own hello)
     for (const w of [...N.lines.flatMap(l => l.when), ...N.choices.flatMap(c => c.when)]) if (!COND[w.replace(/^!/, '')]) B.problems.push(`${at}: no condition ${w}`);
     for (const t of [...N.lines.map(l => l.text), ...N.choices.map(c => c.label)]) for (const m of t.matchAll(/\{([\w-]+)\}/g)) if (!WORDS[m[1]] && !B.pools[m[1]]) B.problems.push(`${at}: no word {${m[1]}}`); }
@@ -99,7 +101,7 @@ function rumour(c: Ctx): string {
   return `They say there's ${KINDS[L.kind] ?? 'something nasty'} ${d < 500 ? 'close by' : d < 900 ? 'a fair walk' : 'a long walk'} to the ${way(dX(L.x - p.x), L.y - p.y)}.`;
 }
 const WORDS: Record<string, (c: Ctx) => string> = {
-  me: c => c.f.name, title: c => ROLES[c.f.role].title || 'folk', place: c => c.f.place.name,
+  me: c => c.f.name, title: c => titleOf(c.f) || 'folk', place: c => c.f.place.name,
   friend: c => goodwill(c) >= 10 ? 'friend' : c.met ? 'traveller' : 'stranger',
   time: () => { const h = hourNow(); return h < 5 ? 'night' : h < 11 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night'; },
   weather: () => weather.rain > .3 ? 'rain' : weather.cloud > .5 ? 'grey sky' : 'fair weather',
@@ -107,13 +109,13 @@ const WORDS: Record<string, (c: Ctx) => string> = {
 };
 let BOOK: Book | null = null;
 /** the scripts (read once) */
-export const book = () => BOOK ??= parse(SCRIPTS);
+export const book = () => BOOK ??= parse(SCRIPTS + '\n' + EVENT_SCRIPTS);
 
 /** what someone says at a node: the line, the choices you can make, their mood (0 friendly, 1 wary, 2 afraid) */
 export interface Said { text: string; choices: { label: string; to: string }[]; mood: 0 | 1 | 2 }
 export function ctxOf(f: Folk): Ctx { return { f, met: metBefore(f.id), offers: offers(f), seed: daytime.day }; }
 export function say(c: Ctx, node: string): Said {
-  const B = book(), S = B.scripts[c.f.role] ?? B.scripts.folk, N = S[node] ?? B.scripts['*']?.[node]; if (!N) return { text: '…', choices: [{ label: 'Goodbye.', to: '/bye' }], mood: moodOf(c) };
+  const B = book(), S = B.scripts[c.f.script ?? c.f.role] ?? B.scripts.folk, N = S[node] ?? B.scripts['*']?.[node]; if (!N) return { text: '…', choices: [{ label: 'Goodbye.', to: '/bye' }], mood: moodOf(c) };
   const ok = (w: string[]) => w.every(k => k.startsWith('!') ? !COND[k.slice(1)]?.(c) : !!COND[k]?.(c));
   const can = (to: string) => !to.startsWith('/') || to === '/bye' || c.offers.includes(to.slice(1) as Offer);
   const eligible = N.lines.filter(l => ok(l.when)), first = eligible.find(l => l.when.length), plain = eligible.filter(l => !l.when.length);

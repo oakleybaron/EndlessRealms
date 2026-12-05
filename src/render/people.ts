@@ -21,7 +21,8 @@ import {spellShown} from './spells';
 import {art} from './artrules';
 import {sprayShown} from './spray';
 import {isNight,hourNow} from '../world/daytime';
-import {keepersOf,atPost,talking} from '../game/folk';
+import {keepersOf,atPost,talking,extraFolk} from '../game/folk';
+import {ev} from '../game/events';
 import {yardOf} from '../world/yards';
 import {P as ME} from '../game/player';
 
@@ -96,6 +97,11 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
   if(__ADVENTURE__)for(const b of spellShown(t)){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sorcery (render/spells.ts)
   if(__ADVENTURE__)for(const b of fxShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // sparks, debris, numbers (render/fx.ts)
   if(__SHOWCASE__&&art.rules)for(const b of sprayShown()){const bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r)out.push(bx===b.x?b:{...b,x:bx});} // spray at the foot of falls (render/spray.ts)
+  // an event's people (game/events.ts): standing facing you, or running (a thief); a bandit drawn as one; its props
+  if(__ADVENTURE__){for(const f of extraFolk){if(f.unseen)continue;const px=nearX(f.x,x);if(Math.abs(px-x)>r||Math.abs(f.y-y)>r)continue;const z=groundAt(px,f.y);if(z===null)continue;
+      const yaw=f.moving?f.yaw:Math.atan2(ME.y-f.y,ME.x-px),dx=Math.cos(yaw),dy=Math.sin(yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3,frame=f.moving?Math.floor(t*8)&3:Math.floor(t*.4)&1;
+      out.push({x:px,y:f.y,z,tex:f.bandit?banditSprite(f.look,view,0,frame,0):personSprite(f.look,f.cold,view,f.moving?0:1,frame)});}
+    for(const p of ev.active?.props??[]){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;out.push({x:px,y:p.y,z,tex:propSprite(p.kind),h:PROP_H[p.kind]});}}
   // the litter round dens and camps (world/lairs.ts): bones, a carcass, logs, barrels; and the high points' clutter
   // (world/lookouts.ts): a watchtower's stores, a ruin's old bones and beams
   if(__ADVENTURE__)for(const{L}of [...builtNear(x-r,y-r,x+r,y+r),...lookoutsBuilt(x-r,y-r,x+r,y+r)])for(const p of L.props){const px=nearX(p.x,x);if(Math.abs(px-x)>r||Math.abs(p.y-y)>r)continue;const z=groundAt(px,p.y);if(z===null)continue;

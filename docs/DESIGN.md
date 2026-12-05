@@ -819,6 +819,15 @@ game/journey.ts JOURNEY), to be tuned in play.
   the wild, crickets and an owl by night; folk saying something as you pass (barks: a line from their script, by your
   standing and corruption, in their voice); chimney smoke morning and evening (all day where it's cold). Lamps lit one
   by one at dusk wait for a change to how window glass is marked.
+- **Built (2026-12-05): the event system, sixteen templates.** Towns: a pickpocket (catch the thief: your gold back,
+  or the reeve's reward too; once a town, then the gang's den as a quest), the crier (news of a lair), a street
+  preacher (where a shrine stands, or a denunciation). Villages: wolves at the fold at dusk, an accused witch (speak for
+  her or not; whether she's pledged is the patrons' business), help with the harvest, a missing farmhand (a quest to
+  clear a lair). Roads: an overturned cart (sometimes a bandit lure), a toll (pay, or fight; a sorcerer's sight
+  scatters them), a messenger's letter (a delivery), a dying knight (his sword, and where they came from). The wild: a
+  falling star (star-iron where it lands, and bandits after it), a lost camp (a torn pack, a note naming a lair),
+  ghost lights leading to a barrow by night, a whisper offering power to the tainted. Things happen as you go about:
+  you must have walked a little since the last (WALK), a few game hours apart (GAP).
 - **Sprites no longer mirror with the sun in the showcase** (the director's note: everything flipped at once as the sun
   crossed the middle of the view). The game build still does until approved; moving light will shade them properly.
 

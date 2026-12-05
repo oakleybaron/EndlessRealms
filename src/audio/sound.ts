@@ -132,6 +132,6 @@ export const audioOut = () => ctx && on && ctx.state === 'running' ? { ctx, out:
 /** for audio/ambience.ts: whether sound is running, a place in the world to sound from (panned, gain falling off
  *  with distance as the caller says), and the two voices everything here is made of */
 export const amb = { live: () => !!ctx && on && ctx.state === 'running', now: () => ctx!.currentTime,
-  at: (x: number, y: number, gain: number): AudioNode => { const g = ctx!.createGain(); g.gain.value = gain; g.connect(out(panOf(x, y))); return g; }, tone, hiss };
+  at: (x: number, y: number, gain: number): AudioNode => { const g = ctx!.createGain(); g.gain.value = Number.isFinite(gain) ? Math.max(0, gain) : 0; const pan = panOf(x, y); g.connect(out(Number.isFinite(pan) ? pan : 0)); return g; }, tone, hiss }; // (a bad number must never stop the game: a gain or a pan Web Audio won't take throws)
 /** for tests: whether sound has started */
 export const soundState = () => ({ started: !!ctx, state: ctx?.state ?? 'none', on });

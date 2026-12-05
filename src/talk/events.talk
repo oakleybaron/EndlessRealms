@@ -1,0 +1,123 @@
+# src/talk/events.talk — what people say in events (game/events.ts: one script a template, named by its id; the format
+# is game/talk.ts's). Each has hello (where the talk starts) and call (shouted to draw you over, in passing). Choices
+# that do the event's thing go to /do:<what> (its template's handlers). Drafted by engineering; the director edits.
+
+# ── towns and cities
+=== pickpocket
+--- call
+Oi! Mind where you're walking!
+--- hello
+[afraid] (cowers) Don't — please — I didn't know what you were! Take it, take it all!
+All right! All right! Here — take it back, it's all there!
+* Give it here, and go. -> /do:spare
+* You're coming to the reeve. -> /do:reeve
+
+=== thieves
+--- call
+You there! A word, if you please.
+--- hello
+[first] You had your purse lifted, I hear. You're not the first this month. It's a gang, and we know where they hole up.
+They work the market in pairs. The reeve wants them gone, and the watch is too few.
+* Tell me where. -> /do:take
+* Not my trouble. -> /bye
+
+=== crier
+--- call
+Hear ye! Hear ye! Gather round!
+--- hello
+[rain] (shouting over the rain) Hear ye! News from the roads!
+Hear ye! By order of the reeve, news for all who'll listen!
+* Listen. -> /do:listen
+* Walk on. -> /bye
+
+=== preacher
+--- call
+Repent! The old ones wake!
+--- hello
+[marked] (stares at your hands) You. You've already knelt to them, haven't you? Then listen well.
+[afraid] (falls silent as you come near, then grins) One of the chosen. Welcome, brother. Sister.
+The stones in the hills are older than the church, and they are hungry. They remember the names of those who fed them.
+* Tell me about the stones. -> /do:listen
+* Get off the square, madman. -> /do:denounce
+* Walk on. -> /bye
+
+# ── villages and farms
+=== wolves_fold
+--- call
+Wolves! At the fold! Help!
+--- hello
+[afraid] (backs away from you, then from the wolves) Please — whatever you are — the sheep!
+Wolves! They've come down for the flock! Drive them off, I'll pay what I can!
+* Done. They're dealt with. -> /do:thanks
+* I'll see what I can do. -> /bye
+
+=== witch
+--- call
+Come see! We've caught a witch!
+--- hello
+[pact] (the accused looks straight at you, and you feel it) ...The headman hasn't noticed. She has.
+She cursed the Hollins' cow, and it died. She talks to crows. We'll have her out of the village, or worse.
+* Leave her be. She's done nothing. -> /do:defend
+* Take her away. -> /do:accuse
+* It's not my business. -> /bye
+
+# (the accused herself says nothing you can answer: the headman speaks for the village)
+
+=== harvest
+--- call
+Strong back? We could use one!
+--- hello
+[poor] You look like you could use the coin. We need hands for the harvest before the weather turns.
+The grain won't wait, and my sons are gone to the town. Help bring it in? I'll pay, and feed you.
+* I'll help. -> /do:help
+* Not today. -> /bye
+
+=== farmhand
+--- call
+Please! Have you seen a boy on the road?
+--- hello
+My boy went out after a strayed ewe, toward the woods. Two days now. I hear things at night out there.
+* I'll look for him. -> /do:take
+* I'm sorry. -> /bye
+
+# ── the road
+=== cart
+--- call
+Hoy! A hand here, if you've one to spare!
+--- hello
+[afraid] (eyes you, then the cart) ...Any help's help, I suppose.
+Wheel caught in the rut, and over she went. I can't right her alone.
+* I'll help you right it. -> /do:help
+* I've no time. -> /bye
+
+=== toll
+--- call
+Hold there, traveller!
+--- hello
+[afraid] (lowers the blade a little) We... don't want trouble with your kind.
+This road's ours, friend. Fifteen gold and you walk on whole.
+* Here. Take it. -> /do:pay
+* Come and take it. -> /do:fight
+
+=== messenger
+--- call
+Traveller! Going my way?
+--- hello
+My horse is lame and this won't wait. A sealed letter for the reeve of the next town. They'll pay you at the notice board.
+* I'll carry it. -> /do:take
+* Find someone else. -> /bye
+
+=== knight
+--- call
+(a groan from the ditch) ...Here. Over here.
+--- hello
+(blood on his lips) They came at night... I won't see morning. Listen. Listen to me.
+* I'm listening. -> /do:hear
+
+# ── the wild (the star, the lost camp and the ghost lights have no one to talk to)
+=== whisper
+--- hello
+[pact] (from nowhere and everywhere, the voice you know) You've done well. Take a little more. Only a little.
+(a voice from the dark between the trees) You hunger. I can feed it. Take what I offer.
+* Take it. -> /do:accept
+* No. -> /do:refuse

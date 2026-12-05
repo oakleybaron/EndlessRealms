@@ -214,8 +214,7 @@ export function lootSprite(kind){
 export const BONE=0xe6dcc0,BONE_D=0xa89e84,HIDE=0x8a6440,HIDE_D=0x5e4430,RIB=0xd8ccb0,FLESH=0x8a3a30;
 export const PROP_H={bones:.22,skull:.28,carcass:.6,log:.32,barrel:.95,crate:.72,remains:.42,board:1.9,...YARD_H};
 export function propSprite(kind){
-  if(art.rules){const tw=twice('r'+kind,()=>kind in YARD_H?yardTwice(kind):propTwice(kind),0);if(tw)return tw;}
-  // (the clutter of lived-in places, render/cpu/yard.ts, is drawn only by the art rules: world/yards.ts)
+  if(art.rules||kind in YARD_H){const tw=twice('r'+kind,()=>kind in YARD_H?yardTwice(kind):propTwice(kind),0);if(tw)return tw;} // (the clutter's are drawn twice either way: there's no plain drawing of them)
   const K=['bones','skull','carcass','log','barrel','crate','remains','board'].indexOf(kind),key=-(4.1e9+K);let s=SPR.get(key);if(s)return s;
   const dims=[[8,3],[5,4],[16,6],[10,3],[5,7],[6,6],[9,5],[10,12]][K],w=dims[0],h=dims[1],b=new Uint32Array(w*h);
   const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};

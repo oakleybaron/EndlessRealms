@@ -60,7 +60,7 @@ export function powers(): PowerId[] {
 }
 /** corruption added (crossing into a new stage is told) */
 export function corrupt(n: number) {
-  const S = sorcery(); S.corruption = Math.min(100, S.corruption + n); const k = stageOf();
+  const S = sorcery(); S.corruption = Math.max(0, Math.min(100, S.corruption + n)); const k = stageOf();
   if (k > S.told) { S.told = k; tell(`${STAGES[k][1]}. ${STAGES[k][2]}`, 'level'); } changed('hero');
 }
 const ready: Record<string, number> = {};

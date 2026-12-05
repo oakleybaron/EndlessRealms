@@ -4,7 +4,8 @@
 // out of what you drew from into you; the dread's eye, blood red, glaring close over you.
 // The sprites are render/cpu/spellart.ts's (after pixel-vfx-codex). All of it glows (Shown.emit: the hour doesn't grade
 // it, clouds don't shade it). What to draw is read from the game each frame.
-import { boltTex, flareTex, runeTex, shadeTex, eyeTex } from './cpu/spellart';
+import { boltTex, flareTex, runeTex, shadeTex, eyeTex, wispTex, starTex } from './cpu/spellart';
+import { ev } from '../game/events';
 import { bolts, castHooks, landHooks } from '../game/sorcery';
 import { fight, KINDS } from '../game/combat';
 import type { Creature } from '../game/combat';
@@ -23,7 +24,9 @@ export const SPELL = { BOLT_H: .42, TRAIL: 1 / 60, TRAIL_FROM: 3, FLARE_T: .45, 
   EYE_T: 3.2, EYE_OPEN: .5, EYE_AHEAD: 55, EYE_UP: 11, EYE_H: 14,
   /** the draught: how long life streams out of what you drew from, how many motes a second; the dread's eye: how long,
    *  how near, how high over you, how tall */
-  DRAW_T: .9, DRAW_N: 40, DREAD_T: 1.6, DREAD_AHEAD: 13, DREAD_UP: 2.6, DREAD_H: 5 };
+  DRAW_T: .9, DRAW_N: 40, DREAD_T: 1.6, DREAD_AHEAD: 13, DREAD_UP: 2.6, DREAD_H: 5,
+  /** how long a falling star takes to come down (s) */
+  STAR_T: 1.6 };
 
 // ── what's on now
 const flares: { x: number; y: number; z: number; t0: number }[] = [];
@@ -61,7 +64,15 @@ export function spellShown(t: number): Shown[] {
   if (eye) { const k = t - eye.t0; if (k < 0 || k >= SPELL.EYE_T) eye = null; else { // (the dread's shorter: below)
     const T = eye.red ? SPELL.DREAD_T : SPELL.EYE_T, H = eye.red ? SPELL.DREAD_H : SPELL.EYE_H, open = Math.round(5 * Math.min(1, k / SPELL.EYE_OPEN, (T - k) / SPELL.EYE_OPEN)), look = eye.red ? 0 : Math.round(2 * Math.sin((k - SPELL.EYE_OPEN) * 1.9));
     if (k >= T) eye = null; else out.push({ x: eye.x, y: eye.y, z: eye.z - H / 2, tex: eyeTex(open * 5 + look + 2 + (eye.red ? 1000 : 0)), h: H, emit: true }); } }
+  // an event's lights (game/events.ts): ghost lights drifting toward a barrow; a falling star, then its glow where it lay
+  for (const L of ev.active?.lights ?? []) { const k = t - L.t0; if (k < 0) continue;
+    if (L.kind === 'wisp') out.push({ x: L.x, y: L.y, z: L.z, tex: wispTex(Math.floor(t * 5 + L.t0) % 3), h: .45, emit: true });
+    else { const f = Math.min(1, k / SPELL.STAR_T), gz = L.z - 60, sx = L.x - Math.cos(P.yaw + .6) * 40 * (1 - f), sy = L.y - Math.sin(P.yaw + .6) * 40 * (1 - f), sz = gz + 60 * (1 - f) * (1 - f);
+      if (f < 1) { out.push({ x: sx, y: sy, z: sz, tex: starTex(0), h: 1.4, emit: true }); glowBurst(sx, sy, sz + .7, 0, 0, 2, STARDUST, { speed: .6, up: .3, g: .5, life: .6, spread: 6.3, px: .12 }); }
+      else out.push({ x: L.x, y: L.y, z: gz + .2 + .1 * Math.sin(t * 3), tex: wispTex(Math.floor(t * 4) % 3), h: .8, emit: true }); } }
   return out;
 }
+/** a falling star's trail */
+const STARDUST = [0xffffff, 0xffe08a, 0xc8883a];
 /** everything off (a new view) */
 export function clearSpells() { flares.length = 0; eye = null; wardAt = -99; bolts.length = 0; drawn = null; }

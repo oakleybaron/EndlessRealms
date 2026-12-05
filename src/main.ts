@@ -70,6 +70,7 @@ import {tickPace} from './game/ground';
 import {initTravelUI,travelTick} from './ui/travel';
 import {initCompass,compassTick} from './ui/compass';
 import {tickAmbience} from './audio/ambience';
+import {tickEvents,ev,force,eligible,whereNow,eventDo,EVENTS,history as eventHistory} from './game/events';
 import './game/market';
 import './game/rest';
 import {hero} from './game/hero';
@@ -162,13 +163,14 @@ function frame(now:number){
  *  at a fixed rate (FIGHT_STEP; the creatures are drawn between steps, render/fx.ts feel.alpha), so it plays the
  *  same at 30, 60 or 120 frames a second; hit-stop holds you and the fight a few frames. fixed: tests step it by hand */
 const FIGHT_STEP=1/60;let fightAcc=0;
+let ambWarned=false;
 function adventureFrame(dt:number,fixed:boolean){
   pollPad(dt);travelTick(dt);if(app.mode==='map'){updateMap(dt);return;}
   const held=feel.stop>0;tickFx(dt);tickPace(clock.time);if(!held)updateFPV(dt);tickHorse();
   if(fixed||!held){tickBolts(dt,clock.time);tickSpells(dt);} // (witchfire in flight: game/sorcery.ts, render/spells.ts)
   if(fixed){updateCombat(dt,clock.time);feel.alpha=1;}
   else if(!held){fightAcc=Math.min(fightAcc+dt,.1);while(fightAcc>=FIGHT_STEP){fightAcc-=FIGHT_STEP;updateCombat(FIGHT_STEP,clock.time);}feel.alpha=fightAcc/FIGHT_STEP;}
-  tickLairs(clock.time);tickLookouts();tickQuests(clock.time);tickSorcery();compassTick(clock.time);tickAmbience(dt);
+  tickLairs(clock.time);tickLookouts();tickQuests(clock.time);tickSorcery();compassTick(clock.time);try{tickAmbience(dt);}catch(e){if(!ambWarned){ambWarned=true;console.warn('ambience',e);}}tickEvents(dt); // (sound must never stop the game)
 }
 /** three quality tiers, chosen as you play (adventure build): high, medium, low: the internal resolution and how many
  *  sparks a hit throws. Down a tier after 3 s over the frame budget, up after 12 s well under it */
@@ -224,7 +226,7 @@ async function boot(){
     step(dt:number){clock.time+=dt;keepInLap();if(__ADVENTURE__)adventureFrame(dt,true);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);},
     get quality(){return{tier,...TIERS[tier]};},get sound(){return soundState();},feel,
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
-    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();},get travel(){return travel();},get quests(){return quests();},get sorcery(){return sorcery();},bolts,cast:(p:'bolt'|'ward'|'sight')=>cast(p,clock.time),spells:()=>spellShown(clock.time).length,keepersOf,talkableNear,aboutNear,yardOf,talkProblems:()=>book().problems},gen:genChunk,height,
+    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();},get travel(){return travel();},get quests(){return quests();},get sorcery(){return sorcery();},bolts,cast:(p:'bolt'|'ward'|'sight')=>cast(p,clock.time),spells:()=>spellShown(clock.time).length,keepersOf,talkableNear,aboutNear,yardOf,events:{force,active:()=>ev.active&&{id:ev.active.tpl.id,folk:ev.active.folk.map(f=>({name:f.name,x:f.x,y:f.y,act:f.act})),creatures:ev.active.creatures.length,lights:ev.active.lights.length,props:ev.active.props.length},eligible:()=>eligible(whereNow()).map(t=>t.id),where:()=>whereNow().setting,history:eventHistory,do:(n:string)=>eventDo(n),EVENTS},talkProblems:()=>book().problems},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */
