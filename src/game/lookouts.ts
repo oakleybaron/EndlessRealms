@@ -3,7 +3,9 @@
 // cairn, you look out: the lairs within sight show signs of themselves (question marks on the map, game/lore.ts). How
 // far you see grows with how high you stand over the land round, and with your scouting. A high point you've looked
 // out from is marked on the map (ui/lairs.ts). Rules only.
-import { lookoutsSoFar, lookoutLayout, LOOK_NAMES, LOOKOUT } from '../world/lookouts';
+import { lookoutsSoFar, lookoutsNear, lookoutLayout, LOOK_NAMES, LOOKOUT } from '../world/lookouts';
+import { anchorsIn } from '../world/roads';
+import { placeName } from '../world/names';
 import type { Lookout } from '../world/lookouts';
 import { STAND } from '../world/chunk';
 import { walkAt } from '../world/stream';
@@ -51,7 +53,13 @@ export function tickLookouts() {
   if (P.fly) return; let at: Lookout | null = null;
   for (const n of near()) if (n.a ? n.d === 0 && P.z > n.top - 1 : n.d < LOOK.CAIRN) at = n.o;
   if (!at) { on = 0; return; } if (on === at.id) return; on = at.id;
-  const L = lore(), first = !L.looked.includes(at.id);
-  lookOut(at.x, at.y, LOOK.SIGHT + at.over * LOOK.PER + scoutReach(), the(at));
+  const L = lore(), first = !L.looked.includes(at.id), r = LOOK.SIGHT + at.over * LOOK.PER + scoutReach(), o0 = at;
+  // what else is in sight: the places (the nearest named), and the other high points (marked on your map: the next ones to make for)
+  const dist = (x: number, y: number) => Math.hypot(dX(x - o0.x), y - o0.y);
+  const names = anchorsIn(o0.x - r, o0.y - r, o0.x + r, o0.y + r, 1).filter(a => dist(a.x, a.y) < r).sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y)).slice(0, 3).map(a => placeName(a.id, a.tier));
+  const tops = lookoutsNear(o0.x - r, o0.y - r, o0.x + r, o0.y + r).filter(o => o.id !== o0.id && dist(o.x, o.y) < r && lookoutLayout(o));
+  for (const o of tops) if (!L.seen.includes(o.id)) L.seen.push(o.id);
+  const list = (a: string[]) => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
+  lookOut(o0.x, o0.y, r, the(o0), [names.length ? `you see ${list(names)}` : '', tops.length ? `${tops.length} more high point${tops.length > 1 ? 's' : ''} (marked on your map)` : ''].filter(Boolean).join(', and '));
   if (first) { L.looked.push(at.id); gainXp(LOOK.XP, `the view from ${the(at)}`); }
 }

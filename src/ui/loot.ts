@@ -16,7 +16,7 @@ import { actHere } from '../game/acts';
 export const LOOT_CSS = `
 #lootPrompt{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:none;z-index:16;font-size:16px;color:var(--ink);background:#1f2c38e0;border:0;padding:9px 16px;box-shadow:inset 0 0 0 2px var(--gold),3px 3px 0 #0006;cursor:pointer;white-space:nowrap}
 body.fpv.adventure #lootPrompt.on{display:block}
-#lootWin{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:min(340px,calc(100vw - 16px));z-index:24;background:#1f2c38f4;color:var(--ink);padding:10px;font-size:14px;box-shadow:inset 0 0 0 2px var(--ink),4px 4px 0 #0007}
+#lootWin{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:min(var(--win),calc(100vw - 16px));z-index:24;background:#1f2c38f4;color:var(--ink);padding:10px;font-size:14px;box-shadow:inset 0 0 0 2px var(--ink),4px 4px 0 #0007}
 #lootWin[hidden],body:not(.fpv) #lootWin{display:none}#lootWin h3{margin:0 0 8px;font-size:16px;color:var(--gold);display:flex;justify-content:space-between}
 #lootWin h3 button{font:inherit;color:var(--ink);background:none;border:0;cursor:pointer;font-size:16px}
 .lootacts{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}`;

@@ -13,14 +13,14 @@ import { hero, gainXp, useSkill, stat, heroEvents } from './hero';
 import { game, changed } from './state';
 
 export interface Lore { /** lair id → 1 rumour, 2 found */ known: Record<number, 1 | 2>; cleared: number[];
-  /** the high points (world/lookouts.ts) you've looked out from */ looked: number[] }
+  /** the high points (world/lookouts.ts) you've looked out from, and those you've seen from one (the map marks them) */ looked: number[]; seen: number[] }
 /** how far round a place you hear of lairs, by its size; scouting reach; how near finds a lair, by kind; XP for one */
 export const LORE = {
   RUMOUR: { farm: 0, hamlet: 400, village: 700, town: 1200, city: 1800 } as Record<string, number>,
   SCOUT: 70, SCOUT_SKILL: 18, SCOUT_WITS: 6,
   SEE: { den: 40, camp: 150, warren: 60, shrine: 70, barrow: 60 } as Record<LairKind, number>, XP: 10,
 };
-export function lore(): Lore { const g = game as unknown as { lairs?: Lore }; const L = g.lairs ??= { known: {}, cleared: [], looked: [] }; L.looked ??= []; return L; }
+export function lore(): Lore { const g = game as unknown as { lairs?: Lore }; const L = g.lairs ??= { known: {}, cleared: [], looked: [], seen: [] }; L.looked ??= []; L.seen ??= []; return L; }
 export const scoutReach = () => { const h = hero(); return LORE.SCOUT + h.skills.scouting.level * LORE.SCOUT_SKILL + stat(h, 'wits') * LORE.SCOUT_WITS; };
 const tell = (t: string, k: 'find' | 'xp') => { for (const f of heroEvents) f(t, k); };
 
@@ -30,9 +30,10 @@ const dangers = (n: number) => `${n} danger${n > 1 ? 's' : ''}`;
 /** you found a place: its people tell you of the lairs round it */
 export function hearRumours(x: number, y: number, tier: string, name: string) { const r = LORE.RUMOUR[tier] ?? 0;
   if (r) pending.push({ x, y, r, say: n => n ? `In ${name} they speak of ${dangers(n)} nearby` : '' }); }
-/** you look out from a high point: the lairs within r show signs of themselves (what's new, said either way) */
-export function lookOut(x: number, y: number, r: number, from: string) {
-  pending.push({ x, y, r, say: n => n ? `From ${from} you see signs of ${dangers(n)}` : `From ${from} you see nothing new` }); }
+/** you look out from a high point: the lairs within r show signs of themselves (what's new, said either way, with
+ *  what else is in sight: `also`) */
+export function lookOut(x: number, y: number, r: number, from: string, also = '') {
+  pending.push({ x, y, r, say: n => `From ${from}: ${n ? `signs of ${dangers(n)}` : 'no new dangers'}${also ? `; ${also}` : ''}` }); }
 
 let nextLook = 0;
 /** each frame, in first person: rumours worked out a little at a time; once a second, scouting and seeing */
@@ -52,8 +53,8 @@ export const cleared = (l: Lair) => lore().cleared.includes(l.id);
 export function clear(l: Lair) { const L = lore(); if (!L.cleared.includes(l.id)) { L.cleared.push(l.id); L.known[l.id] = 2; changed('hero'); } }
 /** reads saved lore (anything broken starts fresh) */
 export function readLore(o: unknown): Lore {
-  const s = o as Partial<Lore> | null, L: Lore = { known: {}, cleared: [], looked: [] }; if (!s || typeof s !== 'object') return L;
+  const s = o as Partial<Lore> | null, L: Lore = { known: {}, cleared: [], looked: [], seen: [] }; if (!s || typeof s !== 'object') return L;
   for (const [k, v] of Object.entries(s.known ?? {})) if (v === 1 || v === 2) L.known[+k] = v;
   L.cleared = Array.isArray(s.cleared) ? s.cleared.filter(Number.isFinite) : [];
-  L.looked = Array.isArray(s.looked) ? s.looked.filter(Number.isFinite) : []; return L;
+  L.looked = Array.isArray(s.looked) ? s.looked.filter(Number.isFinite) : []; L.seen = Array.isArray(s.seen) ? s.seen.filter(Number.isFinite) : []; return L;
 }

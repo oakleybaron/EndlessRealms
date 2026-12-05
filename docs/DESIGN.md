@@ -687,7 +687,27 @@ game/journey.ts JOURNEY), to be tuned in play.
 - **Grass without the pop:** it reaches further (28 units), thinning to a quarter and growing in from small over the
   outer band, so there's no edge. **Ground clutter:** pebbles, twigs and mushrooms in woods, flowers in meadows,
   pebbles on stony and sandy ground. (Showcase; the game's grass as before until the move.)
-- **Normal maps for pixel art:** being talked through (see the chat of 2026-12-04).
+- **Normal maps for pixel art:** worth doing; the sprites drawn twice already know each pixel's facing, so the
+  normal maps come free. **The light will move** in the end (the director, 2026-12-04): normal maps come with that and
+  with firelight, later. Bark variety now.
+
+## Decisions: the director's play notes, round two (2026-12-04, night)
+
+- The camp's smoke drew the director in, a watchtower showed up on the way, and the bandits won: the lairs, sights
+  and high points work together as meant.
+- **A look out never says "nothing new":** it tells what's in sight: new dangers (or none new), the nearest places by
+  name, and the other high points, which are marked on the map (faded until climbed): the next ones to make for.
+- **Windows scale with the screen** (the market, the sheet, a find): wider, bigger squares and type on big screens.
+- **Comparing gear:** anything wearable tells what it would change against what you wear in its place (green better,
+  red worse: damage, the shield's share, protection, pack squares, blessings), in the market, a find and the sheet.
+- **A slot on the Equipment tab lists what in your pack fits it, best first;** tap to see it, again to wear it.
+- **Controller on the map:** the left stick pans faster and speeds up as you hold it; X (as A) at the middle of the
+  screen shows what's there or offers travel.
+- **Grass twice as far again** (56 units): past 22 a coarser grid of fewer, bigger tufts carries it out, thinning and
+  growing in toward the edge, so it reads from far off as the reeds do.
+- **Bark:** broadleaves are dark and furrowed (oak-like), smooth grey with pale marks (beech-like), plain brown, or
+  white with black bands (birch-like), some with moss on the shaded side; conifers red-brown plates (pine) or
+  grey-brown (spruce).
 
 ## Open questions
 

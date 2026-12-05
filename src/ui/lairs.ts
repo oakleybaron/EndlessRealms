@@ -43,9 +43,10 @@ function markOf(l: Lair): Mark | null {
   if (lairView.all || k === 2) return { x: l.x, y: l.y, kind: l.kind, faded: c, danger: l.danger, lair: l };
   return k === 1 ? { x: l.x, y: l.y, kind: 'rumour', faded: false, danger: 0, lair: l } : null;
 }
-/** a high point shows once you've looked out from it (all of them while reviewing, the rest faded) */
+/** a high point shows once you've looked out from it, faded once you've seen it from another (all of them while
+ *  reviewing, the ones you haven't climbed faded) */
 function lookMark(o: Lookout): Mark | null {
-  const used = lore().looked.includes(o.id); return used || lairView.all ? { x: o.x, y: o.y, kind: o.kind, faded: !used, danger: 0, look: o } : null;
+  const used = lore().looked.includes(o.id); return used || lairView.all || lore().seen.includes(o.id) ? { x: o.x, y: o.y, kind: o.kind, faded: !used, danger: 0, look: o } : null;
 }
 const none = () => !lairView.all && !Object.keys(lore().known).length && !lore().looked.length && !quests().taken.length;
 let last: Mark[] = [], lastAtlas: Mark[] = [];
@@ -94,7 +95,7 @@ body.showcase #lairBtn{top:100px}body.map.adventure #lairBtn{display:block}#lair
 function show(m: Mark) {
   if (m.quest) { const q = m.quest; panel.innerHTML = `<b>${q.title}</b><br>${q.text}<div class="note">${Math.round(hoursLeft(q))} hours left · ${q.reward.gold} gold · tap to close</div>`; panel.hidden = false; return; }
   if (m.look) { const o = m.look, used = lore().looked.includes(o.id);
-    panel.innerHTML = `<b>${LOOK_NAMES[o.kind]}</b> · ${used ? 'you’ve looked out from here' : 'not yet climbed'}<br>${Math.round(o.over)} over the land round
+    panel.innerHTML = `<b>${LOOK_NAMES[o.kind]}</b> · ${used ? 'you’ve looked out from here' : 'not yet climbed: look out from it'}<br>${Math.round(o.over)} over the land round
       ${lairView.all ? `<ul>${o.why.map(w => `<li>${w}</li>`).join('')}</ul><div class="note">score ${o.score.toFixed(2)} · tap to close</div>` : '<div class="note">tap to close</div>'}`;
     panel.hidden = false; return; }
   const l = m.lair!, k = known(l), c = cleared(l), what = m.kind === 'rumour' ? 'Something dangerous' : LAIR_NAMES[l.kind];

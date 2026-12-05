@@ -8,7 +8,7 @@
 // sheet, View (Back, Select) goes to the map. With a window open (a market, your sheet…) the D-pad or the left stick
 // moves between its buttons, A presses, B closes (input/padmenu.ts).
 // The map: the left stick pans, the right stick turns it (left, right) and zooms (up, down, a step at a time), A
-// at the middle of the screen: what's there or travel (the adventure: ui/travel.ts), else drops in; View walks again.
+// or X at the middle of the screen: what's there or travel (the adventure: ui/travel.ts), else drops in; View walks again.
 // Fight moves go through input.js's fpvHooks like the touch gestures do; walking through fpvCtl.pad, which
 // game/player.js reads beside the keys and the touch joystick; looking turns the view here.
 import { app } from '../app/state';
@@ -24,10 +24,10 @@ import { say, setCruise, setFly } from '../ui/hud';
 import { padWindow, padMenu } from './padmenu';
 
 /** dead zone; look speeds at full tilt (radians a second); how far a trigger counts as pressed; map pan speed (CSS
- *  pixels a second), turn speed, and how often a held zoom steps */
-export const PAD = { DEAD: .18, YAW: 2.8, PITCH: 1.7, TRIGGER: .35, PAN: 420, TURN: 1.4, ZOOM_EVERY: .28 };
+ *  pixels a second, up to PAN_MORE times that once held PAN_RAMP seconds), turn speed, and how often a held zoom steps */
+export const PAD = { DEAD: .18, YAW: 2.8, PITCH: 1.7, TRIGGER: .35, PAN: 900, PAN_MORE: 2.5, PAN_RAMP: 1.2, TURN: 1.4, ZOOM_EVERY: .28 };
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
-let was: boolean[] = [], zoomT = 0, blocking = false, announced = false;
+let was: boolean[] = [], zoomT = 0, panT = 0, blocking = false, announced = false;
 
 /** a stick past the dead zone, rescaled so it starts from nothing there, and curved for fine aim near the middle */
 function stick(x: number, y: number): [number, number] {
@@ -71,10 +71,10 @@ export function pollPad(dt: number) {
     if (down(B.Y)) fpvHooks.sheet?.();
     if (down(B.VIEW)) enterMap();
   } else {
-    if (lx || ly) { setCruise(false); const sp = PAD.PAN * dt / (S / DPR); mapPan(-lx * sp, -ly * sp); }
+    if (lx || ly) { setCruise(false); panT += dt; const sp = PAD.PAN * (1 + (PAD.PAN_MORE - 1) * Math.min(1, panT / PAD.PAN_RAMP)) * dt / (S / DPR); mapPan(-lx * sp, -ly * sp); } else panT = 0; // (held, it speeds up)
     MC.a -= rx * PAD.TURN * dt;
     if (Math.abs(ry) > .5) { if ((zoomT -= dt) <= 0) { zoomStep(ry < 0 ? 1 : -1); zoomT = PAD.ZOOM_EVERY; } } else zoomT = 0;
-    if (down(B.A)) { const hit = pickView(innerWidth / 2, innerHeight / 2); if (hit && !mapHooks.tap?.(hit)) { say('Dropping in'); enterFPV(hit[0], hit[1], true); } } // (the adventure: what's there, or travel)
+    if (down(B.A) || down(B.X)) { const hit = pickView(innerWidth / 2, innerHeight / 2); if (hit && !mapHooks.tap?.(hit)) { say('Dropping in'); enterFPV(hit[0], hit[1], true); } } // (the adventure: what's there, or travel)
     else if (down(B.VIEW) && P.placed) enterFPV(P.x, P.y, false);
   }
   was = now;

@@ -47,11 +47,12 @@ export const pack = (b: (number | undefined)[], w: number, h: number): Spr => ({
 /** a broadleaf or conifer at twice the resolution (kind, colour, variant as treeSprite) */
 export function treeTwice(kind: number, color: number, variant: number): Spr {
   const R = mulberry32(kind * 977 + variant * 131 + (color & 0xffff) + 7), conif = (kind & 1) === 0, snowy = kind >= 2;
-  const BARK = 0x553b27, BARKL = 0x7a5a3c, BARKD = 0x3c2a1c, BARKX = 0x2c1e14, RAMP = ramp5(color), SNOW = [0x8a9ab4, 0xb4c4d4, 0xdde6ea, 0xf6f8f4];
+  const pine = conif && h32(variant * 5 + kind, color & 0xffff, 52) < .45; // (a pine's bark in red-brown plates; a spruce's grey-brown)
+  const [BARK, BARKL, BARKD, BARKX] = pine ? [0x7a4a30, 0x9a6440, 0x52301e, 0x3a2014] : conif ? [0x4e4238, 0x6a5c4c, 0x352c24, 0x241e18] : [0x553b27, 0x7a5a3c, 0x3c2a1c, 0x2c1e14], RAMP = ramp5(color), SNOW = [0x8a9ab4, 0xb4c4d4, 0xdde6ea, 0xf6f8f4];
   let w: number, h: number; const b: (number | undefined)[] = [];
   const put = (x: number, y: number, c: number) => { if (x >= 0 && y >= 0 && x < w && y < h) b[y * w + x] = c; };
   const bark = (x: number, y: number, x0: number, x1: number) => { // a column of bark: lit left, shadow right, cracks
-    const k = (x - x0) / Math.max(1, x1 - x0), crack = k > .2 && k < .8 && h32(x, Math.floor(y / 7), 31) > .82 && (y + x * 3) % 7 > 1;
+    const k = (x - x0) / Math.max(1, x1 - x0), crack = k > .2 && k < .8 && h32(x, Math.floor(y / (pine ? 4 : 7)), 31) > (pine ? .7 : .82) && (y + x * 3) % 7 > 1;
     put(x, y, crack ? (k < .5 ? BARKD : BARKX) : k < .3 ? BARKL : k > .72 ? BARKD : BARK); };
   if (conif) {
     w = 72; h = 172; const CH = 138, layers = 7 + (variant % 3), maxW = (15 + variant * 1.2) * 2;
@@ -111,9 +112,24 @@ export function treeTwice(kind: number, color: number, variant: number): Spr {
 /** six steps from a base: three cool darks (toward blue-black green), the base, two warm lights (toward yellow-green) */
 export const ramp6 = (c: number) => [mix(c, 0x0a1412, .78), mix(c, 0x0e1c16, .58), mix(c, 0x142618, .34), c, mix(c, 0xa8b850, .38), mix(c, 0xc8d468, .62)];
 export const STEPS6 = [-.42, -.2, 0, .22, .42];
+/** a broadleaf's bark, by the tree (its variant and colour): dark and deeply furrowed (oak-like), smooth grey with
+ *  rows of pale marks (beech-like), plain brown, or white with black bands (birch-like); moss on the shaded side of
+ *  some. Its colours (light, mid, dark, crack) and how a pixel of the trunk looks (k across it, 0 lit to 1 shaded) */
+export const BARKS = [
+  { L: 0x5a4c3e, M: 0x3e342a, D: 0x2a221c, X: 0x1a1612, furrow: .5, mark: 0, moss: .35 },
+  { L: 0x8a867c, M: 0x6e6a62, D: 0x4e4a44, X: 0x3a3632, furrow: 0, mark: .08, moss: .2 },
+  { L: 0x6a5240, M: 0x4e3c2e, D: 0x34281e, X: 0x241a14, furrow: .25, mark: 0, moss: .1 },
+  { L: 0xe8e4d8, M: 0xcfcabb, D: 0x9a958a, X: 0x2a2622, furrow: 0, mark: .22, moss: 0 }];
+export function barkOf(kind: number, color: number, variant: number) { const q = h32(variant * 7 + kind, color & 0xffff, 51); return BARKS[q < .38 ? 0 : q < .62 ? 1 : q < .88 ? 2 : (kind >= 2 ? 1 : 3)]; }
+export function barkPx(B: typeof BARKS[0], x: number, y: number, k: number, seed: number): number {
+  if (B.moss && k > .6 && h32(x >> 1, y >> 1, seed + 3) < B.moss) return mix(B.M, 0x5a7a3a, .55); // (moss on the shaded side)
+  if (B.furrow && h32(x, (y >> 3) + (x * 7 & 3), seed) < B.furrow * (x & 1 ? .5 : 1)) return k < .3 ? B.D : B.X; // (furrows running down)
+  if (B.mark && h32(x >> 1, y >> 1, seed + 1) < B.mark) return B === BARKS[3] ? B.X : mix(B.L, 0xffffff, .2); // (birch's bands, beech's pale marks)
+  return k < .3 ? B.L : k > .7 ? B.D : B.M;
+}
 export function treeRiver(kind: number, color: number, variant: number): Spr {
-  const conif = (kind & 1) === 0, snowy = kind >= 2, RAMP = ramp6(color);
-  const BARK = 0x443c32, BARKL = 0x5e5446, BARKD = 0x2d2822, SNOW = [0x8a9ab4, 0xb4c4d4, 0xdde6ea, 0xf6f8f4];
+  const conif = (kind & 1) === 0, snowy = kind >= 2, RAMP = ramp6(color), BKP = barkOf(kind, color, variant);
+  const BARK = BKP.M, BARKL = BKP.L, BARKD = BKP.D, SNOW = [0x8a9ab4, 0xb4c4d4, 0xdde6ea, 0xf6f8f4];
   let w: number, h: number; const b: (number | undefined)[] = [];
   const put = (x: number, y: number, c: number) => { if (x >= 0 && y >= 0 && x < w && y < h) b[y * w + x] = c; };
   const limb = (x0: number, y0: number, x1: number, y1: number, t0: number, t1: number) => { const n = Math.ceil(hyp(x1 - x0, y1 - y0));
@@ -126,7 +142,7 @@ export function treeRiver(kind: number, color: number, variant: number): Spr {
   }
   w = 96; h = 120; const R = mulberry32(kind * 977 + variant * 131 + (color & 0xffff) + 7);
   // trunk and a fork into thick limbs, then smaller limbs into the masses
-  for (let y = 70; y < h; y++) { const fl = y > h - 5 ? (y - (h - 5)) : 0; for (let x = 44 - fl; x <= 51 + fl; x++) { const k = (x - 44 + fl) / (7 + 2 * fl); put(x, y, k < .3 ? BARKL : k > .7 ? BARKD : (h32(x, y >> 2, 33) > .85 ? BARKD : BARK)); } }
+  for (let y = 70; y < h; y++) { const fl = y > h - 5 ? (y - (h - 5)) : 0; for (let x = 44 - fl; x <= 51 + fl; x++) { const k = (x - 44 + fl) / (7 + 2 * fl); put(x, y, barkPx(BKP, x, y, k, variant * 31 + 7)); } }
   const fork = 74, L1 = [30 - variant * 3, 44], L2 = [66 + variant * 2, 42];
   limb(46, fork, L1[0], L1[1], 6, 3); limb(50, fork, L2[0], L2[1], 6, 3); limb(48, fork, 47, 40, 4, 2);
   // the masses: wide and lumpy, the lower ones in front
@@ -154,7 +170,8 @@ export function treeRiver(kind: number, color: number, variant: number): Spr {
     if (snowy && cb >= 0 && lc > .35 && lm > .1) { put(x, y, lc > .6 ? 0xf6f8f4 : 0xdde6ea); continue; }
     put(x, y, RAMP[band(v, STEPS6, bayAt(x, y), .03)]);
   }
-  selOut(b, w, h, c => c === BARK || c === BARKL || c === BARKD ? undefined : mix(c, 0x0a1412, .7));
+  const barkC = new Set([BKP.L, BKP.M, BKP.D, BKP.X, mix(BKP.M, 0x5a7a3a, .55), mix(BKP.L, 0xffffff, .2)]);
+  selOut(b, w, h, c => barkC.has(c) ? undefined : mix(c, 0x0a1412, .7));
   return pack(b, w, h);
 }
 

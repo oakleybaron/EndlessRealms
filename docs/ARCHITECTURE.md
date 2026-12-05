@@ -629,7 +629,11 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   `COMPASS.HALF`, icons from ui/lairs.ts `LAIR_ICON` plus settlement icons, drawn to small data-URL images (cached).
 - **Tufts and ground clutter** (`render/tufts.ts`): `tuftsAround` lists what both renderers draw (it was two copies,
   in render/gl/fpvgl.ts and render/cpu/fpv.js): reach, thinning and growing in (`TUFT`, the game's own values
-  until the move), clutter kinds 5–8 (render/cpu/twice.ts `clutterTwice`, drawn only the new way).
+  until the move), two rings (the fine grid to `NEAR`, a coarser one with bigger tufts beyond), clutter kinds 5–8
+  (render/cpu/twice.ts `clutterTwice`, drawn only the new way). Bark: render/cpu/trees.ts `barkOf`/`barkPx`.
+- **Gear comparison and slots** (ui/sheet.ts): `describe` adds `compare` for wearables (against what's worn in the
+  slot); the Equipment tab lists what fits a slot, sorted by `best`. Window sizes and squares from CSS variables
+  (`--win`, `--cell`, `--winfont`) that grow on bigger screens.
 - **Rest and the treasury** (`game/rest.ts`): `sleepAtInn(p)` (the market's Inn tab), and an act at your banner
   that moves `hero.gold` into `game.resources.gold`.
 - **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.

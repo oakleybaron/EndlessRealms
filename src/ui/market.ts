@@ -19,7 +19,7 @@ import { cell, describe } from './sheet';
 import { app, clock } from '../app/state';
 
 export const MARKET_CSS = `
-#marketWin{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 150px);overflow:auto;z-index:24;background:#1f2c38f4;color:var(--ink);padding:10px;font-size:14px;box-shadow:inset 0 0 0 2px var(--ink),4px 4px 0 #0007}
+#marketWin{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:min(var(--win),calc(100vw - 16px));max-height:calc(100vh - 150px);overflow:auto;z-index:24;background:#1f2c38f4;color:var(--ink);padding:10px;font-size:14px;box-shadow:inset 0 0 0 2px var(--ink),4px 4px 0 #0007}
 #marketWin[hidden],body:not(.fpv) #marketWin{display:none}#marketWin h3{margin:0 0 6px;font-size:16px;color:var(--gold);display:flex;justify-content:space-between}
 #marketWin h3 button{font:inherit;color:var(--ink);background:none;border:0;cursor:pointer;font-size:16px}
 #marketWin .tabs{display:flex;gap:6px;margin-bottom:8px}#marketWin .tabs button,#marketWin .stable button{font:inherit;font-size:14px;color:var(--ink);background:#2c3c4a;border:0;padding:5px 10px;box-shadow:inset 0 0 0 2px #f1ece060;cursor:pointer}
