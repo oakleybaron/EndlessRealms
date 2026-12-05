@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node build.mjs:*)",
+      "Bash(npm install)",
+      "Bash(npm run check)",
+      "Bash(npx tsc:*)",
+      "Bash(npx esbuild:*)",
+      "Bash(bash tests/checks.sh:*)",
+      "Bash(python3 tests/:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ]
+  }
+}

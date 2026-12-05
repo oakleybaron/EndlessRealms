@@ -851,18 +851,19 @@ game/journey.ts JOURNEY), to be tuned in play.
 - **A journal** (the sheet's fourth page; J, or the controller's Menu button): your quests with what's left to do,
   which way and how far it is and how long you have; the places you've found, nearest first, with which way; and
   what happened lately, by day and hour (every line the feed shows, saved).
-- **Biomes (ideas only, not to build yet):** see the open questions.
+- **Biomes (decided, not yet scheduled):** the director's ideas (grasslands, a mushroom forest, kingdoms whose culture
+  follows their biome), talked through and settled:
+  - **The mundane ones are common** (swamps, larger marshes, grasslands and the like); **the fantastical ones are
+    fairly rare** (a mushroom forest is a find).
+  - **A kingdom's culture leans toward its biome, not bound by it** (for now).
+  - How: a biome is a named band of terrain's temperature and moisture (world/terrain.ts `tempAt`, `moistAt`, which
+    already pick trees, ground and snow), with a rarity noise gating the strange ones. It chooses the ground palette,
+    tree kinds and density, plants and clutter, creatures and lair kinds; through the kingdom whose seat stands in it,
+    leanings for building materials and roofs, names, dress, goods and trades, patrons. Grasslands are the cheapest
+    (few trees, tall grass, horses and herders); swamps and big marshes grow from the showcase's marshes; a mushroom
+    forest needs new trees (caps, not crowns) and its own light (a glow at night).
 
 ## Open questions
-- **Biomes (the director, 2026-12-05: ideas, not for now):** grasslands, a mushroom forest, kingdoms whose culture
-  follows their biome. The world already has the pieces: terrain gives temperature and moisture (world/terrain.ts
-  `tempAt`, `moistAt`), which choose trees, ground and snow; kingdoms have regions. A biome would be a named band of
-  those two (plus rarity noise for the odd ones, so a mushroom forest is a find), choosing a ground palette, tree
-  kinds and density, plants and clutter, creatures and lair kinds, and, through the kingdom whose seat sits in it, the
-  culture: building materials and roofs, names, dress, goods and trades, patrons. Grasslands are cheapest (few
-  trees, tall grass, horses and herders); a mushroom forest needs new trees (caps instead of crowns) and its own
-  light (a glow at night). To decide: how rare the strange ones are, and whether a kingdom's culture follows its
-  biome strictly or only leans.
 - **Brainstorm (2026-12-05, night, for the director to pick from):** random events (deterministic slots, templates
   as data, by setting), new places to spread (roadhouse, wayside shrine, hermit's hut and more, one placement pattern),
   camping (bedroll, fire, sleep with risk, cooking, gentle needs) and immersion (bells, chimney smoke, barks, footsteps,

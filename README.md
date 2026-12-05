@@ -15,6 +15,10 @@ npm run check        # TypeScript + lint
 
 Open `dist/index.html` in a browser. `#seed=1234` in the URL picks a different world.
 
+`node build.mjs --showcase` builds `dist/showcase.html`: a fixed world with named views, where new work (the
+adventure, sorcery, events, the art rules) lives until it's approved for the game. Working on this with Claude
+Code: `CLAUDE.md` is the working agreement, `docs/HANDOFF.md` where things stand, `bash tests/checks.sh` the checks.
+
 ## Test
 
 Needs Python 3 with Playwright and a Chrome binary (`CHROME=/path/to/chrome`, default `/usr/bin/google-chrome`).
