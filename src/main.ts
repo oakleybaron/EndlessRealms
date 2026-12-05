@@ -63,6 +63,7 @@ import {tickQuests,quests} from './game/quests';
 import {tickHorse,travel} from './game/horse';
 import {tickPace} from './game/ground';
 import {initTravelUI,travelTick} from './ui/travel';
+import {initCompass,compassTick} from './ui/compass';
 import './game/market';
 import './game/rest';
 import {hero} from './game/hero';
@@ -160,7 +161,7 @@ function adventureFrame(dt:number,fixed:boolean){
   const held=feel.stop>0;tickFx(dt);tickPace(clock.time);if(!held)updateFPV(dt);tickHorse();
   if(fixed){updateCombat(dt,clock.time);feel.alpha=1;}
   else if(!held){fightAcc=Math.min(fightAcc+dt,.1);while(fightAcc>=FIGHT_STEP){fightAcc-=FIGHT_STEP;updateCombat(FIGHT_STEP,clock.time);}feel.alpha=fightAcc/FIGHT_STEP;}
-  tickLairs(clock.time);tickLookouts();tickQuests(clock.time);
+  tickLairs(clock.time);tickLookouts();tickQuests(clock.time);compassTick(clock.time);
 }
 /** three quality tiers, chosen as you play (adventure build): high, medium, low: the internal resolution and how many
  *  sparks a hit throws. Down a tier after 3 s over the frame budget, up after 12 s well under it */
@@ -191,7 +192,7 @@ async function boot(){
   startWorld(session.seed,session.shape);
   Object.assign(game,newGameState(session.seed));
   if(session.save)applySave(session.save);
-  if(__ADVENTURE__){initHeroUI();initLairUI();initTravelUI();initSound();}
+  if(__ADVENTURE__){initHeroUI();initLairUI();initTravelUI();initCompass();initSound();}
   changed('loaded'); // UI picks up the loaded state; also syncs the world edits // the player's buildings and roads, before any chunk is generated
   buildClouds();setRenderer(wantRenderer);atlasAvailable();zoomHooks.farther=openAtlas;
   // 2. where to start: the saved view, else above a stretch of coast

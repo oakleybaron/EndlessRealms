@@ -13,6 +13,7 @@ import {daylight,grade,WINDOW} from '../daylight';
 import {L3 as LD} from '../../world/sun';
 import {millInfo} from './mills';
 import {BLADE,BLD,STOCK,buildHouse,millBlades,faceLight,checkBuildings} from './models';
+import {tuftsAround} from '../tufts';
 import {game} from '../../game/state';
 import {settlementFaces,FIRE_OFFSET} from '../models/settlement';
 import {constructionSites} from '../models/construction';
@@ -282,18 +283,8 @@ export function renderFPV(overlay=null){
     for(let i=0;i<Pl.length;i+=5){const ox=dX(Pl[i]-cam.x),oy=Pl[i+1]-cam.y,d=ox*fx+oy*fy;if(d<cut||d>=HEDGE_R)continue;const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
       list.push(d,sx,hz+(cam.z-Pl[i+2])*sc,Pl[i+3]*sc,400,0,Pl[i+4],Pl[i],Pl[i+1]);}}
   // grass tufts around the camera (first person) or around the close view's focus
-  const CRr=17,CG=.8,det=cam.closeView,tx0=det?det.x:cam.x,ty0=det?det.y:cam.y,TR=det?det.r:CRr;
-  if(TR>0)for(let gy=Math.floor((ty0-TR)/CG);gy<=Math.floor((ty0+TR)/CG);gy++)for(let gx=Math.floor((tx0-TR)/CG);gx<=Math.floor((tx0+TR)/CG);gx++){
-    const hx=ringCell(gx,CG),hp=h32(hx,gy,70);if(hp>.42)continue;
-    const wx=(gx+.1+.8*h32(hx,gy,71))*CG,wy=(gy+.1+.8*h32(hx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1)continue;
-    if(det?(wx-tx0)**2+(wy-ty0)**2>TR*TR:d>CRr)continue;
-    const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;
-    const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
-    if(g<.15||sd===2||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue; // no tufts on paths, snow, cliffs, buildings
-    if(Math.hypot(gndAt(ix+1,iy)-g,gndAt(ix,iy+1)-g)>CLIFF_SLOPE)continue; // nor on ground drawn as rock
-    let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
-    const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(hx,gy,73)*.4:cls===4?.4:.28+h32(hx,gy,73)*.24;
-    list.push(d,sx,hz+(cam.z-z)*sc,ht*sc,100+cls,0,(gx*3+gy)&3,wx,wy);}
+  {const det=cam.closeView;for(const u of tuftsAround(det?det.x:cam.x,det?det.y:cam.y,det?det.r:0,!!det,cam.x,cam.y,fx,fy,rx,ry,f,W,CLIFF_SLOPE)){ // (render/tufts.ts)
+    const sc=f/u.d;list.push(u.d,u.sx,hz+(cam.z-u.z)*sc,u.h*sc,100+u.cls,0,u.v,u.x,u.y);}}
   // people (render/people.ts), each with its own sprite (kind 500: index into PPL)
   PPL.length=0;{const det=cam.closeView;for(const p of peopleNear(det?det.x:cam.x,det?det.y:cam.y,det?90:70,t,fx,fy,rx,ry)){const ox=dX(p.x-cam.x),oy=p.y-cam.y,d=ox*fx+oy*fy;if(d<cut)continue;
     const lat=ox*rx+oy*ry,sc=f/d,sx=W/2+lat*sc;if(sx<-20||sx>W+20)continue;PPL.push(p.tex);list.push(d,sx,hz+(cam.z-p.z)*sc,(p.h??PERSON_H)*sc,500,0,PPL.length-1,p.x,p.y);}}

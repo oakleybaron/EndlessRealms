@@ -205,7 +205,9 @@ with sync_playwright() as p:
     padset(press=[8]); steps(1); padset(); steps(1)
     check(J("()=>window.__realm.mode") == "map", "View goes to the map")
     padset(press=[0]); steps(1); padset(); steps(1)
-    check(J("()=>window.__realm.mode") == "fpv", "A on the map drops in")
+    check(J("()=>!document.getElementById('travelWin').hidden"), "A on the map offers travel there")
+    padset(press=[13]); steps(1); padset(); steps(10); padset(press=[0]); steps(1); padset(); steps(1)
+    check(J("()=>window.__realm.mode") == "fpv", f"the D-pad moves to a button on it and A presses it (here: walk, or drop in) ({J('()=>window.__realm.mode')})")
     # 6. lairs (world/lairs.ts, game/lairlife.ts, game/lore.ts): a place found tells of dangers near; a den's wolves rest
     #    until you come close; killing them all clears it (saved, and said); a camp's bandits likewise
     def go(name):

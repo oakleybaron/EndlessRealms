@@ -275,7 +275,21 @@ export function plantTwice(kind: number, variant: number): Spr {
 
 // ── tufts of grass (render/cpu/sprites.js tuftSprite: meadow, dry, lush, steppe, heath; 11 wide): 22 wide, twice as tall
 const TUFTS = [[0x8fa452, 0x6f8640, 0xaabd68], [0xa3a65e, 0x828a46, 0xbcbf78], [0x6b8a3c, 0x4f6a2e, 0x86a64e], [0xc9c29a, 0xa39c6e, 0xe2dbb6], [0x6a4f80, 0x4c3a62, 0x8f6aa6]];
+/** ground clutter (render/tufts.ts): pebbles, twigs, mushrooms, a few flowers */
+const PEBBLE = [0x8a8d88, 0x9c9a90, 0x75776f].map(r5), TWIG = r5(0x5e4630), STEM = r5(0xd8ccb0), CAPS = [0xa83a2a, 0x8a5a36, 0xc8a46a].map(r5), STALK = r5(0x5a7a3a);
+function clutterTwice(cls: number, variant: number): Spr {
+  const R = mulberry32(cls * 61 + variant * 13 + 5), P: Part[] = [], pix: [number, number, number][] = [];
+  if (cls === 5) { for (let k = 0, n = 2 + ((R() * 3) | 0); k < n; k++) { const rx = 1.6 + R() * 2.4, ry = 1.2 + R() * 1.4; P.push(ell(3 + R() * 10, 8 - ry * .8, rx, ry, PEBBLE[(R() * 3) | 0], k)); } return rig(16, 8, P); }
+  if (cls === 6) { for (let k = 0; k < 2; k++) { const y = 3 + k * 2 + R(), x0 = 1 + R() * 3, x1 = 12 + R() * 3; P.push(cap(x0, y, x1, y + (R() - .5) * 2, .9, .6, TWIG, k)); if (R() < .6) P.push(cap(x0 + 5, y, x0 + 7, y - 2, .5, .3, TWIG, k + .5)); } return rig(16, 6, P); }
+  if (cls === 7) { for (let k = 0, n = 2 + ((R() * 2) | 0); k < n; k++) { const x = 3 + k * 4 + R() * 2, hh = 4 + R() * 4, cp = CAPS[(variant + k) % 3];
+      P.push(cap(x, 10, x, 10 - hh, .8, .7, STEM, k)); P.push(ell(x, 10 - hh, 2.2 + R(), 1.5, cp, k + .5)); if (cp === CAPS[0]) pix.push([Math.round(x), Math.round(9.6 - hh), 0xf4f1e4]); } return rig(16, 10, P, pix); }
+  const c = [0xf4f1e4, 0xf2d14a, 0x8aa6e0, 0xec8fb0][variant & 3];
+  for (let k = 0; k < 4; k++) { const x = 2 + k * 3.5 + R() * 2, hh = 6 + R() * 6; P.push(cap(x, 14, x + (R() - .5) * 2, 14 - hh, .6, .4, STALK, k, { line: false }));
+    const fx = Math.round(x + (R() - .5)), fy = Math.round(14 - hh); pix.push([fx, fy, c], [fx + 1, fy, mix(c, 0x14182a, .15)], [fx, fy - 1, c], [fx, fy + 1, mix(c, 0x14182a, .25)]); }
+  return rig(16, 14, P, pix, { outline: false });
+}
 export function tuftTwice(cls: number, variant: number): Spr {
+  if (cls >= 5) return clutterTwice(cls, variant);
   const R = mulberry32(cls * 53 + variant * 7 + 3), pal = TUFTS[cls].map(r5), w = 22, h = cls === 3 ? 24 : cls === 4 ? 14 : 18, P: Part[] = [], pix: [number, number, number][] = [];
   if (cls === 4) { // heath: a low mound of heather, flowers on top
     P.push(ell(11, h - 1, 10, 9, r5(0x55663a), 1, { over: (_x, y) => y < h - 6 ? pal[0] : undefined }));

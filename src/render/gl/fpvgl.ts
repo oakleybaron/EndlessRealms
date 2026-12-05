@@ -36,6 +36,7 @@ import {CLIFF_SLOPE,STRATA,STEEP_SIDE,FADE0,FADE1} from '../cpu/fpv';
 import {shipModel,shipPose} from '../cpu/ships';
 import {buildHouse,BLADE,STOCK} from '../cpu/models';
 import {tuftSprite,flameSprite,twiceFrame} from '../cpu/sprites';
+import {tuftsAround} from '../tufts';
 import {game} from '../../game/state';
 import {dX,ringCell} from '../../world/shape';
 import {settlementFaces,SETTLEMENT_TEXTURES,FIRE_OFFSET} from '../models/settlement';
@@ -427,18 +428,8 @@ function cloudLevelJS(ix:number,iy:number,t:number){const cox=Math.floor(t*7),co
 /** grass and heather tufts on a jittered grid around the camera, or around the close view's focus (same
  *  choice rules as the CPU view) */
 function tuftList(fx:number,fy:number,rx:number,ry:number,f:number,W:number):number[]{
-  const det=cam.closeView,out:number[]=[],CRr=17,CG=.8,bx=Math.floor(cam.x),by=Math.floor(cam.y);
-  const ox0=det?det.x:cam.x,oy0=det?det.y:cam.y,R=det?det.r:CRr;if(R<=0)return out;
-  for(let gy=Math.floor((oy0-R)/CG);gy<=Math.floor((oy0+R)/CG);gy++)for(let gx=Math.floor((ox0-R)/CG);gx<=Math.floor((ox0+R)/CG);gx++){
-    const hx=ringCell(gx,CG),hp=h32(hx,gy,70);if(hp>.42)continue;
-    const wx=(gx+.1+.8*h32(hx,gy,71))*CG,wy=(gy+.1+.8*h32(hx,gy,72))*CG,ox=wx-cam.x,oy=wy-cam.y,d=ox*fx+oy*fy;if(d<1.1)continue;
-    if(det?(wx-ox0)**2+(wy-oy0)**2>R*R:d>CRr)continue;
-    const lat=ox*rx+oy*ry,sx=W/2+lat*f/d;if(sx<-20||sx>W+20)continue;
-    const ix=Math.floor(wx),iy=Math.floor(wy),ch=chunkAt(ix,iy);if(!ch)continue;const ci=((iy&CM)<<CSH)|(ix&CM),sd=ch.side[ci],g=ch.gnd[ci];
-    if(g<.15||sd===2||sd===4||sd===0||sd>=8||(sd===1&&g>40))continue; // no tufts on paths, snow, cliffs, buildings
-    if(Math.hypot(gndAt(ix+1,iy)-g,gndAt(ix,iy+1)-g)>CLIFF_SLOPE)continue; // nor on ground drawn as rock
-    let cls;if(sd===3){if(hp>.22||g<.5)continue;cls=3;}else{const q=ch.gcol[ci],r=q&255,gg=q>>8&255,bb=q>>16&255,L=(r+gg+bb)/3;if(r>gg+12&&bb>gg+18)cls=4;else{if(L>175||gg<r-14||(Math.max(r,gg,bb)-Math.min(r,gg,bb))<14)continue;cls=L<105?2:r>gg*.97?1:0;}}
-    const z=groundAt(wx,wy);if(z===null)continue;const ht=cls===3?.7+h32(hx,gy,73)*.4:cls===4?.4:.28+h32(hx,gy,73)*.24;
-    const r=farRect(tuftSprite(cls,((gx*3+gy)&3)%3),ht*f/d);out.push(wx-bx,wy-by,z,ht,...r);}
+  const det=cam.closeView,out:number[]=[],bx=Math.floor(cam.x),by=Math.floor(cam.y); // (render/tufts.ts says which and where)
+  for(const t of tuftsAround(det?det.x:cam.x,det?det.y:cam.y,det?det.r:0,!!det,cam.x,cam.y,fx,fy,rx,ry,f,W,CLIFF_SLOPE)){
+    const r=farRect(tuftSprite(t.cls,t.v%3),t.h*f/t.d);out.push(t.x-bx,t.y-by,t.z,t.h,...r);}
   return out;
 }

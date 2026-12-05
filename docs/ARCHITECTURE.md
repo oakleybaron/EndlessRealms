@@ -623,6 +623,13 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   that post it, `bind(place, rng)` finding a real target, word pools with {blanks}, reward and hours), `notices(p)`
   (rolled from the place and the week, without what's taken or over). Quest items in game/items.ts (worth nothing,
   can't be sold). ui/lairs.ts marks quest targets (gold) and tells their text on a tap.
+- **Controller in windows** (`input/padmenu.ts`): `padWindow()` (the open window, topmost first: `PADMENU.WINS`)
+  and `padMenu` (spatial focus moves, A clicks, B closes); input/gamepad.ts hands it the pad while a window is open.
+- **The compass** (`ui/compass.ts`): `compassTick` (a few times a second): bearings relative to `P.yaw` within
+  `COMPASS.HALF`, icons from ui/lairs.ts `LAIR_ICON` plus settlement icons, drawn to small data-URL images (cached).
+- **Tufts and ground clutter** (`render/tufts.ts`): `tuftsAround` lists what both renderers draw (it was two copies,
+  in render/gl/fpvgl.ts and render/cpu/fpv.js): reach, thinning and growing in (`TUFT`, the game's own values
+  until the move), clutter kinds 5–8 (render/cpu/twice.ts `clutterTwice`, drawn only the new way).
 - **Rest and the treasury** (`game/rest.ts`): `sleepAtInn(p)` (the market's Inn tab), and an act at your banner
   that moves `hero.gold` into `game.resources.gold`.
 - **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.

@@ -17,8 +17,8 @@ import { cleared } from './lore';
 import { heroEvents } from './hero';
 import { game, changed } from './state';
 import { hero } from './hero';
-import { anchorAt, anchorGrid, nearSettlements } from '../world/settlements';
-import { linksOf, anchorsIn } from '../world/roads';
+import { anchorAt, anchorGrid, nearSettlements, SITE_R, SPREAD } from '../world/settlements';
+import { linksOf, anchorsIn, mainRoad } from '../world/roads';
 import { height } from '../world/terrain';
 import { placeName } from '../world/names';
 import type { Place } from './market';
@@ -39,7 +39,7 @@ function stepRisk(x: number, y: number, pace: Pace, night: boolean, lairs: Lair[
   const danger = lairs.reduce((s, l) => s + (Math.hypot(dX(l.x - x), l.y - y) < JOURNEY.LAIR_R ? l.danger : 0), 0);
   return Math.min(.9, (JOURNEY.RISK[pace] * JOURNEY.STEP / 1000 + JOURNEY.LAIR * danger * JOURNEY.RISK[pace] / JOURNEY.RISK.walk) * (night ? JOURNEY.NIGHT : 1));
 }
-export interface Journey { pace: Pace; x0: number; y0: number; x1: number; y1: number; dist: number; done: number; to: string; /** your horse comes too (led behind a cart) */ horse: boolean;
+export interface Journey { pace: Pace; /** the way, flat x,y pairs (straight, or along the roads for a cart) */ pts: number[]; dist: number; done: number; to: string; /** your horse comes too (led behind a cart) */ horse: boolean;
   /** the dangers along the way (lairs near it), worked out when it starts */ lairs: Lair[]; seed: number }
 export let journey: Journey | null = null;
 /** something to tell the views (app: switch to first person at the end; ui/travel.ts: the bar) */
@@ -65,12 +65,18 @@ export function plan(x: number, y: number, pace: Pace, lairs: Lair[]) {
   for (let i = 0; i < n; i++) { const f = (i + .5) / n, px = P.x + (x1 - P.x) * f, py = P.y + (y - P.y) * f; day *= 1 - stepRisk(px, py, pace, false, lairs); night *= 1 - stepRisk(px, py, pace, true, lairs); }
   return { dist, hours: dist / JOURNEY.SPEED[pace], day: 1 - day, night: 1 - night };
 }
-/** sets off (the marker moves from the next frame) */
-export function setOff(x: number, y: number, pace: Pace, lairs: Lair[], to: string) {
-  const x1 = nearX(x, P.x); clearCreatures();
+/** sets off (the marker moves from the next frame), straight there or along the way given */
+export function setOff(x: number, y: number, pace: Pace, lairs: Lair[], to: string, way?: number[]) {
+  const x1 = nearX(x, P.x); clearCreatures(); const pts = way ?? [P.x, P.y, x1, y];
   const T = travel(), horse = !!T.horse && (T.riding || Math.hypot(dX(T.horse.x - P.x), T.horse.y - P.y) < 30);
   T.riding = pace === 'ride' || pace === 'gallop';
-  journey = { pace, x0: P.x, y0: P.y, x1, y1: y, dist: Math.hypot(x1 - P.x, y - P.y), done: 0, to, horse, lairs, seed: (game.seed ^ Math.floor(hoursNow() * 997)) >>> 0 };
+  journey = { pace, pts, dist: lengthOf(pts), done: 0, to, horse, lairs, seed: (game.seed ^ Math.floor(hoursNow() * 997)) >>> 0 };
+}
+/** a way's length, and the point s along it (with the way it runs there) */
+const lengthOf = (p: number[]) => { let L = 0; for (let i = 0; i + 3 < p.length; i += 2) L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); return L; };
+function alongWay(p: number[], s: number): [number, number, number] {
+  for (let i = 0; i + 3 < p.length; i += 2) { const vx = p[i + 2] - p[i], vy = p[i + 3] - p[i + 1], l = Math.hypot(vx, vy); if (s <= l || i + 4 >= p.length) { const f = l ? Math.min(1, s / l) : 1; return [p[i] + vx * f, p[i + 1] + vy * f, Math.atan2(vy, vx)]; } s -= l; }
+  return [p[0], p[1], 0];
 }
 /** stops where you are */
 export function halt() { const j = journey; journey = null; if (j) journeyHooks.arrive?.(P.x, P.y); }
@@ -79,7 +85,7 @@ export function tickJourney(dt: number) {
   const j = journey; if (!j) return; const rng = mulberry32(j.seed + Math.floor(j.done / JOURNEY.STEP) * 7919);
   const hours = dt * JOURNEY.PLAY, step = Math.min(j.dist - j.done, hours * JOURNEY.SPEED[j.pace]), before = Math.floor(j.done / JOURNEY.STEP);
   j.done += step; advanceHours(step / JOURNEY.SPEED[j.pace]);
-  const f = j.done / j.dist; P.x = j.x0 + (j.x1 - j.x0) * f; P.y = j.y0 + (j.y1 - j.y0) * f; P.yaw = Math.atan2(j.y1 - j.y0, j.x1 - j.x0);
+  const at = alongWay(j.pts, j.done); P.x = at[0]; P.y = at[1]; P.yaw = at[2];
   const H = travel().horse; if (H && j.horse) { H.x = P.x; H.y = P.y; H.yaw = P.yaw; }
   if (Math.floor(j.done / JOURNEY.STEP) > before && j.done < j.dist - 30) { // a new stretch: trouble?
     if (rng() < stepRisk(P.x, P.y, j.pace, isNight(), j.lairs)) { trouble(j.lairs.filter(l => Math.hypot(dX(l.x - P.x), l.y - P.y) < JOURNEY.LAIR_R), rng); return; } }
@@ -101,28 +107,40 @@ function trouble(near: Lair[], rng: () => number) {
 // ── a cart's passage: from a place to the places its roads run to (world/roads.ts linksOf), for a fare by the distance
 /** gold for each CART_PER units, and at least CART_MIN */
 export const CART = { PER: 150, MIN: 3 };
-export interface Passage { id: number; name: string; tier: string; x: number; y: number; dist: number; hours: number; fare: number }
+export interface Passage { id: number; name: string; tier: string; x: number; y: number; dist: number; hours: number; fare: number; /** the way (a cart's: along the road) */ way?: number[] }
+/** the settlement of anchor id, sited up to SITE_R + SPREAD from its anchor (world/settlements.ts) */
+const settledNear = (id: number, x: number, y: number) => { const R = SITE_R + SPREAD + 20; return nearSettlements(x - R, y - R, x + R, y + R).find(s => s.id === id) ?? null; };
+/** the way along a link's main road from (x0, y0) to (x1, y1): its pieces chained end to end from the nearer end,
+ *  straight between where they don't meet (world/roads.ts mainRoad) */
+function roadWay(l: Parameters<typeof mainRoad>[0], x0: number, y0: number, x1: number, y1: number): number[] {
+  const left = mainRoad(l).map(r => r.pts), out = [x0, y0]; let cx = nearX(x0, x0), cy = y0;
+  while (left.length) { let bi = -1, bd = 1e9, rev = false;
+    left.forEach((q, i) => { const n = q.length, d0 = Math.hypot(dX(q[0] - cx), q[1] - cy), d1 = Math.hypot(dX(q[n - 2] - cx), q[n - 1] - cy); if (d0 < bd) { bd = d0; bi = i; rev = false; } if (d1 < bd) { bd = d1; bi = i; rev = true; } });
+    if (bd > 600) break; const q = left.splice(bi, 1)[0], n = q.length;
+    for (let k = 0; k < n; k += 2) { const i = rev ? n - 2 - k : k; out.push(nearX(q[i], cx), q[i + 1]); } cx = out[out.length - 2]; cy = out[out.length - 1]; }
+  out.push(nearX(x1, cx), y1); return out;
+}
 const PASS = new Map<number, Passage[]>();
 export function passages(p: Place): Passage[] {
   let out = PASS.get(p.id); if (out) return out; out = [];
   const G = anchorGrid(), gx = Math.floor(p.ax / G), gy = Math.floor(p.ay / G); let a = null;
   for (let j = -1; j <= 1 && !a; j++) for (let i = -1; i <= 1 && !a; i++) { const b = anchorAt(gx + i, gy + j) as { id: number } | null; if (b && b.id === p.id) a = b; }
   if (a) for (const l of linksOf(a as Parameters<typeof linksOf>[0])) { const b = l.a.id === p.id ? l.b : l.a; if (b.tier === 'farm') continue;
-    const st = nearSettlements(b.x - 120, b.y - 120, b.x + 120, b.y + 120).find(s => s.id === b.id), x = st ? st.x : b.x, y = st ? st.y : b.y, dist = Math.hypot(dX(x - p.x), y - p.y);
-    out.push({ id: b.id, name: placeName(b.id, b.tier), tier: b.tier, x, y, dist, hours: dist / JOURNEY.SPEED.cart, fare: Math.max(CART.MIN, Math.round(dist / CART.PER)) }); }
+    const st = settledNear(b.id, b.x, b.y); if (!st) continue; const x = st.x, y = st.y, way = roadWay(l, p.x, p.y, x, y), dist = lengthOf(way);
+    out.push({ id: b.id, name: placeName(b.id, b.tier), tier: b.tier, x, y, dist, hours: dist / JOURNEY.SPEED.cart, fare: Math.max(CART.MIN, Math.round(dist / CART.PER)), way }); }
   PASS.set(p.id, out); return out;
 }
 /** pays for passage k and sets off (the lairs along the way are left out: a carter keeps to the road); why not, if not */
 export function takePassage(p: Place, k: number): string | null {
   const q = passages(p)[k], h = hero(); if (!q) return 'No cart goes there'; if (h.gold < q.fare) return `You need ${q.fare} gold`;
-  h.gold -= q.fare; changed('hero'); setOff(q.x, q.y, 'cart', [], q.name); return null;
+  h.gold -= q.fare; changed('hero'); setOff(q.x, q.y, 'cart', [], q.name, q.way); return null;
 }
 
 // ── a ship's passage: from a port (a town or city with a pier) to the other ports within SHIP.REACH, for a fare by the
 // distance (the sea is no trouble yet: pirates come later). The way is drawn straight on the map
 export const SHIP = { REACH: 3000, PER: 120, MIN: 8, COAST: 160 };
 const coastal = (x: number, y: number) => { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; if (height(x + Math.cos(a) * SHIP.COAST, y + Math.sin(a) * SHIP.COAST) < -1) return true; } return false; };
-const piered = (id: number, x: number, y: number) => { const st = nearSettlements(x - 120, y - 120, x + 120, y + 120).find(s => s.id === id); return st && st.houses.some((h: { kind: number }) => h.kind === 11) ? st : null; };
+const piered = (id: number, x: number, y: number) => { const st = settledNear(id, x, y); return st && st.houses.some((h: { kind: number }) => h.kind === 11) ? st : null; };
 const PORTS = new Map<number, Passage[]>();
 /** the ports a ship sails to from here (none if this isn't a port) */
 export function ports(p: Place): Passage[] {

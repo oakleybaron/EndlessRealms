@@ -674,6 +674,21 @@ game/journey.ts JOURNEY), to be tuned in play.
   settle; their highest rank brings **the charter: the banner** (the right to found a settlement where you choose).
 - (Perhaps later: a temple order against the cults and the dead; thieves.)
 
+## Decisions: the director's play notes (2026-12-04, evening)
+
+- **Controller in every window:** with a market, a find, your sheet, the travel panel or the showcase's list open,
+  the D-pad or the left stick moves between its buttons, A presses, B closes. On the map, A at the middle of the
+  screen does what a tap does (what's there, or travel).
+- **Carts keep to the roads** (their way follows the main road between the two places) **and set you down in the
+  place's middle** (the place was looked for too near its anchor before, so a cart could end in a forest).
+- **A compass along the top** in first person, Skyrim's way: the quarters, and icons on the bearings of places near
+  (grey until found, then in colour), lairs you know of, high points (in colour once looked out from) and your quests'
+  places (gold, from any distance).
+- **Grass without the pop:** it reaches further (28 units), thinning to a quarter and growing in from small over the
+  outer band, so there's no edge. **Ground clutter:** pebbles, twigs and mushrooms in woods, flowers in meadows,
+  pebbles on stony and sandy ground. (Showcase; the game's grass as before until the move.)
+- **Normal maps for pixel art:** being talked through (see the chat of 2026-12-04).
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

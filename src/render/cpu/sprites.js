@@ -69,6 +69,7 @@ export function hedgeSprite(v){
   s={w,h,px:b};SPR.set(key,s);return s;}
 export const TUFT=[[0x8fa452,0x6f8640,0xaabd68],[0xa3a65e,0x828a46,0xbcbf78],[0x6b8a3c,0x4f6a2e,0x86a64e],[0xc9c29a,0xa39c6e,0xe2dbb6],[0x6a4f80,0x4c3a62,0x8f6aa6]];
 export function tuftSprite(cls,variant){
+  if(cls>=5)return twice('u'+cls+','+variant,()=>tuftTwice(cls,variant)); // (ground clutter: drawn only the new way)
   if(art.rules){const tw=twice('u'+cls+','+variant,()=>tuftTwice(cls,variant),1);if(tw)return tw;}
 
   const key=-(cls*8+variant+1);let s=SPR.get(key);if(s)return s;
