@@ -37,8 +37,12 @@ with sync_playwright() as p:
     J("""()=>{window.__T=(type,x,y,id=7)=>document.getElementById('view').dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:id,clientX:x,clientY:y,bubbles:true,isPrimary:true}))}""")
     view = J("()=>window.__realm.showcase.views.findIndex(v=>v.name==='A first fight')")
     check(view >= 0, "there is a fight view")
+    def tap_view(name):  # (the strip's buckets: open the view's bucket if it's shut, then tap the view)
+        i = J("([n])=>window.__realm.showcase.views.findIndex(v=>v.name===n)", name); g = J("([i])=>window.__realm.showcase.views[i].group", i)
+        if pg.locator(f'#viewMenu [data-view="{i}"]').is_hidden(): pg.locator(f'#views [data-group="{g}"]').click()
+        pg.locator(f'#viewMenu [data-view="{i}"]').click()
     def enter():
-        pg.locator("#views button").nth(view).click()
+        tap_view("A first fight")
         pg.wait_for_timeout(800); pg.wait_for_function("window.__realm.queue===0", timeout=90000)
         J("()=>{window.__pause=true}")
         # the pack may still be waiting for its ground: step until it's here
@@ -204,7 +208,7 @@ with sync_playwright() as p:
     # 6. lairs (world/lairs.ts, game/lairlife.ts, game/lore.ts): a place found tells of dangers near; a den's wolves rest
     #    until you come close; killing them all clears it (saved, and said); a camp's bandits likewise
     def go(name):
-        J("()=>{window.__pause=false}"); pg.locator("#views button").nth(J("([n])=>window.__realm.showcase.views.findIndex(v=>v.name===n)", name)).click()
+        J("()=>{window.__pause=false}"); tap_view(name)
         pg.wait_for_timeout(800); pg.wait_for_function("window.__realm.queue===0", timeout=200000); J("()=>{window.__pause=true}")
         for _ in range(45): J("()=>window.__realm.step(1/30)")
     def bot(steps):
@@ -309,7 +313,7 @@ with sync_playwright() as p:
     d = J("()=>window.__realm.P.x") - x0
     check(J("()=>window.__realm.mode") == "fpv" and (d > 250 or J("()=>window.__realm.adventure.creatures.length") > 0), f"walking it brings you there, or trouble finds you on the way ({d:.0f} along)")
     J("()=>{window.__pause=true;window.__realm.adventure.creatures.length=0}")
-    pg.locator("#views button").nth(J("([n])=>window.__realm.showcase.views.findIndex(v=>v.name===n)", "A first fight")).click()
+    tap_view("A first fight")
     J("()=>{window.__pause=false}"); J("()=>{window.__realm.enterMap && 0}")
 
     # 7. feel: a cut that lands freezes the fight a few frames (more for a heavy one), throws sparks and a number; a cut

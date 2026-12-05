@@ -617,6 +617,12 @@ game/journey.ts JOURNEY), to be tuned in play.
 - **Treasure funds your settlement:** at your own banner the use button pays the gold you carry into its treasury
   (the gold that building costs). The loop exists end to end: adventure, sell, found, build.
 
+## Decisions: the showcase's strip (2026-12-04)
+
+- **Views in buckets:** the strip shows one button per bucket (Water, Villages, Cities, The wild, High points, Day and
+  night), the one holding the view you're on lit; tapping a bucket drops its views down in a list, and picking one
+  folds it away. The note that opens with a view now starts with its name. Each view names its bucket.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

@@ -23,7 +23,7 @@ import {app,clock} from './app/state';
 import {height} from './world/terrain';
 import {computeRegion,HY} from './world/hydro';
 import {waterAt,waterDist,ensureRegions,stats as waterStats} from './world/water';
-import {SHOWCASE,showcaseUI,go as goView} from './app/showcase';
+import {SHOWCASE,showcaseUI,go as goView,pickView as pickShowcaseView} from './app/showcase';
 import {nearSettlements,roadsNear} from './world/settlements';
 import {drawnNear,networkNear,MAX_BRIDGE} from './world/roads';
 import {probe,findSet,genChunk} from './world/generator';
@@ -218,7 +218,7 @@ async function boot(){
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */
-    showcase:{views:SHOWCASE.views,go:goView,art,get spray(){return sprayShown().length;}},
+    showcase:{views:SHOWCASE.views,go:goView,pick:(n:string)=>pickShowcaseView(n),art,get spray(){return sprayShown().length;}},
     /** settlements and their plans (tests/towns.py) */
     settlements:{near:nearSettlements,roads:roadsNear},
     /** the roads as drawn, with their ways round water (world/roads.ts; tests/roads.py) */

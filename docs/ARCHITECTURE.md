@@ -237,7 +237,9 @@ has and answers questions about a point (`waterAt`: level, reshaped ground, flow
 
 `node build.mjs --showcase` builds `dist/showcase.html`: the game opened on a fixed round world (`app/showcase.ts`,
 seed 4038400, round the kingdom of Elamark) as a visit, with a strip of named views (first person, close view or map)
-and a note for each. It is published as its own page for reviewing assets and scenery. Views are picked with
+and a note for each. Each view names its bucket (`group`; `GROUPS` orders them): the strip shows the buckets and drops
+the open one's views down in `#viewMenu`; `__realm.showcase.pick(name)` opens a view as a tap would (tests/adventure.py
+`tap_view` taps through the bucket). It is published as its own page for reviewing assets and scenery. Views are picked with
 `tools/showcase/views.py` (it runs `views.js` in the page: water features from the water regions, reeds and lily
 pads from chunks, settlements and roads near a centre, each with a dry place to stand facing it) and checked with
 `tools/showcase/render.py` (a picture of each view); update the list, rebuild, republish. The real game is
