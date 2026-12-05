@@ -3,7 +3,7 @@
 // and by night; pick one and your marker sets off, the map following it, a bar along the top saying where to and how
 // long is left (Stop drops you in where you are). Arriving, or trouble on the way, drops you into first person. A
 // cart bought at a market (ui/market.ts) plays the same way. The showcase also keeps a plain "Drop in" here.
-import { journey, journeyHooks, paces, plan, setOff, halt, lairsAlong, tickJourney, overLand, PACE_NAMES, JOURNEY } from '../game/journey';
+import { journey, journeyHooks, paces, plan, setOff, halt, lairsAlong, tickJourney, overLand, roadRoute, PACE_NAMES, JOURNEY } from '../game/journey';
 import type { Pace } from '../game/journey';
 import { mapHooks } from '../input/input';
 import { MC } from '../render/mapcam';
@@ -42,18 +42,21 @@ export function initTravelUI() {
     if (b.dataset.x !== undefined) { want = null; panel.hidden = true; return; }
     if (b.dataset.drop !== undefined) { const w = want; want = null; panel.hidden = true; enterFPV(w.x, w.y, true); return; }
     const pace = b.dataset.pace as Pace, ls = lairsAlong(want.x, want.y); if (!pace || !ls) return;
-    setOff(want.x, want.y, pace, ls, want.to); want = null; panel.hidden = true; });
+    setOff(want.x, want.y, pace, ls, want.to, wayOf(want)); want = null; panel.hidden = true; });
   bar.addEventListener('click', e => { if ((e.target as HTMLElement).closest('button')) halt(); });
   journeyHooks.arrive = (x, y) => { bar.hidden = true; MC.a = P.yaw + Math.PI / 2; const yaw = P.yaw; enterFPV(x, y, false); P.yaw = yaw; };
 }
+/** the way there by road, worked out once a destination (game/journey.ts roadRoute; null: straight there) */
+const WAYS = new WeakMap<object, number[] | null>();
+function wayOf(w: object & { x: number; y: number }) { if (!WAYS.has(w)) WAYS.set(w, roadRoute(w.x, w.y)); return WAYS.get(w) ?? undefined; }
 /** the panel's paces (worked out again each frame until the lairs along the way are known) */
 function draw() {
   if (!want) return; const ls = lairsAlong(want.x, want.y), night = hourNow() > 19 || hourNow() < 6;
   let s = `<div class="row"><b>${want.to ? `To ${want.to}` : 'Travel here'}</b><button class="x" data-x aria-label="Close">✕</button></div>`;
   if (!overLand(want.x, want.y)) s += `<div class="note">There's sea in the way: no going there on foot or horse (ships come later).</div>`;
   else if (!ls) s += `<div class="note">Looking over the way…</div>`;
-  else { const P0 = plan(want.x, want.y, 'walk', ls); s += `<div class="note">${(P0.dist / 1000).toFixed(1)} thousand strides${ls.length ? ` · ${ls.length} danger${ls.length > 1 ? 's' : ''} near the way` : ''}</div>`;
-    for (const p of paces()) { const q = plan(want.x, want.y, p, ls);
+  else { const way = wayOf(want), P0 = plan(want.x, want.y, 'walk', ls, way); s += `<div class="note">${(P0.dist / 1000).toFixed(1)} thousand strides${way ? ', by road' : ''}${ls.length ? ` · ${ls.length} danger${ls.length > 1 ? 's' : ''} near the way` : ''}</div>`;
+    for (const p of paces()) { const q = plan(want.x, want.y, p, ls, way);
       s += `<div class="row"><span>${PACE_NAMES[p]} · ${hrs(q.hours)} · trouble ${pct(night ? q.night : q.day)}${night ? ' (night)' : ''}</span><button data-pace="${p}">${PACE_NAMES[p]}</button></div>`; }
     s += `<div class="note">Faster is riskier; night more so.</div>`; }
   if (__SHOWCASE__) s += `<div class="row"><span class="note">(showcase)</span><button data-drop>Drop in</button></div>`;

@@ -18,7 +18,7 @@ import { heroEvents } from './hero';
 import { game, changed } from './state';
 import { hero } from './hero';
 import { anchorAt, anchorGrid, nearSettlements, SITE_R, SPREAD } from '../world/settlements';
-import { linksOf, anchorsIn, mainRoad } from '../world/roads';
+import { linksOf, anchorsIn, mainRoad, NET } from '../world/roads';
 import { height } from '../world/terrain';
 import { placeName } from '../world/names';
 import type { Place } from './market';
@@ -59,11 +59,42 @@ export function overLand(x: number, y: number) {
   const x1 = nearX(x, P.x), n = Math.ceil(Math.hypot(x1 - P.x, y - P.y) / 40);
   for (let i = 1; i <= n; i++) if (height(P.x + (x1 - P.x) * i / n, P.y + (y - P.y) * i / n) < -.5) return false; return true;
 }
-/** what a journey would be: how far, how long (hours), the chance of trouble on the way by day and by night */
-export function plan(x: number, y: number, pace: Pace, lairs: Lair[]) {
-  const x1 = nearX(x, P.x), dist = Math.hypot(x1 - P.x, y - P.y), n = Math.max(1, Math.round(dist / JOURNEY.STEP)); let day = 1, night = 1;
-  for (let i = 0; i < n; i++) { const f = (i + .5) / n, px = P.x + (x1 - P.x) * f, py = P.y + (y - P.y) * f; day *= 1 - stepRisk(px, py, pace, false, lairs); night *= 1 - stepRisk(px, py, pace, true, lairs); }
+/** what a journey would be: how far, how long (hours), the chance of trouble on the way by day and by night (along
+ *  the way given, or straight there) */
+export function plan(x: number, y: number, pace: Pace, lairs: Lair[], way?: number[]) {
+  const x1 = nearX(x, P.x), pts = way ?? [P.x, P.y, x1, y], dist = lengthOf(pts), n = Math.max(1, Math.round(dist / JOURNEY.STEP)); let day = 1, night = 1;
+  for (let i = 0; i < n; i++) { const [px, py] = alongWay(pts, (i + .5) / n * dist); day *= 1 - stepRisk(px, py, pace, false, lairs); night *= 1 - stepRisk(px, py, pace, true, lairs); }
   return { dist, hours: dist / JOURNEY.SPEED[pace], day: 1 - day, night: 1 - night };
+}
+// ── on foot or horseback, by road where the roads serve (the director: walking travel follows roads): from the place
+// nearest you, along the main roads' links (world/roads.ts) to the place nearest where you're going, then off the road;
+// straight where there's no road that way, or the roads wander too far round
+/** how far from a place you can be to set out by its road, how much longer than straight the road may be, how far a
+ *  journey must be to bother, how many places to look through */
+export const BY_ROAD = { NEAR: 700, LONGER: 2.2, MIN: 450, LOOK: 160 };
+type Anchor = Parameters<typeof linksOf>[0]; type Link = ReturnType<typeof linksOf>[number];
+const sameA = (a: Anchor, b: Anchor) => a.gx === b.gx && a.gy === b.gy;
+const ROADS_FROM = new Map<string, { b: Anchor; l: Link }[]>();
+/** the main roads out of a place, both ways (its own links, and other places' links to it) */
+function roadsFrom(a: Anchor) { const k = `${a.gx},${a.gy}`; let out = ROADS_FROM.get(k); if (out) return out; out = []; const seen = new Set<string>(), R = NET.MAIN_REACH;
+  const add = (l: Link) => { if (seen.has(l.key)) return; seen.add(l.key); out!.push({ b: sameA(l.a, a) ? l.b : l.a, l }); };
+  for (const l of linksOf(a)) add(l); for (const c of anchorsIn(a.x - R, a.y - R, a.x + R, a.y + R, 1)) for (const l of linksOf(c)) if (sameA(l.a, a) || sameA(l.b, a)) add(l);
+  ROADS_FROM.set(k, out); return out; }
+function nearestAnchor(x: number, y: number): Anchor | null { const R = BY_ROAD.NEAR; let best: Anchor | null = null, bd = R;
+  for (const a of anchorsIn(x - R, y - R, x + R, y + R, 1)) { const d = Math.hypot(dX(a.x - x), a.y - y); if (d < bd) { bd = d; best = a; } } return best; }
+/** the way to (x, y) by road, or null (go straight) */
+export function roadRoute(x: number, y: number): number[] | null {
+  const x1 = nearX(x, P.x), straight = Math.hypot(x1 - P.x, y - P.y); if (straight < BY_ROAD.MIN) return null;
+  const A = nearestAnchor(P.x, P.y), B = nearestAnchor(x1, y); if (!A || !B || sameA(A, B)) return null;
+  // the shortest way between them over the road links (Dijkstra, by straight lengths)
+  const key = (a: Anchor) => `${a.gx},${a.gy}`, dist = new Map<string, number>([[key(A), 0]]), prev = new Map<string, { a: Anchor; l: Link }>(), open: Anchor[] = [A], done = new Set<string>(); let n = 0, found = false;
+  while (open.length && n++ < BY_ROAD.LOOK) { open.sort((p, q) => dist.get(key(p))! - dist.get(key(q))!); const a = open.shift()!, ka = key(a); if (done.has(ka)) continue; done.add(ka); if (sameA(a, B)) { found = true; break; }
+    for (const { b, l } of roadsFrom(a)) { const kb = key(b), d = dist.get(ka)! + l.len; if (d < (dist.get(kb) ?? 1e12)) { dist.set(kb, d); prev.set(kb, { a, l }); open.push(b); } } }
+  if (!found) return null;
+  const chain: { a: Anchor; b: Anchor; l: Link }[] = []; for (let k = key(B); k !== key(A);) { const p = prev.get(k)!; const b = chain.length ? chain[0].a : B; chain.unshift({ a: p.a, b, l: p.l }); k = key(p.a); }
+  const at = (a: Anchor) => { const st = settledNear(a.id, a.x, a.y); return st ? [st.x, st.y] : [a.x, a.y]; };
+  const way = [P.x, P.y]; for (const c of chain) { const [ax, ay] = at(c.a), [bx, by] = at(c.b), w = roadWay(c.l, ax, ay, bx, by); for (let i = 0; i < w.length; i += 2) way.push(nearX(w[i], way[way.length - 2]), w[i + 1]); }
+  way.push(nearX(x1, way[way.length - 2]), y); return lengthOf(way) <= straight * BY_ROAD.LONGER ? way : null;
 }
 /** sets off (the marker moves from the next frame), straight there or along the way given */
 export function setOff(x: number, y: number, pace: Pace, lairs: Lair[], to: string, way?: number[]) {

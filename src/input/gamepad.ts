@@ -7,7 +7,8 @@
 // to take off or land): A rises, B sinks. X uses what's in reach (searches, trades, climbs…), Y opens and closes your
 // sheet, View (Back, Select) goes to the map; D-pad left casts the chosen power, right chooses the next (game/sorcery.ts). With a window open (a market, your sheet…) the D-pad or the left stick
 // moves between its buttons, A presses, B closes (input/padmenu.ts).
-// The map: the left stick pans, the right stick turns it (left, right) and zooms (up, down, a step at a time), A
+// The map: the left stick pans, the right stick turns it (left, right) and zooms (up, down, a step at a time; the
+// triggers or bumpers too: right in, left out), A
 // or X at the middle of the screen: what's there or travel (the adventure: ui/travel.ts), else drops in; View walks again.
 // Fight moves go through input.js's fpvHooks like the touch gestures do; walking through fpvCtl.pad, which
 // game/player.js reads beside the keys and the touch joystick; looking turns the view here.
@@ -74,7 +75,8 @@ export function pollPad(dt: number) {
   } else {
     if (lx || ly) { setCruise(false); panT += dt; const sp = PAD.PAN * (1 + (PAD.PAN_MORE - 1) * Math.min(1, panT / PAD.PAN_RAMP)) * dt / (S / DPR); mapPan(-lx * sp, -ly * sp); } else panT = 0; // (held, it speeds up)
     MC.a -= rx * PAD.TURN * dt;
-    if (Math.abs(ry) > .5) { if ((zoomT -= dt) <= 0) { zoomStep(ry < 0 ? 1 : -1); zoomT = PAD.ZOOM_EVERY; } } else zoomT = 0;
+    const lt = !!now[B.LT] || !!now[B.LB], rt = !!now[B.RT] || !!now[B.RB], zin = rt || ry < -.5, zout = lt || ry > .5; // (the triggers zoom too: right in, left out)
+    if (zin !== zout) { if ((zoomT -= dt) <= 0) { zoomStep(zin ? 1 : -1); zoomT = PAD.ZOOM_EVERY; } } else zoomT = 0;
     if (down(B.A) || down(B.X)) { const hit = pickView(innerWidth / 2, innerHeight / 2); if (hit && !mapHooks.tap?.(hit)) { say('Dropping in'); enterFPV(hit[0], hit[1], true); } } // (the adventure: what's there, or travel)
     else if (down(B.VIEW) && P.placed) enterFPV(P.x, P.y, false);
   }
