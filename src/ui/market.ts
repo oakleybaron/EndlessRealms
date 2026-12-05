@@ -1,14 +1,15 @@
 // ui/market.ts — a settlement's market (game/market.ts), opened with the use button where you stand in a place: Sell
 // (your pack: tap a thing for what the merchant pays, tap again to sell it), Buy (today's stock: tap for the price,
 // again to buy one), and in a town or a city the Stable (game/horse.ts: hire or buy a horse, give it back, pay what you
-// owe), and Carts where a road runs on to other places (game/journey.ts: passage, played on the map). It closes when
-// you walk off.
+// owe), Carts where a road runs on to other places (game/journey.ts: passage, played on the map), and the Inn in a
+// hamlet or bigger (game/rest.ts: a bed for the night). It closes when you walk off.
 import { hero } from '../game/hero';
 import { wares, sell, buy, sellPrice, buyPrice } from '../game/market';
 import type { Place } from '../game/market';
 import { marketHooks } from '../game/market';
 import { travel, hire, buyHorse, giveBack, payOwed, returnValue, hasStable, horseNear, goodwill, STABLE } from '../game/horse';
 import { passages, takePassage } from '../game/journey';
+import { hasInn, sleepAtInn, REST } from '../game/rest';
 import { dX } from '../world/shape';
 import { P } from '../game/player';
 import { cell, describe } from './sheet';
@@ -22,7 +23,7 @@ export const MARKET_CSS = `
 #marketWin .tabs button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--gold);color:var(--gold)}#marketWin .stable p{margin:4px 0}#marketWin .stable button{margin:3px 6px 3px 0;box-shadow:inset 0 0 0 2px var(--gold)}
 #marketWin .msg{color:#ffd38a;margin-top:6px}`;
 
-let win: HTMLElement, at: Place | null = null, tab: 'sell' | 'buy' | 'stable' | 'cart' = 'sell', peek = -1, msg = '', ox = 0, oy = 0;
+let win: HTMLElement, at: Place | null = null, tab: 'sell' | 'buy' | 'stable' | 'cart' | 'inn' = 'sell', peek = -1, msg = '', ox = 0, oy = 0;
 export function initMarket(w: HTMLElement) {
   win = w; marketHooks.open = p => { at = p; tab = 'sell'; peek = -1; msg = ''; ox = P.x; oy = P.y; win.hidden = false;
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* (none) */ } draw(); };
@@ -31,6 +32,7 @@ export function initMarket(w: HTMLElement) {
     if (d.close !== undefined) { close(); return; }
     if (d.tab) { tab = d.tab as typeof tab; peek = -1; msg = ''; }
     else if (d.k !== undefined) { const k = +d.k; if (peek !== k) { peek = k; msg = ''; } else { msg = tab === 'sell' ? sell(at, k, clock.time) : buy(at, k, clock.time); peek = -1; } }
+    else if (d.sleep !== undefined) msg = sleepAtInn(at) ?? 'You sleep the night through and wake rested';
     else if (d.go !== undefined) { const r = takePassage(at, +d.go); if (!r) { close(); return; } msg = r; }
     else if (d.act) { const r = d.act === 'hire' ? hire(at) : d.act === 'buy' ? buyHorse(at) : d.act === 'back' ? giveBack(at) : payOwed(at);
       msg = r ?? (d.act === 'hire' ? 'Your horse is saddled beside you' : d.act === 'buy' ? 'The horse is yours: it waits beside you' : d.act === 'back' ? 'The stable takes the horse back' : 'Paid. They nod at you again'); }
@@ -44,13 +46,15 @@ export function marketTick() { if (at && (app.mode !== 'fpv' || Math.hypot(dX(ox
 function draw() {
   if (!at) return; const h = hero(), p = at, gw = goodwill(p.id);
   let s = `<h3><span>${p.name} · market</span><button data-close aria-label="Close">✕</button></h3>`;
-  s += `<div class="tabs"><button data-tab="sell" aria-pressed="${tab === 'sell'}">Sell</button><button data-tab="buy" aria-pressed="${tab === 'buy'}">Buy</button>${hasStable(p) ? `<button data-tab="stable" aria-pressed="${tab === 'stable'}">Stable</button>` : ''}${passages(p).length ? `<button data-tab="cart" aria-pressed="${tab === 'cart'}">Carts</button>` : ''}</div>`;
+  s += `<div class="tabs"><button data-tab="sell" aria-pressed="${tab === 'sell'}">Sell</button><button data-tab="buy" aria-pressed="${tab === 'buy'}">Buy</button>${hasStable(p) ? `<button data-tab="stable" aria-pressed="${tab === 'stable'}">Stable</button>` : ''}${passages(p).length ? `<button data-tab="cart" aria-pressed="${tab === 'cart'}">Carts</button>` : ''}${hasInn(p) ? `<button data-tab="inn" aria-pressed="${tab === 'inn'}">Inn</button>` : ''}</div>`;
   if (tab === 'sell') {
     s += `<div class="grid">${h.pack.map((it, k) => cell(it, `data-k="${k}"`, peek === k)).join('')}</div>`;
     const it = h.pack[peek]; if (it) s += `<div class="detail">${describe(it)}<div class="note">They’ll pay ${sellPrice(it, p)} gold. Tap again to sell.</div></div>`;
   } else if (tab === 'buy') {
     const w = wares(p); s += `<div class="grid">${w.map((it, k) => it.n ? cell(it, `data-k="${k}"`, peek === k) : '').join('')}</div>`;
     const it = w[peek]; if (it && it.n) s += `<div class="detail">${describe({ ...it, n: 1 })}<div class="note">${buyPrice({ ...it, n: 1 }, p)} gold${it.n > 1 ? ` each (${it.n} left)` : ''}. Tap again to buy.</div></div>`;
+  } else if (tab === 'inn') {
+    s += `<div class="stable"><p>A bed for the night: you sleep till morning and wake rested.</p><button data-sleep>Sleep (${REST.BED[p.tier]} gold)</button></div>`;
   } else if (tab === 'cart') {
     s += `<div class="stable"><p>Carts leave for the places the roads run to: slower than riding hard, and safer.</p>`;
     passages(p).forEach((q, k) => { s += `<p>${q.name} (${q.tier}) · ${(q.dist / 1000).toFixed(1)} thousand strides · ${Math.round(q.hours)} h<br><button data-go="${k}">Go (${q.fare} gold)</button></p>`; });

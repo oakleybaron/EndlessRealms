@@ -47,7 +47,7 @@ import {atlas,drawAtlas,openAtlas,closeAtlas,atlasAvailable,atlasDebug,zoomTo as
 import {zoomHooks} from './input/zoom';
 import {worldRealms} from './world/kingdoms';
 import {world,GLOBE,wrapX} from './world/shape';
-import {tickDay} from './world/daytime';
+import {tickDay,daytime} from './world/daytime';
 import {keys} from './input/input';
 import {$,showHint,setCruise,setFly} from './ui/hud';
 import {enterFPV,enterMap} from './app/modes';
@@ -62,6 +62,7 @@ import {tickHorse,travel} from './game/horse';
 import {tickPace} from './game/ground';
 import {initTravelUI,travelTick} from './ui/travel';
 import './game/market';
+import './game/rest';
 import {hero} from './game/hero';
 import {containers,rolled,addContainer} from './game/loot';
 import {lairsNear,lairLayout} from './world/lairs';
@@ -204,7 +205,7 @@ async function boot(){
     if(left)setTimeout(step,WORKERS.length?30:0);else{$('load').classList.add('gone');requestAnimationFrame(frame);if(__SHOWCASE__)showcaseUI($('hint'));}};
   step();
   // test/debug handle (used by tests/golden.py and the screenshot scripts)
-  dbg.__realm={get SEED(){return SEED},get shape(){return world.shape},GLOBE,SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,walkAt,wadeAt,probe,findSet,
+  dbg.__realm={get SEED(){return SEED},daytime,get shape(){return world.shape},GLOBE,SHIPS,MC,P,cam,keys,chunks,enterFPV,enterMap,setCruise,setFly,pickMap,groundAt,walkAt,wadeAt,probe,findSet,
     get mode(){return app.mode},get rt(){return rt},get S(){return S},get queue(){return queue.length+inflight},
     zoom(v:number){setZoomNow(Math.min(v,scale.max));},setTime(t:number){clock.time=t;},
     /** the close view: distance from the focus (0 = overview), or put the zoom there now (d) */

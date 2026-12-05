@@ -604,6 +604,8 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   the clock, rolls trouble per stretch: `trouble` spawns wolves or bandits and drops you in), `halt`; carts:
   `passages(p)` (world/roads.ts `linksOf` from the place's anchor) and `takePassage`. ui/travel.ts: the map-tap panel
   (wraps `mapHooks.tap` after ui/lairs.ts), the bar, the camera following, `journeyHooks.arrive` → `enterFPV`.
+- **Rest and the treasury** (`game/rest.ts`): `sleepAtInn(p)` (the market's Inn tab), and an act at your banner
+  that moves `hero.gold` into `game.resources.gold`.
 - **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.
 
 ## People

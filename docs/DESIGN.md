@@ -610,6 +610,13 @@ game/journey.ts JOURNEY), to be tuned in play.
   the offerings at the altar, the grave goods at a barrow's door (the richest).
 - They fight with the bandits' moves for now (each kind its own numbers); their own ways of fighting come later.
 
+## Decisions: inns and the treasury (2026-12-04, showcase first)
+
+- **A bed at an inn** (a hamlet or bigger: its market's Inn, 2 to 8 gold by size) sleeps you to seven the next
+  morning; you wake with full health and stamina. The clock runs on while you sleep (a hired horse's day too).
+- **Treasure funds your settlement:** at your own banner the use button pays the gold you carry into its treasury
+  (the gold that building costs). The loop exists end to end: adventure, sell, found, build.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,
