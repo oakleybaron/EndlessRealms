@@ -639,6 +639,14 @@ game/journey.ts JOURNEY), to be tuned in play.
 - **Travellers on the roads:** people walk the main roads and lanes between places, each its own way and back.
   *Not yet: talking to them, merchants' carts, pilgrims, wayside shrines and milestones.*
 
+## Decisions: the real game's start (2026-12-04)
+
+- A new game starts on foot in a village with the wanderer's gear. In the real game a tap on the map shows what's
+  there (a lair, a high point) or offers fast travel; no dropping in. **The banner (founding a settlement) is a quest
+  reward.** Being talked through: the quest system (how quests come from a world this big without writing thousands).
+- To fix: grass tufts pop in at their reach (a hard edge 17 units out): thin them out and grow them in over a band
+  instead, in both renderers.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

@@ -22,11 +22,12 @@ The director's call (2026-12-04): everything goes into the showcase first; the m
    looked at the new pictures side by side (tests/sbs.py).
 2. **Look:** the art rules on in the game (twice-drawn sprites, walls, roofs, trees), day and night, weather. The
    golden tests then need the clock and the sky held (noon, clear), as the showcase's views hold them.
-3. **The adventure:** flip `__ADVENTURE__` in the game build. Decisions it needs from the director:
-   - where a new game starts (in a village, on foot, with the wanderer's gear?), and whether the explorer's free
-     flying and dropping in stay (the showcase keeps "Drop in" on the travel panel);
-   - a map tap: travel (the adventure) vs the explorer's drop-in (today's game);
-   - founding: the banner and build tools as they are, funded from the treasury your gold goes into.
+3. **The adventure:** flip `__ADVENTURE__` in the game build. The director's decisions (2026-12-04):
+   - **a new game starts on foot in a village** with the wanderer's gear;
+   - **a map tap shows what's there** (a lair's or a high point's info, as the lair marks do) **or offers fast
+     travel** (the journey panel); no drop-in in the real game (the showcase keeps it);
+   - **the banner is a quest reward** (the quest system: docs/DESIGN.md, quests): founding waits on it; the build
+     tools stay as they are, funded from the treasury your gold goes into.
 4. **Saves:** version 2: old saves get a fresh hero and lore; the clock, travel, standing, high points looked from
    are already read safely (game/save.ts).
 5. **Tests:** tests/adventure.py, water.py and towns.py run on dist/index.html as well; ui_smoke grows the adventure's
