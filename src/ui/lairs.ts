@@ -8,6 +8,8 @@ import { lairsSoFar, LAIR_NAMES } from '../world/lairs';
 import type { Lair, LairKind } from '../world/lairs';
 import { lookoutsSoFar, LOOK_NAMES } from '../world/lookouts';
 import type { Lookout, LookKind } from '../world/lookouts';
+import { quests, hoursLeft } from '../game/quests';
+import type { Quest } from '../game/quests';
 import { known, cleared, lore } from '../game/lore';
 import { mapHooks } from '../input/input';
 import { MC, MV } from '../render/mapcam';
@@ -27,10 +29,14 @@ export const LAIR_ICON: Record<string, string[]> = {
   rumour: ['.xxxx..', 'xx..xx.', '....xx.', '...xx..', '..xx...', '.......', '..xx...'],
   watch: ['.x.x.x.', '.xxxxx.', '..xyx..', '..xxx..', '..xyx..', '..xxx..', '.xxxxx.'],
   ruin: ['.x...x.', '.x..xx.', '.xx.xx.', '.xxyxx.', '.xxxxx.', '.xyxxx.', 'xxxxxxx'],
-  hill: ['...x...', '..xxx..', '...x...', '..xxx..', '.yyyyy.', 'yyyyyyy', 'yyyyyyy'] };
+  hill: ['...x...', '..xxx..', '...x...', '..xxx..', '.yyyyy.', 'yyyyyyy', 'yyyyyyy'],
+  quest: ['..xxx..', '..xxx..', '..xxx..', '..xxx..', '...x...', '.......', '..xxx..'] };
 export const LAIR_COL: Record<string, [number, number]> = { den: [0x9a6a3e, 0x5a3e24], camp: [0xd8462e, 0xf6e7b8], warren: [0x58b04a, 0x1e3018], shrine: [0xb070f0, 0xf6e7b8], barrow: [0xece4cc, 0x3a3430], rumour: [0xf6e7b8, 0xf6e7b8],
-  watch: [0xd8d2c0, 0x3a3430], ruin: [0xa8a294, 0x3a3430], hill: [0xd8d2c0, 0x7a9a4a] };
-export interface Mark { x: number; y: number; kind: LairKind | LookKind | 'rumour'; faded: boolean; danger: number; lair?: Lair; look?: Lookout }
+  watch: [0xd8d2c0, 0x3a3430], ruin: [0xa8a294, 0x3a3430], hill: [0xd8d2c0, 0x7a9a4a], quest: [0xf2c14e, 0xf2c14e] };
+export interface Mark { x: number; y: number; kind: LairKind | LookKind | 'rumour' | 'quest'; faded: boolean; danger: number; lair?: Lair; look?: Lookout; quest?: Quest }
+/** where your quests send you (game/quests.ts): a gold mark where the task is (a delivery: the place it goes) */
+function questMarks(): Mark[] { const out: Mark[] = [];
+  for (const q of quests().taken) { const T = q.task; if (T.kind === 'bring') continue; out.push({ x: T.x, y: T.y, kind: 'quest', faded: false, danger: 0, quest: q }); } return out; }
 /** how a lair shows, if at all: the whole layer while reviewing, else by what you know */
 function markOf(l: Lair): Mark | null {
   const k = known(l), c = cleared(l);
@@ -41,13 +47,13 @@ function markOf(l: Lair): Mark | null {
 function lookMark(o: Lookout): Mark | null {
   const used = lore().looked.includes(o.id); return used || lairView.all ? { x: o.x, y: o.y, kind: o.kind, faded: !used, danger: 0, look: o } : null;
 }
-const none = () => !lairView.all && !Object.keys(lore().known).length && !lore().looked.length;
+const none = () => !lairView.all && !Object.keys(lore().known).length && !lore().looked.length && !quests().taken.length;
 let last: Mark[] = [], lastAtlas: Mark[] = [];
 /** the marks on the atlas in a rectangle (a few milliseconds a call; done says whether they're all in) */
 export function atlasMarks(x0: number, y0: number, x1: number, y1: number): { marks: Mark[]; done: boolean } {
   if (none()) return { marks: lastAtlas = [], done: true };
   const { lairs, done } = lairsSoFar(x0, y0, x1, y1, 6), lk = lookoutsSoFar(x0, y0, x1, y1, 3);
-  lastAtlas = [...lk.looks.map(lookMark), ...lairs.map(markOf)].filter(Boolean) as Mark[]; return { marks: lastAtlas, done: done && lk.done };
+  lastAtlas = [...lk.looks.map(lookMark), ...lairs.map(markOf), ...questMarks()].filter(Boolean) as Mark[]; return { marks: lastAtlas, done: done && lk.done };
 }
 /** a tap on the atlas at (x, y) within reach of a mark: tell about it */
 export function atlasTap(x: number, y: number, reach: number) {
@@ -60,6 +66,7 @@ export function lairMarks(W: number, H: number): Mark[] {
   const px = Math.hypot(MV.Rx, MV.Ry) || 1, R = Math.max(W, H * 2) / px * .75, { lairs } = lairsSoFar(MC.x - R, MC.y - R, MC.x + R, MC.y + R, 3), out: Mark[] = [];
   for (const o of lookoutsSoFar(MC.x - R, MC.y - R, MC.x + R, MC.y + R, 2).looks) { const m = lookMark(o); if (m) out.push(m); }
   for (const l of lairs) { const m = markOf(l); if (m) out.push(m); }
+  out.push(...questMarks());
   return last = out;
 }
 let panel: HTMLElement, btn: HTMLButtonElement;
@@ -85,6 +92,7 @@ body.showcase #lairBtn{top:100px}body.map.adventure #lairBtn{display:block}#lair
   };
 }
 function show(m: Mark) {
+  if (m.quest) { const q = m.quest; panel.innerHTML = `<b>${q.title}</b><br>${q.text}<div class="note">${Math.round(hoursLeft(q))} hours left · ${q.reward.gold} gold · tap to close</div>`; panel.hidden = false; return; }
   if (m.look) { const o = m.look, used = lore().looked.includes(o.id);
     panel.innerHTML = `<b>${LOOK_NAMES[o.kind]}</b> · ${used ? 'you’ve looked out from here' : 'not yet climbed'}<br>${Math.round(o.over)} over the land round
       ${lairView.all ? `<ul>${o.why.map(w => `<li>${w}</li>`).join('')}</ul><div class="note">score ${o.score.toFixed(2)} · tap to close</div>` : '<div class="note">tap to close</div>'}`;

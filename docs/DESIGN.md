@@ -647,6 +647,33 @@ game/journey.ts JOURNEY), to be tuned in play.
 - To fix: grass tufts pop in at their reach (a hard edge 17 units out): thin them out and grow them in over a band
   instead, in both renderers.
 
+## Decisions: quests (2026-12-04)
+
+- **No main quest line, and no thousands of hand-written quests.** Quests come from what the world really holds
+  (lairs and their reasons, high points, roads and ports, places and what they think of you): a few kinds of task in
+  code, templates as data, words with blanks. No vector database or language model in the core: deterministic,
+  testable, offline, portable. Three sources:
+  1. **Notice boards** (every place's market): bounties on the lairs round it and local favours (pelts for the
+     tanner, meat for a feast, a letter or parcel to a place the road runs to, a bundle lost in the wild, climbing a
+     high point to look out). New each week; most with a sensible time limit (the walk there and back, three times
+     over, and half a day); no limit on how many you take. Done, they're handed in at the board's market (deliveries
+     where they're going); late, they fail and the place thinks a little less of you.
+  2. **Guilds** (named people in towns and cities): their own quests, ranks and rewards. **The banner (founding a
+     settlement) is a high guild rank's reward.** *(Drafts below, for the director.)*
+  3. **Situations** (later): short hand-written stories of a few steps with a choice in them, placed wherever their
+     needs are met in the world (a feud between two villages, a mill that won't turn).
+- **Engineering drafts the words; the director edits them** (game/notices.ts for the boards).
+- Taking a bounty puts a question mark on its lair; every quest's place shows on the map as a gold mark.
+
+**Guild drafts (for the director):**
+- *The Wardens' Lodge* (hunters and slayers; in towns): the lairs and what lives in them, the dead and the cults;
+  ranks by lairs cleared; rewards: arms, the lodge's prices, word of lairs further off.
+- *The Carters' Company* (merchants and carriers; towns and cities): carrying, escorting carts and cargo by ship,
+  buying cheap here to sell dear there; rewards: horses and carts at cost, a share of trade.
+- *The Wayfinders* (mapmakers and surveyors; cities): high points, ruins, the edges of the map, finding sites fit to
+  settle; their highest rank brings **the charter: the banner** (the right to found a settlement where you choose).
+- (Perhaps later: a temple order against the cults and the dead; thieves.)
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

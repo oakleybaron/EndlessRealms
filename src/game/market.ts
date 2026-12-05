@@ -11,7 +11,7 @@ import { daytime } from '../world/daytime';
 import { P } from './player';
 import { hero, useSkill, stat } from './hero';
 import { stow } from './pack';
-import { itemValue, makeItem, rollGrade, itemName } from './items';
+import { itemValue, makeItem, rollGrade, itemName, def } from './items';
 import type { Item } from './items';
 import { changed } from './state';
 import { actSource, ACT } from './acts';
@@ -66,7 +66,7 @@ const used = (t: number) => useSkill('haggling', t, 1);
 
 /** sells pack square i (the whole stack); returns what happened */
 export function sell(p: Place, i: number, t: number): string {
-  const h = hero(), it = h.pack[i]; if (!it) return 'Nothing there';
+  const h = hero(), it = h.pack[i]; if (!it) return 'Nothing there'; if (!def(it).value) return 'That isn’t yours to sell';
   const g = sellPrice(it, p); h.pack[i] = null; h.gold += g; used(t); nudge(p.id, STANDING.TRADE); changed('hero');
   return `Sold ${itemName(it).toLowerCase()}${it.n > 1 ? ` ×${it.n}` : ''} for ${g} gold`;
 }

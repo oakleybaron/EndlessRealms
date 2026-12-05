@@ -15,7 +15,7 @@ python3 tests/adventure.py dist/showcase.html
 - high points: the use button climbs a watchtower from its foot; on top you look out (told, and the high point marked)
   and it climbs down again
 - trade and travel: in a place the button trades (selling pays, buying costs; a lair cleared near it earns a
-  bounty there); the stable hires a horse that you ride
+  bounty there); its notice board's quests are taken and handed in there; the stable hires a horse that you ride
   (quicker) and give back for the deposit; a tap on the map plans a journey, and walking it brings you there
 - feel: hit-stop on a heavy cut, a buffered cut, a short hop when the jump is let go early, sound on a touch
 - a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
@@ -288,6 +288,17 @@ with sync_playwright() as p:
     check(g1 > g0, f"selling pays ({g0} → {g1})")
     pg.locator("#marketWin [data-tab=buy]").click(); cells.first.click(); cells.first.click(); g2 = J("()=>window.__realm.adventure.hero.gold")
     check(g2 < g1, f"buying costs ({g1} → {g2})")
+    # the notice board: notices from what's round it; taking one; done, it's handed in here for its reward
+    pg.locator("#marketWin [data-tab=notices]").click(); n = pg.locator("#marketWin [data-take]").count()
+    check(n >= 2, f"the board has notices ({n})")
+    for _ in range(n): pg.locator("#marketWin [data-take]").first.click()
+    taken = J("()=>window.__realm.adventure.quests.taken.map(q=>q.task.kind)")
+    check(len(taken) == n, f"taking them makes them yours ({taken})")
+    J("""()=>{const A=window.__realm.adventure,q=A.quests.taken.find(q=>q.task.kind==='clear'||q.task.kind==='scout');window.__q=q.id;
+      if(q.task.kind==='clear')A.lore.cleared.push(q.task.lair);else A.lore.looked.push(q.task.look)}""")
+    pg.locator("#marketWin [data-close]").click(); pg.locator("#lootPrompt").click(); pg.wait_for_timeout(200)
+    paid = J("()=>document.querySelector('#marketWin .msg')?.textContent||''")
+    check("Done:" in paid and not J("()=>window.__realm.adventure.quests.taken.some(q=>q.id===window.__q)"), f"a quest done is handed in for its reward ({paid[-60:]!r})")
     J("()=>{const h=window.__realm.adventure.hero;h.hp=10}"); pg.locator("#marketWin [data-tab=inn]").click(); pg.locator("#marketWin [data-sleep]").click()
     hp, hour = J("()=>[window.__realm.adventure.hero.hp,window.__realm.daytime.hour]")
     check(hp > 50 and abs(hour - 7) < .2, f"a bed at the inn: you wake at seven, rested ({hp:.0f} health, {hour:.2f})")

@@ -616,6 +616,13 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   hour and sky), ui/hero.ts `drawRain`, game/ground.ts slows (`GROUND.RAIN`), game/combat.ts `RAIN_HIDES`.
 - **Travellers** (render/people.ts): along world/roads.ts `networkNear` roads (not tracks), one to `TRAVEL.EVERY`
   units, ping-ponging at `TRAVEL.SPEED` from a phase hashed from the road and their index.
+- **Quests** (`game/quests.ts`, saved as `game.quests`: `taken`, and `over` ids): five tasks (`clear`, `bring`,
+  `deliver`, `find`, `scout`), `met(q)`, `take` (a delivery's item into the pack; a find's bundle put out as a
+  container, put back after a load), `handIn(placeId)` (ui/market.ts on opening: rewards, standing, deliveries),
+  `tickQuests` (fail when late; tell once when met). **Notice boards** (`game/notices.ts`): `TEMPLATES` (data: sizes
+  that post it, `bind(place, rng)` finding a real target, word pools with {blanks}, reward and hours), `notices(p)`
+  (rolled from the place and the week, without what's taken or over). Quest items in game/items.ts (worth nothing,
+  can't be sold). ui/lairs.ts marks quest targets (gold) and tells their text on a tap.
 - **Rest and the treasury** (`game/rest.ts`): `sleepAtInn(p)` (the market's Inn tab), and an act at your banner
   that moves `hero.gold` into `game.resources.gold`.
 - **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.

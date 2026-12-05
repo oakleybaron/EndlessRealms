@@ -39,6 +39,8 @@ export interface GameState {
   lairs?: unknown;
   /** your horse, what you owe stables, what places think of you (game/horse.ts Travel) */
   travel?: unknown;
+  /** quests taken and finished (game/quests.ts Quests) */
+  quests?: unknown;
   /** the clock (world/daytime.ts): days gone by and the hour, written when saving */
   time?: { day: number; hour: number };
 }
