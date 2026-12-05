@@ -129,5 +129,9 @@ function snare(t: number, v: number) { hiss(1800, 1200, .7, .14, v * .5, music, 
 /** the sound's context, where effects go and a second of noise (audio/voice.ts speaks through it); null before the
  *  first touch or with sound off */
 export const audioOut = () => ctx && on && ctx.state === 'running' ? { ctx, out: sfx as AudioNode, noise } : null;
+/** for audio/ambience.ts: whether sound is running, a place in the world to sound from (panned, gain falling off
+ *  with distance as the caller says), and the two voices everything here is made of */
+export const amb = { live: () => !!ctx && on && ctx.state === 'running', now: () => ctx!.currentTime,
+  at: (x: number, y: number, gain: number): AudioNode => { const g = ctx!.createGain(); g.gain.value = gain; g.connect(out(panOf(x, y))); return g; }, tone, hiss };
 /** for tests: whether sound has started */
 export const soundState = () => ({ started: !!ctx, state: ctx?.state ?? 'none', on });

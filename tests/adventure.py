@@ -296,6 +296,11 @@ with sync_playwright() as p:
         pg.wait_for_timeout(300); return J("()=>document.getElementById('lootPrompt').textContent")
     J("()=>{window.__realm.daytime.hour=12}")
     label = face("butcher")
+    for _ in range(25):
+        bk = J("()=>document.getElementById('barkLine')?.textContent||''")
+        if bk: break
+        pg.wait_for_timeout(250)
+    check(":" in bk, f"folk say something as you pass ({bk!r})")
     check(label.startswith("Talk to ") and label.endswith(", the butcher"), f"at a stall the button talks to its merchant ({label!r})")
     pg.locator("#lootPrompt").click(); pg.wait_for_timeout(900)
     said = J("()=>document.querySelector('#talkWin .said').textContent")

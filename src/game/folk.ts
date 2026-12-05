@@ -88,15 +88,20 @@ const settled = (p: Place): St => ST.get(p.id) ?? nearSettlements(p.x - 1, p.y -
 /** what the use button would talk to: the keeper at their post, the notice board, or someone out and about, nearest
  *  in front of you and in reach */
 export type Talkable = { folk: Folk } | { board: Board };
+/** everyone about within r of you now: keepers at their posts and folk out walking (as people you can talk to) */
+export function folkAround(r: number): Folk[] {
+  const h = hourNow(), t = clock.time, out: Folk[] = [];
+  for (const st of nearSettlements(P.x - r, P.y - r, P.x + r, P.y + r)) { ST.set(st.id, st); const K = keepersOf(st), place = placeOf(st);
+    for (const f of K.keepers) if (atPost(f, h) && Math.hypot(dX(f.x - P.x), f.y - P.y) < r) out.push(f);
+    for (const q of puppetsOf(st)) { const ps = poseAt(q, t); if (!ps) continue; const x = nearX(ps.x, P.x); if (Math.hypot(x - P.x, ps.y - P.y) > r) continue; const woman = isWoman(q.look);
+      out.push({ id: q.id, role: 'folk', name: personName(q.id, woman), woman, look: q.look, x, y: ps.y, yaw: Math.atan2(P.y - ps.y, P.x - x), place, cold: !!q.cold, about: true }); } }
+  return out;
+}
 export function talkableNear(): Talkable | null {
-  const fx = Math.cos(P.yaw), fy = Math.sin(P.yaw), h = hourNow(), t = clock.time; let best: Talkable | null = null, bd = FOLK.REACH;
+  const fx = Math.cos(P.yaw), fy = Math.sin(P.yaw); let best: Talkable | null = null, bd = FOLK.REACH;
   const consider = (x: number, y: number, mk: () => Talkable) => { const ox = dX(x - P.x), oy = y - P.y, d = Math.hypot(ox, oy); if (d > bd || (ox * fx + oy * fy) < Math.cos(FOLK.ARC) * d) return; bd = d; best = mk(); };
-  for (const st of nearSettlements(P.x - 12, P.y - 12, P.x + 12, P.y + 12)) { ST.set(st.id, st); const K = keepersOf(st);
-    for (const f of K.keepers) if (atPost(f, h)) consider(f.x, f.y, () => ({ folk: f }));
-    if (K.board) { const b = K.board; consider(b.x, b.y, () => ({ board: b })); }
-    const place = placeOf(st);
-    for (const q of puppetsOf(st)) { const ps = poseAt(q, t); if (!ps) continue; const x = nearX(ps.x, P.x), woman = isWoman(q.look);
-      consider(x, ps.y, () => ({ folk: { id: q.id, role: 'folk', name: personName(q.id, woman), woman, look: q.look, x, y: ps.y, yaw: Math.atan2(P.y - ps.y, P.x - x), place, cold: !!q.cold, about: true } })); } }
+  for (const f of folkAround(FOLK.REACH + 1)) consider(f.x, f.y, () => ({ folk: f }));
+  for (const st of nearSettlements(P.x - 12, P.y - 12, P.x + 12, P.y + 12)) { const b = keepersOf(st).board; if (b) consider(b.x, b.y, () => ({ board: b })); }
   return best;
 }
 /** the people out and about within r of (x, y) now: their puppets' ids and where they are */

@@ -25,8 +25,29 @@ There's always someone wants something done. The board's where they say it.
 * Show me the notices. -> /notices
 * Goodbye. -> /bye
 
+--- bark
+# (said in passing, as you walk by: ui/talk.ts; no choices. The first line whose conditions hold, else a plain one)
+[sorcerer] (spits) Sorcerer.
+[shunned] (looks away, and hurries on)
+[seen] (whispers) That's the one. I saw it.
+[afraid] (steps out of your way)
+[wary] (watches you go by)
+[cleared] There goes the one who cleared the den.
+[liked] Good {time}, {friend}!
+[rain] Mind the mud.
+[night] Late to be about.
+Good {time}.
+{weatherline}
+Morning. Or is it afternoon already?
+(nods)
+
 # ── the market's stalls
 === butcher
+--- bark
+[shunned] (turns his back)
+[day] {cut}! Fresh {cut}!
+[morning] Fresh this morning! Come and see!
+Best meat in {place}!
 --- hello
 [shunned] Get away from my stall. I'll not sell to your kind.
 [afraid] (keeps the cleaver close) Say what you want and go.
@@ -41,6 +62,11 @@ Back again? The {cut}'s good today.
 * Goodbye. -> /bye
 
 === baker
+--- bark
+[shunned] (pulls the loaves back)
+[morning] Warm bread! Still warm!
+The {loaf}'s fresh today!
+Bread for the road!
 --- hello
 [shunned] There's nothing for you here. Go on.
 [afraid] (steps back from the counter) Take what you want. Just pay and go.
@@ -91,6 +117,10 @@ Rings, pendants, things to be remembered by.
 * Goodbye. -> /bye
 
 === pedlar
+--- bark
+[poor] Buy anything, sell anything!
+Bits and pieces! Come and look!
+Anything you like, cheap!
 --- hello
 [shunned] Even I've got limits, friend. Clear off.
 [afraid] (laughs too loud) Business is business. What're you selling?

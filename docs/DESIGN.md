@@ -799,6 +799,29 @@ game/journey.ts JOURNEY), to be tuned in play.
   foot (barrels, a crate, logs); a ruined tower old bones and fallen beams. Nothing lands in a building or in water.
   Clutter is for the eye (you walk through it), worked out from the plan like the people, so it costs nothing to keep.
 
+## Decisions: events, needs, camping, creatures (2026-12-05; the director's answers to the brainstorm)
+- **Events: about one every five minutes of play to start.** A slot (a cell, one watch of one day) decides whether
+  something happens near you and roughly where (pure: reloading can't fish for a better one); what happens is picked
+  from the templates that fit, weighed against your saved history: cooldowns (the pickpocket at most once a town in ten
+  days; never the same event twice running), one-offs (once ever), repeats that escalate (a second thief is a gang's,
+  and a quest), the world reacting (catch a thief and word spreads). The director worried a slot-fixed event would
+  repeat at the same spot; this split is the answer. Sixteen templates to start, four a setting.
+- **Needs are in, and gentle** (tired, hungry, cold: told when they start, shown on the bars, none kills alone).
+- **Making camp is from the inventory** (use the bedroll in your pack), not the use button; walking fast travel
+  already serves as travel to camps.
+- **Words are written by engineering** (me or another agent) in text files; the director edits.
+- **New creatures: the bear, a brawler (fists, not lethal), the Wardens who hunt sorcerers; and deer, with a bow and
+  quiver** (ranged combat: its own piece of work).
+- Order: the immersion quick wins, then the event system.
+- **Built (2026-12-05): the immersion quick wins.** Footsteps by ground (road, grass, snow, sand, marsh; a horse's
+  hooves when you ride); church bells at six, noon and six, heard across the fields; the smithy's hammer while the smith
+  works; the market's babble in the sellers' own voices; dogs barking at one whose corruption shows; birds by day in
+  the wild, crickets and an owl by night; folk saying something as you pass (barks: a line from their script, by your
+  standing and corruption, in their voice); chimney smoke morning and evening (all day where it's cold). Lamps lit one
+  by one at dusk wait for a change to how window glass is marked.
+- **Sprites no longer mirror with the sun in the showcase** (the director's note: everything flipped at once as the sun
+  crossed the middle of the view). The game build still does until approved; moving light will shade them properly.
+
 ## Open questions
 - **Brainstorm (2026-12-05, night, for the director to pick from):** random events (deterministic slots, templates
   as data, by setting), new places to spread (roadhouse, wayside shrine, hermit's hut and more, one placement pattern),

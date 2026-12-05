@@ -155,7 +155,10 @@ export function renderFPV(overlay=null){
       const cv=CLOUD[(((((wy|0)+coy)>>2)&255)<<8)|((((wx|0)-cox)>>2)&255)]+BAY[(((wy|0)&3)<<2)|((wx|0)&3)]*22;
       let p=skyc;if(cv>114){p=abgr(cv>140?CW:CS2);if(haze>0)p=mixPix(p,skyc,haze);}else if(DL.on)p=skyBody(p,fx+rx*k,fy+ry*k,dyp/f);img32[row+x]=p;zb[row+x]=1e9;}}
   // terrain columns
-  const sunR=(L3.x*rx+L3.y*ry)>0,fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY);
+  // (the game build mirrors trees and plants when the sun is on the right, so their shaded side is away from it; the
+  // showcase doesn't: everything flipping at once as the sun crosses the middle of the view looked wrong, the
+  // director's note 2026-12-05; moving light and normal maps will shade them properly)
+  const sunR=!__SHOWCASE__&&(L3.x*rx+L3.y*ry)>0,fsd=.62+.42*Math.max(0,-(fx*L3.x+fy*L3.y)/LXY);
   for(let i=0;i<SIDEPAL.length;i++)FSIDE[i]=abgr(lightRGB(SIDEPAL[i],fsd));
   for(let x=0;x<W;x++){
     const k=(x+.5-W/2)/f,dx=fx+rx*k,dy=fy+ry*k;

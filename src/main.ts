@@ -69,6 +69,7 @@ import {tickHorse,travel} from './game/horse';
 import {tickPace} from './game/ground';
 import {initTravelUI,travelTick} from './ui/travel';
 import {initCompass,compassTick} from './ui/compass';
+import {tickAmbience} from './audio/ambience';
 import './game/market';
 import './game/rest';
 import {hero} from './game/hero';
@@ -167,7 +168,7 @@ function adventureFrame(dt:number,fixed:boolean){
   if(fixed||!held){tickBolts(dt,clock.time);tickSpells(dt);} // (witchfire in flight: game/sorcery.ts, render/spells.ts)
   if(fixed){updateCombat(dt,clock.time);feel.alpha=1;}
   else if(!held){fightAcc=Math.min(fightAcc+dt,.1);while(fightAcc>=FIGHT_STEP){fightAcc-=FIGHT_STEP;updateCombat(FIGHT_STEP,clock.time);}feel.alpha=fightAcc/FIGHT_STEP;}
-  tickLairs(clock.time);tickLookouts();tickQuests(clock.time);tickSorcery();compassTick(clock.time);
+  tickLairs(clock.time);tickLookouts();tickQuests(clock.time);tickSorcery();compassTick(clock.time);tickAmbience(dt);
 }
 /** three quality tiers, chosen as you play (adventure build): high, medium, low: the internal resolution and how many
  *  sparks a hit throws. Down a tier after 3 s over the frame budget, up after 12 s well under it */

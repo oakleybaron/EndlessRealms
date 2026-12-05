@@ -665,6 +665,11 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   `buysIt`. ui/talk.ts the talk window (typing, voice, portrait), ui/market.ts the counter (`openCounter`: one
   person's tabs, Back to the talk). render/cpu/portrait.ts `portrait(look, role, mood, open, blink, cold)`
   (tools/portrait-sheet.ts); audio/voice.ts `voiceOf`, `syllable`. render/people.ts draws keepers and the board.
+- **Ambience** (showcase): `audio/ambience.ts` `tickAmbience` (footsteps by game/ground.ts `groundKind`, bells at
+  `AMB.BELLS` hours from the nearest church tower, the smithy's hammer, the market's babble through audio/voice.ts,
+  dogs at corruption's stage, birds and night sounds), through audio/sound.ts `amb` (placed, panned voices). Barks:
+  ui/talk.ts `barkTick` (`BARK`; a script's `bark` node; game/folk.ts `folkAround`). Chimney smoke: render/people.ts
+  `CHIMNEY` (`frac` keeps the phase right for negative coordinates).
 - **Clutter** (showcase, by the art rules): `world/yards.ts` `yardOf(st)` (props round a settlement's buildings by
   kind and role, cached, kept out of buildings and water; `YARD` the odds), drawn by render/people.ts with the people;
   sprites `render/cpu/yard.ts` (`yardTwice`, `YARD_H`; tools/yard-sheet.ts) through sprites.js `propSprite`, which

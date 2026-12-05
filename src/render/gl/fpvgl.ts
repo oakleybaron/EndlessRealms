@@ -41,6 +41,7 @@ import {game} from '../../game/state';
 import {dX,ringCell} from '../../world/shape';
 import {settlementFaces,SETTLEMENT_TEXTURES,FIRE_OFFSET} from '../models/settlement';
 import {FOGC,SKYH,FOUND,FOAM} from '../cpu/palette';
+declare const __SHOWCASE__:boolean;
 
 const FAR=420,TREE_R=150,NEAR=.1,FARCLIP=600;
 /** building models kept at least (more while more are in view) */
@@ -375,7 +376,7 @@ export function renderFPVGL(W:number,H:number,S:number,buildAll=false,overlay:nu
   // billboards: trees and hedges per near chunk, then tufts around the feet
   camU(P_bb);gl.vertexAttrib4f(2,0,0,0,0); // (a_r2 where a list has no half-size column: none)
   gl.uniform1i(P_bb.u.u_atlas,0);gl.uniform1i(P_bb.u.u_emit,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex());
-  gl.uniform1i(P_bb.u.u_flip,(L3.x*rx+L3.y*ry)>0?1:0);gl.uniform1f(P_bb.u.u_cut,cam.closeView?cam.closeView.cut:0);gl.uniform1i(P_bb.u.u_fade,1);
+  gl.uniform1i(P_bb.u.u_flip,!__SHOWCASE__&&(L3.x*rx+L3.y*ry)>0?1:0); // (mirrored by the sun's side in the game build only: render/cpu/fpv.js sunR)gl.uniform1f(P_bb.u.u_cut,cam.closeView?cam.closeView.cut:0);gl.uniform1i(P_bb.u.u_fade,1);
   for(const ch of nearList){const m=near.get(ch);if(!m)continue;gl.uniform2f(P_bb.u.u_org,dX(ch.cx*CS-cam.x),ch.cy*CS-cam.y);gl.uniform2i(P_bb.u.u_oc,ch.cx*CS,ch.cy*CS);
     if(m.trees){gl.bindVertexArray(m.trees);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nTrees);}
     if(m.hedges){gl.bindVertexArray(m.hedges);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.nHedges);}
