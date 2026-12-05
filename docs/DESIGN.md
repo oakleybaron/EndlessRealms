@@ -555,6 +555,27 @@ landmarks, a varied horizon, mechanics that interact, stories told by the world)
 - **Not yet:** the map by night, firelight falling on the ground round a fire, lanterns, windows lit on far houses,
   saving the hour, people going home at night.
 
+## Decisions: high points and lair shapes (2026-12-04, showcase first)
+
+- **High points** stand where the land rises well over its surroundings, about one to a square kilometre of hilly
+  country (fewer on flat land): **hilltops** crowned with a cairn, **watchtowers** on rises by the main roads (their
+  door toward the road), and **ruined towers** on wild high ground, more of them far from the capital (old wars).
+  None in villages, on roads or beside a lair. Church and castle towers wait for interiors.
+- **Climbing:** at a tower's foot the use button (R, X) climbs it, and from the top climbs down to its door. There
+  are no stairs to walk: climbing is the action. A watchtower's walkway is walled all round; a ruin's broken floor
+  isn't, and you can drop off where the wall has fallen.
+- **Looking out:** reaching a tower's top or a hill's cairn shows signs of the lairs round it as question marks on
+  the map. How far: by how high you stand over the land round (a tower adds its height) and by your scouting, about
+  half a kilometre to the better part of one. The first look from each gives a little XP, and the high point is
+  marked on the map. You can look again later (a better scout sees further).
+- **Each lair its own shape from afar:** a cult shrine is a ring of standing stones round an altar on level high
+  ground, skulls at its foot; a barrow is a long grassy mound with a row of great stones across its end and a dark door
+  between them, facing down the slope; a goblin warren is holes dug along a steep hillside, framed with stones, dug
+  earth spilled in front, a thread of smoke from two of them. Nobody lives in them yet (that comes with their
+  people).
+- **Showcase:** views "A watchtower", "From the watchtower", "A hilltop cairn", "A ruined tower", "A shrine",
+  "A barrow", "A goblin warren"; the map's All lairs switch also shows every high point (faded where you haven't been).
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

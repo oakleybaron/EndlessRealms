@@ -1,10 +1,13 @@
 // ui/lairs.ts — the lairs on the map (world/lairs.ts, game/lore.ts): what the overview shows (render/overlays.ts
 // draws it): a question mark where you've heard of something, an icon by kind where you've found one, faded once
-// cleared; and, for reviewing the generator, the whole layer (every lair, known or not, with its danger). The atlas
+// cleared, and the high points you've looked out from (world/lookouts.ts); and, for reviewing the generator, the whole
+// layer (every lair, known or not, with its danger, and every high point, faded where you haven't been). The atlas
 // (ui/atlas.ts) shows them too once zoomed in, which is where to look at how they spread. Tap a mark for what it is
 // and why it's there. The layer's switch sits on the map's right in the adventure build (and over the atlas).
 import { lairsSoFar, LAIR_NAMES } from '../world/lairs';
 import type { Lair, LairKind } from '../world/lairs';
+import { lookoutsSoFar, LOOK_NAMES } from '../world/lookouts';
+import type { Lookout, LookKind } from '../world/lookouts';
 import { known, cleared, lore } from '../game/lore';
 import { mapHooks } from '../input/input';
 import { MC, MV } from '../render/mapcam';
@@ -21,20 +24,30 @@ export const LAIR_ICON: Record<string, string[]> = {
   warren: ['..xxx..', '.xxxxx.', 'xxxxxxx', 'xxyyyxx', 'xyyyyyx', 'xyyyyyx', 'xxxxxxx'],
   shrine: ['..xxx..', '.x...x.', 'x..y..x', 'x.yyy.x', 'x..y..x', '.x...x.', '..xxx..'],
   barrow: ['.xxxxx.', 'xxxxxxx', 'xyxxxyx', 'xyxxxyx', 'xxxyxxx', '.xxxxx.', '.x.x.x.'],
-  rumour: ['.xxxx..', 'xx..xx.', '....xx.', '...xx..', '..xx...', '.......', '..xx...'] };
-export const LAIR_COL: Record<string, [number, number]> = { den: [0x9a6a3e, 0x5a3e24], camp: [0xd8462e, 0xf6e7b8], warren: [0x58b04a, 0x1e3018], shrine: [0xb070f0, 0xf6e7b8], barrow: [0xece4cc, 0x3a3430], rumour: [0xf6e7b8, 0xf6e7b8] };
-export interface Mark { x: number; y: number; kind: LairKind | 'rumour'; faded: boolean; danger: number; lair: Lair }
+  rumour: ['.xxxx..', 'xx..xx.', '....xx.', '...xx..', '..xx...', '.......', '..xx...'],
+  watch: ['.x.x.x.', '.xxxxx.', '..xyx..', '..xxx..', '..xyx..', '..xxx..', '.xxxxx.'],
+  ruin: ['.x...x.', '.x..xx.', '.xx.xx.', '.xxyxx.', '.xxxxx.', '.xyxxx.', 'xxxxxxx'],
+  hill: ['...x...', '..xxx..', '...x...', '..xxx..', '.yyyyy.', 'yyyyyyy', 'yyyyyyy'] };
+export const LAIR_COL: Record<string, [number, number]> = { den: [0x9a6a3e, 0x5a3e24], camp: [0xd8462e, 0xf6e7b8], warren: [0x58b04a, 0x1e3018], shrine: [0xb070f0, 0xf6e7b8], barrow: [0xece4cc, 0x3a3430], rumour: [0xf6e7b8, 0xf6e7b8],
+  watch: [0xd8d2c0, 0x3a3430], ruin: [0xa8a294, 0x3a3430], hill: [0xd8d2c0, 0x7a9a4a] };
+export interface Mark { x: number; y: number; kind: LairKind | LookKind | 'rumour'; faded: boolean; danger: number; lair?: Lair; look?: Lookout }
 /** how a lair shows, if at all: the whole layer while reviewing, else by what you know */
 function markOf(l: Lair): Mark | null {
   const k = known(l), c = cleared(l);
   if (lairView.all || k === 2) return { x: l.x, y: l.y, kind: l.kind, faded: c, danger: l.danger, lair: l };
   return k === 1 ? { x: l.x, y: l.y, kind: 'rumour', faded: false, danger: 0, lair: l } : null;
 }
+/** a high point shows once you've looked out from it (all of them while reviewing, the rest faded) */
+function lookMark(o: Lookout): Mark | null {
+  const used = lore().looked.includes(o.id); return used || lairView.all ? { x: o.x, y: o.y, kind: o.kind, faded: !used, danger: 0, look: o } : null;
+}
+const none = () => !lairView.all && !Object.keys(lore().known).length && !lore().looked.length;
 let last: Mark[] = [], lastAtlas: Mark[] = [];
 /** the marks on the atlas in a rectangle (a few milliseconds a call; done says whether they're all in) */
 export function atlasMarks(x0: number, y0: number, x1: number, y1: number): { marks: Mark[]; done: boolean } {
-  if (!lairView.all && !Object.keys(lore().known).length) return { marks: lastAtlas = [], done: true };
-  const { lairs, done } = lairsSoFar(x0, y0, x1, y1, 6); lastAtlas = lairs.map(markOf).filter(Boolean) as Mark[]; return { marks: lastAtlas, done };
+  if (none()) return { marks: lastAtlas = [], done: true };
+  const { lairs, done } = lairsSoFar(x0, y0, x1, y1, 6), lk = lookoutsSoFar(x0, y0, x1, y1, 3);
+  lastAtlas = [...lk.looks.map(lookMark), ...lairs.map(markOf)].filter(Boolean) as Mark[]; return { marks: lastAtlas, done: done && lk.done };
 }
 /** a tap on the atlas at (x, y) within reach of a mark: tell about it */
 export function atlasTap(x: number, y: number, reach: number) {
@@ -43,8 +56,9 @@ export function atlasTap(x: number, y: number, reach: number) {
 }
 /** the marks in view on the map overview (worked out a few milliseconds a frame; far ones fill in over a few frames) */
 export function lairMarks(W: number, H: number): Mark[] {
-  if (app.close || MV.Rx === undefined || (!lairView.all && !Object.keys(lore().known).length)) return last = [];
+  if (app.close || MV.Rx === undefined || none()) return last = [];
   const px = Math.hypot(MV.Rx, MV.Ry) || 1, R = Math.max(W, H * 2) / px * .75, { lairs } = lairsSoFar(MC.x - R, MC.y - R, MC.x + R, MC.y + R, 3), out: Mark[] = [];
+  for (const o of lookoutsSoFar(MC.x - R, MC.y - R, MC.x + R, MC.y + R, 2).looks) { const m = lookMark(o); if (m) out.push(m); }
   for (const l of lairs) { const m = markOf(l); if (m) out.push(m); }
   return last = out;
 }
@@ -71,7 +85,11 @@ body.showcase #lairBtn{top:100px}body.map.adventure #lairBtn{display:block}#lair
   };
 }
 function show(m: Mark) {
-  const l = m.lair, k = known(l), c = cleared(l), what = m.kind === 'rumour' ? 'Something dangerous' : LAIR_NAMES[l.kind];
+  if (m.look) { const o = m.look, used = lore().looked.includes(o.id);
+    panel.innerHTML = `<b>${LOOK_NAMES[o.kind]}</b> · ${used ? 'you’ve looked out from here' : 'not yet climbed'}<br>${Math.round(o.over)} over the land round
+      ${lairView.all ? `<ul>${o.why.map(w => `<li>${w}</li>`).join('')}</ul><div class="note">score ${o.score.toFixed(2)} · tap to close</div>` : '<div class="note">tap to close</div>'}`;
+    panel.hidden = false; return; }
+  const l = m.lair!, k = known(l), c = cleared(l), what = m.kind === 'rumour' ? 'Something dangerous' : LAIR_NAMES[l.kind];
   const state = c ? 'cleared' : k === 2 ? 'found' : k === 1 ? 'heard of: go and look' : 'not yet known to you';
   panel.innerHTML = `<b>${what}</b> · ${state}${m.kind !== 'rumour' ? `<br>Danger ${'●'.repeat(l.danger)}${'○'.repeat(5 - l.danger)}` : ''}
     ${lairView.all ? `<ul>${l.why.map(w => `<li>${w}</li>`).join('')}</ul><div class="note">score ${l.score.toFixed(2)} · tap to close</div>` : '<div class="note">tap to close</div>'}`;

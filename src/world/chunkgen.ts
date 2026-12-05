@@ -3,7 +3,7 @@ import {BAY,abgr,lightRGB,mix} from '../core/color';
 import {clamp,smooth} from '../core/math';
 import {h32,vn} from '../core/noise';
 import {F,fq,ringCell,gridOf,wrapI,RING_CHUNKS,nearX} from './shape';
-import {CM,CS,CSH,PLANT_STRIDE,KIND,FORT} from './chunk';
+import {CM,CS,CSH,PLANT_STRIDE,KIND,FORT,STAND} from './chunk';
 import {HY} from './hydro';
 import type {Chunk} from './chunk';
 import {AUT,BED,CONIF,DECID,FRESH,FRESH_BED,freshBand,P} from './palette';
@@ -14,6 +14,7 @@ import {autumnAt,gE0,gINLAND,gMARSH,gMM,gPM,gST,height,moistAt,tempAt} from './t
 import {waterAt} from './water';
 import {buildingsNear,roadsIn,houseOf,BLD_FLAG,MODEL} from './edits';
 import {builtNear} from './lairs';
+import {lookoutsBuilt,ruinWall} from './lookouts';
 
 declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 let genCount=0;
@@ -237,9 +238,10 @@ export function genChunk(cx,cy):Chunk{
   for(let c=0;c<N;c++)if(occ[c]===3){const x=x0+(c&CM),y=y0+(c>>CSH),q=h32(x,y,50);top[c]=gnd[c]+1.5+q*.8;base[c]=q<.2?0x3e4e2a:q>.8?0x5a6a3a:0x4a5a32;side[c]=10;lit[c]=.92+h32(x,y,51)*.2;
     HG.push(x+.5,y+.5,gnd[c],(q*4)|0);
     if(h32(x,y,52)<.03&&(c&CM)>3&&(c&CM)<CS-4&&(c>>CSH)>3&&(c>>CSH)<CS-4)hedgeTrees.push(x+.5,y+.5,gnd[c],q);}
-  // ── lairs (world/lairs.ts): the ground trodden bare round a den or a camp (their buildings go in with the rest)
-  const LB=__ADVENTURE__?builtNear(x0,y0,x0+CS,y0+CS):[],LF=__ADVENTURE__?builtNear(x0,y0,x0+CS,y0+CS,390):[]; // (far: for a camp's cart by the road; showcase only for now)
-  for(const{l,L}of LB){const r=L.ground,lx=l.x;
+  // ── lairs (world/lairs.ts) and high points (world/lookouts.ts): the ground trodden bare round them (their buildings
+  // go in with the rest)
+  const LB:{l:{x:number,y:number,id:number},L:any}[]=__ADVENTURE__?[...builtNear(x0,y0,x0+CS,y0+CS),...lookoutsBuilt(x0,y0,x0+CS,y0+CS)]:[],LF=__ADVENTURE__?builtNear(x0,y0,x0+CS,y0+CS,390):[]; // (far: for a camp's cart by the road; showcase only for now)
+  for(const{l,L}of LB){const r=L.ground,lx=l.x;if(!r)continue;
     for(let iy=Math.floor(l.y-r);iy<=l.y+r;iy++)for(let ix=Math.floor(lx-r);ix<=lx+r;ix++){const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;const c=lj*CS+li;if(occ[c]||top[c]<.3)continue;
       const d=Math.hypot(ix+.5-lx,iy+.5-l.y)/r;if(d>1||h32(ix,iy,430)<d*d*.8)continue;base[c]=mix(base[c],h32(ix,iy,431)<.3?0x6a5a40:0x86704e,.55+.3*(1-d));}}
   // ── buildings
@@ -262,6 +264,11 @@ export function genChunk(cx,cy):Chunk{
       const dx=ix+.5-hs.x,dy=iy+.5-hs.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca,c=lj*CS+li,au=Math.abs(lu),av=Math.abs(lv);
       const merlon=(s:number)=>(Math.floor(s/.75)&1)===0;let z:number,cc:number,l=1,g=hs.h;
       if(K===KIND.TOWER){const d=Math.hypot(lu,lv),ro=hs.a+.35;if(d>ro)continue;z=hs.h+FORT.TOWER-.25+(1-d/ro)*(hs.a*1.7+.25);cc=hs.roof;l=1+.55*(-(dx*L3.x+dy*L3.y)/Math.max(.5,d));}
+      else if(K===KIND.WATCH||K===KIND.RUIN){if(au>hs.a||av>hs.b)continue; // (a square's width of wall all round: you can't walk off a watchtower)
+        const edge=au>hs.a-1||av>hs.b-1;
+        if(K===KIND.WATCH){z=hs.h+STAND.WATCH+(edge?FORT.PARAPET:0);cc=edge?coping:walk;}
+        else{const k=au>=av?(lu>0?0:2):(lv>0?1:3),t=k===0?(lv+hs.b)/(2*hs.b):k===1?(hs.a-lu)/(2*hs.a):k===2?(hs.b-lv)/(2*hs.b):(lu+hs.a)/(2*hs.a);
+          z=hs.h+(edge?ruinWall(hs.x,hs.y,k,t):STAND.RUIN);cc=edge?stone:mix(0x6e6a62,0x8a8478,h32(ix,iy,433));}}
       else{if(au>hs.a||av>hs.b)continue;
         if(K===KIND.WALL){g=gnd[c];const edge=av>hs.b-.45;z=g+FORT.WALK+(edge?(merlon(lu+hs.a)?FORT.PARAPET:.25):0);cc=edge?coping:walk;}
         else if(K===KIND.GATE){const pv=hs.b-Math.min(2.6,hs.b*.45);if(av<pv)continue;const edge=au>hs.a-.45||av>hs.b-.45||av<pv+.45;
@@ -277,19 +284,31 @@ export function genChunk(cx,cy):Chunk{
     else if(hs.x>=x0&&hs.x<x0+CS&&hs.y>=y0&&hs.y<y0+CS)HS.push(hs.x,hs.y,hs.a,hs.b,hs.rot,hs.roof,hs.wall,hs.h,hs.kind,(hs.snow?BLD_FLAG.SNOW:0)|(hs.door?BLD_FLAG.DOOR:0)|(hs.storeys===2?BLD_FLAG.TALL:0)|(hs.role==='inn'?BLD_FLAG.SIGN:0)|(hs.role==='cathedral'?BLD_FLAG.GRAND:0),(h32(hs.x*7|0,hs.y*13|0,77)*1e6)|0);
     const ca=Math.cos(hs.rot),sn=Math.sin(hs.rot),R2=Math.ceil(Math.hypot(hs.a,hs.b))+1;
     if(hs.kind===11){stampDeck(hs);continue;}
-    const grand=hs.role==='cathedral',fort=hs.kind>=KIND.WALL&&hs.kind<=KIND.KEEP;
+    const grand=hs.role==='cathedral',fort=hs.kind>=KIND.WALL&&hs.kind<=KIND.KEEP||hs.kind===KIND.WATCH||hs.kind===KIND.RUIN;
     const tall=hs.kind===2?(grand?19:11):hs.kind===1?(grand?7.5:4.2):hs.kind===3?3.1:hs.kind===4?8.6:hs.kind===8?1.9:hs.kind===9?3:
-      hs.kind===KIND.TENT?1.6:hs.kind===KIND.DEN?1.8:hs.kind===KIND.CART?.8:hs.kind===KIND.FIREPIT?.1:hs.kind===KIND.WALL?FORT.WALK:hs.kind===KIND.TOWER?FORT.TOWER+hs.a*1.7:hs.kind===KIND.GATE?FORT.GATE:hs.kind===KIND.KEEP?FORT.KEEP+FORT.TURRET:hs.storeys===2?4.9:2.6;
+      hs.kind===KIND.TENT?1.6:hs.kind===KIND.DEN?1.8:hs.kind===KIND.CART?.8:hs.kind===KIND.FIREPIT?.1:hs.kind===KIND.WATCH?STAND.WATCH+FORT.PARAPET:hs.kind===KIND.RUIN?STAND.RUIN_WALL-1:
+      hs.kind===KIND.CAIRN?STAND.CAIRN:hs.kind===KIND.STONE?hs.wall:hs.kind===KIND.ALTAR?.9:hs.kind===KIND.BARROW?STAND.BARROW:hs.kind===KIND.HOLE?.6:hs.kind===KIND.WALL?FORT.WALK:hs.kind===KIND.TOWER?FORT.TOWER+hs.a*1.7:hs.kind===KIND.GATE?FORT.GATE:hs.kind===KIND.KEEP?FORT.KEEP+FORT.TURRET:hs.storeys===2?4.9:2.6;
     if(fort){stampFort(hs,ca,sn,R2);}else
     for(let iy=Math.floor(hs.y)-R2;iy<=Math.floor(hs.y)+R2;iy++)for(let ix=Math.floor(hs.x)-R2;ix<=Math.floor(hs.x)+R2;ix++){
       const li=ix-x0,lj=iy-y0;if(li<0||lj<0||li>=CS||lj>=CS)continue;
       const dx=ix+.5-hs.x,dy=iy+.5-hs.y,lu=dx*ca+dy*sn,lv=-dx*sn+dy*ca;if(Math.abs(lu)>hs.a||Math.abs(lv)>hs.b)continue;
       const c=lj*CS+li;let z,cc,l;
-      if(hs.kind>=KIND.TENT){ // lairs: a tent's two slopes, the den's heap of rock with its dark mouth, a cart, a fire pit
+      if(hs.kind>=KIND.TENT){ // lairs: a tent's two slopes, the den's heap of rock with its dark mouth, a cart, a fire pit; a
+        // cairn, standing stones, an altar, a barrow's mound, a warren's holes. The small ones only where the model
+        // covers the square (close up, a building's square is drawn paved under it)
         const K=hs.kind,dd=Math.hypot(lu/hs.a,lv/hs.b);
         if(K===KIND.TENT){const sv=Math.sign(lv)||1;z=hs.h+Math.max(0,hs.b-Math.abs(lv))*1.3+.05;cc=Math.abs(lv)<.3?mix(hs.roof,0xffffff,.1):hs.roof;l=1+.65*sv*(-sn*L3.x+ca*L3.y);}
         else if(K===KIND.DEN){if(dd>1)continue;z=hs.h+1.7*(1-dd*dd)+.1;cc=lv>hs.b*.55&&Math.abs(lu)<.6?0x1a1612:mix(hs.roof,0x5e5a52,h32(ix,iy,432));l=1+.5*(-(dx*L3.x+dy*L3.y)/Math.max(.5,Math.hypot(dx,dy)));}
         else if(K===KIND.CART){z=hs.h+.6;cc=(ix+iy)%3?0x7a5636:0x5a3e24;l=1;}
+        else if(K===KIND.CAIRN){if(dd>.75)continue;z=hs.h+STAND.CAIRN*(1-dd)+.05;cc=mix(hs.roof,0x6e6b64,h32(ix,iy,434)*.6);l=1+.5*(-(dx*L3.x+dy*L3.y)/Math.max(.5,Math.hypot(dx,dy)));}
+        else if(K===KIND.STONE){z=hs.h+hs.wall;cc=hs.roof;l=1;}
+        else if(K===KIND.ALTAR){z=hs.h+.85;cc=hs.roof;l=1;}
+        else if(K===KIND.BARROW){const d2=(lu/hs.a)**2+(lv/hs.b)**2;if(d2>.8)continue; // (its low edge is left to the model)
+          if(lu>hs.a*.8){if(Math.abs(lv)>hs.b*.62)continue;z=gnd[c]+1.6;cc=0x8e8b82;l=1;} // the great stones across its end
+          else{const q=Math.pow(1-d2,.6),gu=-1.2*STAND.BARROW*lu/(hs.a*hs.a)/Math.max(.2,Math.pow(1-d2,.4)),gv=-1.2*STAND.BARROW*lv/(hs.b*hs.b)/Math.max(.2,Math.pow(1-d2,.4));
+            z=gnd[c]+STAND.BARROW*q;cc=mix(0x5e7a3a,0x6e8a44,h32(ix,iy,435));l=1-.45*((gu*ca-gv*sn)*L3.x+(gu*sn+gv*ca)*L3.y);}
+          top[c]=z;base[c]=cc;side[c]=9;lit[c]=clamp(l,.55,1.35);occ[c]=4;continue;} // (on the ground as it lies)
+        else if(K===KIND.HOLE){if(dd>.6||lu>.45)continue;const mouth=lu>.15&&Math.abs(lv)<.4;z=hs.h+.75;cc=mouth?0x14100c:mix(0x5e7a3a,0x4a6a30,h32(ix,iy,436));l=1;}
         else{if(dd>1)continue;z=hs.h+.12;cc=dd>.72?0xb9b3a4:0x3a3430;l=1;}}
       else if(hs.kind===4){const d=Math.hypot(lu,lv);if(d>hs.a)continue;z=hs.h+tall+(d<1.5?1.6-d*.5:0);cc=d<1.5?hs.roof:hs.wall;l=1+.55*(-(dx*L3.x+dy*L3.y)/Math.max(.5,d));}
       else if(hs.kind===2){const m=Math.max(Math.abs(lu),Math.abs(lv));z=hs.h+tall+(hs.a-m)*2.6;cc=m>hs.a-.6?hs.wall:hs.roof;const nx=Math.abs(lu)>Math.abs(lv)?Math.sign(lu):0,ny=nx?0:Math.sign(lv);l=1+.55*(nx*(ca*L3.x+sn*L3.y)+ny*(-sn*L3.x+ca*L3.y));}

@@ -58,13 +58,17 @@ export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:numb
   return out;
 }
 /** what shows from afar (both renderers draw it past the people's reach): each live camp's fire, and its smoke rising
- *  in a column above the trees, the plain sign of a camp. A cleared camp's fire is out */
-export const SIGHTS={REACH:460,PUFFS:14,RISE:32,SPEED:.12};
+ *  in a column above the trees, the plain sign of a camp (a cleared camp's fire is out); a thread of smoke from a
+ *  warren's holes (THIN: puffs, how high, how big) */
+export const SIGHTS={REACH:460,PUFFS:14,RISE:32,SPEED:.12,THIN:{PUFFS:6,RISE:11,SIZE:2.4}};
 export function lairSights(x:number,y:number,t:number):{fires:[number,number,number][],puffs:Shown[]}{
   const fires:[number,number,number][]=[],puffs:Shown[]=[],R=SIGHTS.REACH;if(!__ADVENTURE__)return{fires,puffs};
-  for(const{l,L}of builtNear(x-R,y-R,x+R,y+R)){if(!L.fire||cleared(l))continue;const fx=nearX(L.fire[0],x),fy=L.fire[1],fz=groundAt(fx,fy)??L.fire[2];fires.push([fx,fy,fz]);
+  const B=builtNear(x-R,y-R,x+R,y+R);
+  for(const{l,L}of B){if(!L.fire||cleared(l))continue;const fx=nearX(L.fire[0],x),fy=L.fire[1],fz=groundAt(fx,fy)??L.fire[2];fires.push([fx,fy,fz]);
     const n=Math.max(5,Math.round(SIGHTS.PUFFS*feel.density)); // (fewer on a slower device)
     for(let i=0;i<n;i++){const ph=(t*SIGHTS.SPEED+i/n)%1,drift=ph*ph*7;
       puffs.push({x:fx+drift*.8+Math.sin(t*.7+i*1.9)*.5*ph,y:fy+drift*.3,z:fz+1+ph*SIGHTS.RISE,tex:smokeSprite(i%3),h:1.2+ph*7});}}
+  for(const{l,L}of B)if(L.smoke&&!cleared(l))for(const[sx0,sy,sz]of L.smoke){const sx=nearX(sx0,x),T=SIGHTS.THIN,n=Math.max(3,Math.round(T.PUFFS*feel.density));
+    for(let i=0;i<n;i++){const ph=(t*SIGHTS.SPEED*1.3+i/n+sy*.01)%1;puffs.push({x:sx+ph*ph*2.5+Math.sin(t*.9+i*2.3)*.3*ph,y:sy+ph*ph,z:sz+ph*T.RISE,tex:smokeSprite(i%3),h:.5+ph*T.SIZE});}}
   return{fires,puffs};
 }

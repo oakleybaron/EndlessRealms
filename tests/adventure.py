@@ -12,6 +12,8 @@ python3 tests/adventure.py dist/showcase.html
 - stat points from a level are spent from the sheet; walking into a settlement finds it once (XP by its size)
 - lairs: finding the capital brings rumours; a den's wolves rest until you come near, and killing them clears the den
   (saved); a camp's bandits likewise, with their stash
+- high points: the use button climbs a watchtower from its foot; on top you look out (told, and the high point marked)
+  and it climbs down again
 - feel: hit-stop on a heavy cut, a buffered cut, a short hop when the jump is let go early, sound on a touch
 - a controller (a stand-in for navigator.getGamepads): sticks walk and look, RT cuts, LT blocks, B dodges, Y the
   sheet, View the map, A on the map drops in
@@ -240,6 +242,30 @@ with sync_playwright() as p:
     bot(4000)
     for _ in range(300): J("()=>window.__realm.step(1/30)")
     check(lair in J("()=>window.__realm.adventure.lore.cleared"), "killing the bandits breaks the camp")
+    # 6b. high points (world/lookouts.ts, game/lookouts.ts): at a watchtower's foot the use button climbs it; on top you
+    #     look out (signs of the lairs round it; the high point marked, saved with the lore); it climbs down again
+    go("A watchtower")
+    T = J("""()=>{const r=window.__realm,A=r.adventure,P=r.P,o=A.lookoutsNear(P.x-40,P.y-40,P.x+40,P.y+40).find(o=>o.kind==='watch'),L=o&&A.lookoutLayout(o);if(!L)return null;
+      const hs=L.houses[0];P.x=o.x+Math.cos(hs.rot)*(hs.a+1);P.y=o.y+Math.sin(hs.rot)*(hs.a+1);P.yaw=hs.rot+Math.PI;return {id:o.id,h:hs.h}}""")
+    check(T is not None, "there's a watchtower by its view")
+    for _ in range(10): J("()=>window.__realm.step(1/30)")
+    J("()=>{window.__pause=false}"); pg.wait_for_timeout(300); J("()=>{window.__pause=true}")  # (the button follows you frame by frame)
+    label = J("()=>document.getElementById('lootPrompt').textContent")
+    check(label == "Climb the watchtower", f"at its foot the button offers to climb it ({label!r})")
+    J("()=>document.activeElement&&document.activeElement.blur()"); pg.keyboard.press("r")
+    for _ in range(120): J("()=>window.__realm.step(1/30)")
+    z = J("()=>window.__realm.P.z")
+    check(z > T["h"] + 8, f"R climbs it ({z - T['h']:.1f} over its foot)")
+    check(T["id"] in J("()=>window.__realm.adventure.lore.looked"), "on top you look out, and the high point is marked")
+    feed = J("()=>[...document.querySelectorAll('#heroFeed div')].map(d=>d.textContent).join(' | ')")
+    check("From the watchtower" in feed, f"and you're told what you see ({feed[-120:]!r})")
+    J("()=>{window.__pause=false}"); pg.wait_for_timeout(300); J("()=>{window.__pause=true}")
+    label = J("()=>document.getElementById('lootPrompt').textContent")
+    check(label == "Climb down", f"from the top the button climbs down ({label!r})")
+    pg.keyboard.press("r")
+    for _ in range(10): J("()=>window.__realm.step(1/30)")
+    z = J("()=>window.__realm.P.z")
+    check(abs(z - T["h"]) < 1.5, f"R takes you down to its door ({z - T['h']:.1f} over its foot)")
     pg.locator("#views button").nth(J("([n])=>window.__realm.showcase.views.findIndex(v=>v.name===n)", "A first fight")).click()
     J("()=>{window.__pause=false}"); J("()=>{window.__realm.enterMap && 0}")
 

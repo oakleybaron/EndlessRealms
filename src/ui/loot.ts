@@ -1,7 +1,8 @@
 // ui/loot.ts — searching things (game/loot.ts): a button at the bottom middle, between your thumbs, when something is in
 // reach ("Search the dead wolf"; R on a keyboard, X on a controller), and the window that opens on it: what's inside
 // as item squares (tap one to take it), Take all, and how full your pack is. It closes when you walk off. Searching
-// again with the window open takes everything.
+// again with the window open takes everything. With nothing to search, the same button climbs a tower you stand at
+// the foot of, or climbs down from its top (game/lookouts.ts).
 import { hero, packSlots } from '../game/hero';
 import { carryLimit, load } from '../game/pack';
 import { within, take, takeAll, LOOT } from '../game/loot';
@@ -10,6 +11,7 @@ import { dX } from '../world/shape';
 import { P } from '../game/player';
 import { cell, describe } from './sheet';
 import { app } from '../app/state';
+import { lookoutAct, doLookout } from '../game/lookouts';
 
 export const LOOT_CSS = `
 #lootPrompt{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:none;z-index:16;font-size:16px;color:var(--ink);background:#1f2c38e0;border:0;padding:9px 16px;box-shadow:inset 0 0 0 2px var(--gold),3px 3px 0 #0006;cursor:pointer;white-space:nowrap}
@@ -31,10 +33,10 @@ export function initLoot(p: HTMLButtonElement, w: HTMLElement) {
     draw();
   });
 }
-/** search what's in reach (or, with its window open, take everything) */
+/** search what's in reach (or, with its window open, take everything; or, with nothing to search, climb) */
 export function search() {
   if (open) { msg = takeAll(open) ?? ''; if (!open.items.length) close(); else draw(); return; }
-  const c = within(); if (!c) return; open = c; c.searched = true; msg = ''; peek = -1; win.hidden = false;
+  const c = within(), a = (!c || (!c.items.length && c.searched)) && lookoutAct(); if (a) { doLookout(a); return; } if (!c) return; open = c; c.searched = true; msg = ''; peek = -1; win.hidden = false;
   try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* (none) */ }
   draw();
 }
@@ -44,7 +46,7 @@ export const lootOpen = () => !!open;
 export function lootTick() {
   if (app.mode !== 'fpv') { if (open) close(); prompt.classList.remove('on'); return; }
   if (open && Math.hypot(dX(open.x - P.x), open.y - P.y) > LOOT.REACH + 1.5) close();
-  const c = open ? null : within(), label = c && (c.items.length || !c.searched) ? `Search: ${c.name.replace(/^A /, 'a ').replace(/^Your /, 'your ')}` : '';
+  const c = open ? null : within(), label = c && (c.items.length || !c.searched) ? `Search: ${c.name.replace(/^A /, 'a ').replace(/^Your /, 'your ')}` : open ? '' : lookoutAct()?.label ?? '';
   if (prompt.textContent !== label) prompt.textContent = label; prompt.classList.toggle('on', !!label);
 }
 function draw() {

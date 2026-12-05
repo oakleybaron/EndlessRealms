@@ -549,13 +549,38 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   (render/people.ts draws it as billboards, `propSprite`), the clearing (no trees) and trodden ground, and where its
   people stand. A camp's wrecked cart goes by the nearest drawn road (`drawnNear`), so chunkgen looks for camps up to
   390 off (`builtNear(…, 390)`).
+- **Shapes of the others** (shrines, barrows, warrens; nobody lives in them yet): `lairLayout` → `shapeLayout`: a
+  shrine's ring of `KIND.STONE` (a standing stone: its height in the record's wall field) round a `KIND.ALTAR`; a
+  barrow's `KIND.BARROW` (a long mound over the ground as it lies, built on a grid with `height()` under it, its stone
+  front toward the downhill side); a warren's `KIND.HOLE`s along the slope with `smoke` points. `builtNear` lists all
+  of them (further than 16 off, camps only).
 - **Far sights:** `render/people.ts lairSights` gives each live camp's fire and its smoke puffs (`smokeSprite`) up to
-  `SIGHTS.REACH`; both renderers draw them with their own fires and billboards.
+  `SIGHTS.REACH`, and a thread of smoke from a warren's `smoke` points (`SIGHTS.THIN`); both renderers draw them with
+  their own fires and billboards.
 - **People and knowledge:** `game/lairlife.ts` wakes a lair within `LIFE.WAKE` (its members as creatures with a
   `home`, resting) and sends them home past `LIFE.SLEEP`; counts them down on `creatureEvents` and clears the lair
   (`game/lore.ts`, saved) at zero. `game/combat.ts` has the creature kinds (`KINDS`: wolf, bandit), the 'rest' and
   'home' states and the leash. `game/lore.ts` keeps rumours and finds; `ui/lairs.ts` draws the marks (map overlay in
   render/overlays.ts, the atlas in ui/atlas.ts) and the lair layer's switch and info.
+
+## High points (showcase only, behind `__ADVENTURE__`)
+
+- **Placement** (`world/lookouts.ts`, pure, both threads): like the lairs: cells of `LOOKOUT.CELL`, `TRIES` spots each
+  walked uphill to a crest (`crest`), scored per kind by `RULES` (the crest's rise over a ring of `LOOKOUT.RING`, and
+  the lairs' `spot` facts: roads, anchors, capital), the best above `MIN` takes the cell; `lookoutAt` gives way to a
+  stronger one within `APART` and to any lair within `LAIR`. `lookoutsNear`, `lookoutsSoFar`. `over` = the rise plus
+  a tower's height (`LOOKOUT.eye`, from world/chunk.ts `STAND`). `tools/lairs-proto.ts` pictures them with the lairs.
+- **Built:** `lookoutLayout(o)` (cached; nothing on a wet spot or within 9 of a drawn road): `KIND.WATCH` (door toward
+  the nearest road), `KIND.RUIN`, `KIND.CAIRN`, with a clearing and worn ground. world/chunkgen.ts stamps them with
+  the lairs (`lookoutsBuilt` joins `builtNear`): the watchtower's walkway walkable inside a square's width of parapet
+  (so you can't step off), the ruin's broken floor inside walls as high as `ruinWall` (shared with the model). Models:
+  render/cpu/forts.js (watchtower: the keep's `battlement`; ruin: `broken` wall textures cut along `ruinWall`, a plank
+  floor with gaps, fallen stones), render/cpu/models.js `buildLairKind` (cairn).
+- **Play** (`game/lookouts.ts`): `lookoutAct` (climb a tower from within `LOOK.REACH` of its wall; climb down from its
+  top to its door), shown and done by the use button (ui/loot.ts, R or X, when nothing's to search); `tickLookouts`
+  (from main.ts's adventure frame): at a tower's top or within `LOOK.CAIRN` of a cairn, once per arrival, `lookOut`
+  (game/lore.ts: a pending rumour with its own words) over `LOOK.SIGHT + over × LOOK.PER + scoutReach()`, and the
+  first time XP and `lore().looked` (saved), which ui/lairs.ts marks on the map.
 
 ## People
 

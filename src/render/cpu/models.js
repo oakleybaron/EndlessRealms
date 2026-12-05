@@ -111,8 +111,8 @@ export function buildHouse(B){
   if(kind>=5&&kind<=7)return buildPlayerKind(B,rs);
   if(kind===8||kind===9)return buildTownKind(B,rs);
   if(kind===10||kind===11)return buildBridge(B,kind===11);
-  if(kind>=12&&kind<=15)return buildFort(B); // a city's walls, towers, gatehouses and keep
-  if(kind>=16&&kind<=19)return buildLairKind(B); // what lairs are made of (world/lairs.ts)
+  if(kind>=12&&kind<=15||kind===20||kind===21)return buildFort(B); // a city's walls, towers, gatehouses and keep; a watchtower, a ruined tower
+  if(kind>=16)return buildLairKind(B); // what lairs are made of (world/lairs.ts), and a hilltop's cairn
   const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
   const faces=[],R=mulberry32(id),shutter=player?0x3a5a9a:[0x4c6b4a,0x5a6f8c,0x8c4a3a,0x6e5a3a][(R()*4)|0];
   const face=(pts,uv,tex,n)=>faces.push({pts:pts.map((p,i)=>[p[0],p[1],p[2],uv[i][0],uv[i][1]]),tex:litTex(tex,faceLight(n[0],n[1],n[2])),n});
@@ -305,9 +305,19 @@ function buildBridge(B,pier){
 
 // ── lairs (world/lairs.ts): a tent (16: an A-frame of patched canvas to the ground, its ridge along U, the open end
 // at +U with a dark doorway), a wolf den (17: a heap of boulders with a dark hollow facing +V), a wrecked cart (18:
-// a plank bed on its side, a wheel off, the shaft broken) and a fire pit (19: a ring of stones, ash, crossed logs)
+// a plank bed on its side, a wheel off, the shaft broken), a fire pit (19: a ring of stones, ash, crossed logs); a
+// hilltop's cairn (22: a heap of stones, world/lookouts.ts); a shrine's standing stone (23: leaning a little, as tall
+// as the record's wall field) and its altar (24: a slab on two blocks, stained); a barrow (25: a long grassy mound on
+// the ground as it lies, a row of great stones across its end at +U with a dark door in them); a warren's hole (26:
+// a grassy hump dug out at its front toward +U, the burrow dark in the earth face, the dug earth spilled in front)
 const ROCKT=rgbTex(8,8,(x,y)=>(x+y*3)%7===0?0x5e5a52:(x*7+y)%9===0?0x8e8a80:0x76726a),HOLLOW=rgbTex(4,4,()=>0x14100c),ASHT=rgbTex(8,8,(x,y)=>(x*7+y*3)%4===0?0x5a4a3c:0x3a3430);
 const PLANKT=rgbTex(12,6,(x,y)=>y===5?0x4e3520:(x%6===0?0x5a3e24:mix(0x8a6644,0x7a5636,h32(x>>2,y,63)))),WHEEL=rgbTex(6,6,(x,y)=>{const d=Math.hypot(x-2.5,y-2.5);return d>2.9?-1:d>2.1||Math.abs(x-y)<.8||Math.abs(x+y-5)<.8?0x4e3520:-1;});
+/** weathered stone for standing stones, cairns and barrows: the stone's colour, darker cracks, lichen */
+const MEGA=(c,seed)=>rgbTex(8,12,(x,y)=>{const q=h32(x>>1,y>>1,seed+71);return q<.08?mix(c,0xc8c060,.45):h32(x,y,seed+72)<.07?mix(c,0,.35):mix(c,q>.5?0xffffff:0,.08);});
+const STAIN=rgbTex(8,8,(x,y)=>Math.hypot(x-3.5,y-3.5)<2.6+h32(x,y,73)?0x4a2a24:0x8e8b82),EARTH=rgbTex(8,8,(x,y)=>h32(x,y,74)<.3?0x4e3e2c:0x5e4a34);
+const TURF=seed=>rgbTex(8,8,(x,y)=>{const q=h32(x,y,seed+75);return q<.15?0x4a6a30:q<.6?0x5e7a3a:0x6e8a44;});
+/** a burrow's earth face: dug earth, the dark hole low in the middle (an arch) */
+const BURROW=rgbTex(16,10,(x,y)=>{const d=Math.hypot((x-7.5)/4.2,(y-10)/6.4);return d<1?(d>.86?0x2a2018:0x100c0a):h32(x,y,76)<.3?0x4e3e2c:0x5e4a34;});
 function buildLairKind(B){
   const[x,y,a,b,rot,roof,wall,h,kind,flags,id]=B,faces=[],R=mulberry32(id),seed=id&65535;
   const U=[Math.cos(rot),Math.sin(rot)],V=[-Math.sin(rot),Math.cos(rot)],Pt=(lu,lv,z)=>[x+lu*U[0]+lv*V[0],y+lu*U[1]+lv*V[1],z];
@@ -341,6 +351,46 @@ function buildLairKind(B){
     const r=.55,cu=a*.9,cv0=b+1.4;face([Pt(cu-r,cv0-r,h+.04),Pt(cu+r,cv0-r,h+.04),Pt(cu+r,cv0+r,h+.04),Pt(cu-r,cv0+r,h+.04)],[[0,0],[6,0],[6,6],[0,6]],WHEEL,[0,0,1],1);
     box(a*.35-.05,b,a*.35+.05,b+.1,h,zb,POST,POST); // the near corner propped on a stub (its wheel gone)
     beam(face,Pt(a,0,zb+.05),Pt(a+1.5,.5,h+.05),.06,POST);return faces;}
+  if(kind===22){ // cairn: a rough cone of stones of every size heaped on the crest, a long one standing at the top
+    const t=MEGA(roof,seed),H=1.35;
+    for(let i=0;i<22;i++){const r=a*Math.sqrt(R()),g=R()*Math.PI*2,cu=Math.cos(g)*r,cv=Math.sin(g)*r,s=.14+R()*.2*(1-r/a*.5),z=h+H*(1-r/a)-s;
+      box(cu-s,cv-s*.8,cu+s,cv+s*.8,Math.max(h-.1,z-s),z+s*.9,t,t);}
+    box(-.11,-.09,.11,.09,h+H-.3,h+H+.45,t,t);
+    return faces;}
+  if(kind===23){ // standing stone: a slab narrowing to its top, leaning a little
+    const tall=wall,lu=(R()-.5)*.35,lv=(R()-.5)*.25,t=MEGA(roof,seed),bot=[[-a,-b],[a,-b],[a,b],[-a,b]],top=bot.map(([u,v])=>[u*.72+lu,v*.8+lv]);
+    for(let i=0;i<4;i++){const j=(i+1)&3,A=bot[i],B2=bot[j],du=B2[0]-A[0],dv=B2[1]-A[1],L=Math.hypot(du,dv);
+      face([Pt(top[i][0],top[i][1],h+tall),Pt(top[j][0],top[j][1],h+tall),Pt(B2[0],B2[1],h-.2),Pt(A[0],A[1],h-.2)],[[0,0],[t.w,0],[t.w,t.h],[0,t.h]],t,N(dv/L,-du/L,.12));}
+    face([Pt(top[0][0],top[0][1],h+tall),Pt(top[1][0],top[1][1],h+tall+.08),Pt(top[2][0],top[2][1],h+tall+.08),Pt(top[3][0],top[3][1],h+tall)],[[0,0],[4,0],[4,4],[0,4]],MEGA(roof,seed+1),[0,0,1]);
+    return faces;}
+  if(kind===24){ // altar: a slab on two blocks, dark with old stains on top
+    const t=MEGA(roof,seed);box(-a+.15,-b+.1,-a+.5,b-.1,h-.1,h+.6,t,t);box(a-.5,-b+.1,a-.15,b-.1,h-.1,h+.6,t,t);
+    box(-a,-b,a,b,h+.6,h+.85,t,STAIN);return faces;}
+  /** a mound on a grid over the ground as it lies (a: half its length along U, b: half its width, H: its height),
+   *  cut off at u = cut·a by an upright face (`end`, textured across its whole width) */
+  const mound=(H,cut,NU,NV,turf,end)=>{const bump=(u,v)=>{const d2=(u/a)**2+(v/b)**2;return d2>=1?0:H*Math.pow(1-d2,.6);},gz=(u,v)=>{const p=Pt(u,v,0);return height(p[0],p[1]);};
+    const uu=i=>-a+(a+cut*a)*i/NU,vv=j=>-b+2*b*j/NV;
+    for(let i=0;i<NU;i++)for(let j=0;j<NV;j++){const q=[[uu(i),vv(j)],[uu(i+1),vv(j)],[uu(i+1),vv(j+1)],[uu(i),vv(j+1)]];if(q.every(([u,v])=>bump(u,v)<=0))continue;
+      const p=q.map(([u,v])=>Pt(u,v,gz(u,v)+bump(u,v)-.05)),e1=[p[2][0]-p[0][0],p[2][1]-p[0][1],p[2][2]-p[0][2]],e2=[p[3][0]-p[1][0],p[3][1]-p[1][1],p[3][2]-p[1][2]];
+      let n=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];const nl=Math.hypot(...n)||1;n=n.map(c=>c/nl);if(n[2]<0)n=n.map(c=>-c);
+      face(p,[[0,turf.h],[turf.w,turf.h],[turf.w,0],[0,0]],turf,n,1);}
+    const ue=cut*a,Ht=bump(ue,0)+.1,tx=v=>(v+b)/(2*b)*end.w,ty=z=>(1-z/Ht)*end.h;
+    for(let j=0;j<NV;j++){const v0=vv(j),v1=vv(j+1),z0=bump(ue,v0),z1=bump(ue,v1);if(z0<=0&&z1<=0)continue;
+      face([Pt(ue,v0,gz(ue,v0)+z0),Pt(ue,v1,gz(ue,v1)+z1),Pt(ue,v1,gz(ue,v1)-.1),Pt(ue,v0,gz(ue,v0)-.1)],[[tx(v0),ty(z0)],[tx(v1),ty(z1)],[tx(v1),end.h],[tx(v0),end.h]],end,N(1,0,0));}
+    return gz;};
+  if(kind===25){ // barrow: a long mound cut off at .8a by a row of great stones, a dark door between the middle two
+    const gz=mound(2.4,.8,9,6,TURF(seed),TURF(seed+1)),ue=.8*a,st=MEGA(0x8e8b82,seed),ns=6,w=2*b*.62/ns;
+    for(let k=0;k<ns;k++){const v0=-b*.62+k*w,v1=v0+w*.9,door=k===ns/2-1||k===ns/2;if(door)continue;const z=gz(ue+.3,(v0+v1)/2);
+      box(ue+.05,v0,ue+.55,v1,z-.2,z+1.3+R()*.5,st,st);}
+    const zd=gz(ue+.2,0);box(ue+.05,-w*1.05,ue+.55,w*1.05,zd+1.45,zd+1.85,st,st); // the lintel over the door
+    face([Pt(ue+.06,-w,zd+1.45),Pt(ue+.06,w,zd+1.45),Pt(ue+.06,w,zd-.05),Pt(ue+.06,-w,zd-.05)],[[0,0],[4,0],[4,4],[0,4]],HOLLOW,N(1,0,0));
+    return faces;}
+  if(kind===26){ // a warren's hole: a grassy hump dug out at its front, the dark burrow in the earth face, a stone
+    // either side of it, the dug earth spilled down the slope in front
+    const gz=mound(.95,.3,5,5,TURF(seed),BURROW),ue=.3*a,t=MEGA(roof,seed);
+    for(const sv of[-1,1]){const v=sv*.62,z=gz(ue+.2,v);box(ue-.05,v-.2,ue+.35,v+.2,z-.1,z+.55+R()*.2,t,t);}
+    const z=gz(ue+.8,0);box(ue+.1,-.55,ue+1.5,.55,z-.2,z+.08,EARTH,EARTH);
+    return faces;}
   // fire pit
   for(let i=0;i<9;i++){const g=i/9*Math.PI*2,su=Math.cos(g)*a*.85,sv=Math.sin(g)*a*.85;box(su-.13,sv-.13,su+.13,sv+.13,h-.05,h+.2,STONEB,STONEB);}
   face([Pt(-a*.6,-a*.6,h+.03),Pt(a*.6,-a*.6,h+.03),Pt(a*.6,a*.6,h+.03),Pt(-a*.6,a*.6,h+.03)],[[0,0],[8,0],[8,8],[0,8]],ASHT,[0,0,1]);

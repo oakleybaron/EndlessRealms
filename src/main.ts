@@ -57,9 +57,11 @@ import {renderFPVGL,bldStats} from './render/gl/fpvgl';
 import {W,H} from './render/cpu/display';
 import {updateCombat,spawnPack,creatures,fight} from './game/combat';
 import {tickLairs} from './game/lairlife';
+import {tickLookouts} from './game/lookouts';
 import {hero} from './game/hero';
 import {containers,rolled,addContainer} from './game/loot';
 import {lairsNear,lairLayout} from './world/lairs';
+import {lookoutsNear,lookoutLayout} from './world/lookouts';
 import {lore} from './game/lore';
 import {initHeroUI,heroTick} from './ui/hero';
 import {initLairUI} from './ui/lairs';
@@ -151,7 +153,7 @@ function adventureFrame(dt:number,fixed:boolean){
   const held=feel.stop>0;tickFx(dt);if(!held)updateFPV(dt);
   if(fixed){updateCombat(dt,clock.time);feel.alpha=1;}
   else if(!held){fightAcc=Math.min(fightAcc+dt,.1);while(fightAcc>=FIGHT_STEP){fightAcc-=FIGHT_STEP;updateCombat(FIGHT_STEP,clock.time);}feel.alpha=fightAcc/FIGHT_STEP;}
-  tickLairs(clock.time);
+  tickLairs(clock.time);tickLookouts();
 }
 /** three quality tiers, chosen as you play (adventure build): high, medium, low: the internal resolution and how many
  *  sparks a hit throws. Down a tier after 3 s over the frame budget, up after 12 s well under it */
@@ -207,7 +209,7 @@ async function boot(){
     step(dt:number){clock.time+=dt;keepInLap();if(__ADVENTURE__)adventureFrame(dt,true);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);},
     get quality(){return{tier,...TIERS[tier]};},get sound(){return soundState();},feel,
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
-    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,get lore(){return lore();}},gen:genChunk,height,
+    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();}},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */

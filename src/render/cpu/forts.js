@@ -1,11 +1,14 @@
 // render/cpu/forts.js — CPU renderer (the GL one draws the same faces) — a walled city's stonework (world/city.ts,
 // world/chunk.ts KIND): a piece of wall that steps with the ground, with a walkway behind a crenellated parapet; a
 // round tower with a conical roof; a gatehouse of two towers over an arched passage the road runs through; and the
-// keep, a tall square tower with turrets at its corners. Pre-lit textured faces, like the houses (models.js).
+// keep, a tall square tower with turrets at its corners; and the high points' towers (world/lookouts.ts): a watchtower
+// (a square tower, its walkway behind a parapet) and a ruined one (its walls broken to ragged tops round a broken
+// floor, fallen stones at its foot). Pre-lit textured faces, like the houses (models.js).
 import {abgr,lightRGB,mix} from '../../core/color';
 import {h32} from '../../core/noise';
 import {height} from '../../world/terrain';
-import {FORT} from '../../world/chunk';
+import {FORT,STAND} from '../../world/chunk';
+import {ruinWall} from '../../world/lookouts';
 import {faceLight} from './models'; // (models.js imports this file too; faceLight is only called when a model is built)
 
 const TX=12;
@@ -24,7 +27,16 @@ function stone(w,h,seed,cren=0,slits=0){
 const flags=(w,h)=>tex(w,h,(x,y)=>((x%10)===0||(y%10)===0)?0x76736b:mix(0x9a978e,0x8a877f,h32(x/10|0,y/10|0,7)));
 const roofT=(w,h,col,seed)=>tex(w,h,(x,y)=>{const row=Math.floor(y/3),off=(row&1)*2;return y%3===2?mix(col,0x1b2346,.35):((x+off)%4===0)?mix(col,0x1b2346,.18):mix(col,h32(((x+off)/4)|0,row+seed,15)>.5?0xffffff:0,.08);});
 
-/** faces of building record B (x, y, a, b, rot, roof, wall, h, kind, flags, id) of kind 12–15 */
+/** a ruined wall's stone: coursed like the rest, weathered darker toward the ground, cut off above `top(x)` (texels
+ *  from the bottom) where the wall has fallen */
+function broken(w,h,seed,top){
+  return tex(w,h,(x,y)=>{const up=h-1-y,t=top(x);if(up>t)return-1;
+    const row=Math.floor(y/4),bw=9,off=(row&1)*4,bx=Math.floor((x+off)/bw);
+    let c=((y&3)===3||((x+off)%bw)===0)?0x5f5c56:mix(0x948f84,h32(bx,row+seed,4)>.5?0xa6a194:0x7e7a70,.5);
+    if(up>t-2)c=mix(c,0xc4bfb2,.35); // the broken edge, lighter where it's fresh
+    if(h32(x>>1,y>>1,seed+9)<.06)c=mix(c,0x6a7a3a,.5); // moss
+    return c;});}
+/** faces of building record B (x, y, a, b, rot, roof, wall, h, kind, flags, id) of kind 12–15, 20 and 21 */
 export function buildFort(B){
   const[x,y,a,b,rot,roof,,h,kind,,id]=B,faces=[],U=[Math.cos(rot),Math.sin(rot)],V=[-U[1],U[0]],seed=id&65535;
   const P=(u,v,z)=>[x+u*U[0]+v*V[0],y+u*U[1]+v*V[1],z],LIT=new Map();
@@ -67,6 +79,27 @@ export function buildFort(B){
     for(const su of[1,-1])face([P(su*a,-su*pv,zb+FORT.PARAPET),P(su*a,su*pv,zb+FORT.PARAPET),P(su*a,su*pv,za),P(su*a,-su*pv,za)],[[0,0],[front.w,0],[front.w,front.h],[0,front.h]],front,N(su,0),1);
     face([P(-a,-pv,zb),P(a,-pv,zb),P(a,pv,zb),P(-a,pv,zb)],[[0,0],[2*a*TX,0],[2*a*TX,2*pv*TX],[0,2*pv*TX]],flags(2*a*TX,2*pv*TX),[0,0,1]);
     face([P(-a,pv,za),P(a,pv,za),P(a,-pv,za),P(-a,-pv,za)],[[0,0],[2*a*TX,0],[2*a*TX,2*pv*TX],[0,2*pv*TX]],tex(2*a*TX,2*pv*TX,(px,py)=>py%6===5?0x2e2016:mix(0x4a3424,0x3e2b1d,h32(px>>3,py,21))),[0,0,-1]); // the passage's timber ceiling
+    return faces;}
+  if(kind===20){ // a watchtower: a square tower, walkway and parapet on top (you climb it: game/lookouts.ts), its door toward +U
+    const z0=h-1,zt=h+STAND.WATCH;battlement(-a,a,-b,b,z0,zt,1);
+    const dw=1.2,door=tex(dw*TX,2.2*TX,(px,py)=>{const d=Math.hypot(px-dw*TX/2,py-dw*TX/2);return py<dw*TX/2&&d>dw*TX/2?-1:((px%3)===0?0x3a2616:0x5a3920);});
+    face([P(a+.03,-dw/2,h+2.2),P(a+.03,dw/2,h+2.2),P(a+.03,dw/2,h),P(a+.03,-dw/2,h)],[[0,0],[door.w,0],[door.w,door.h],[0,door.h]],door,N(1,0));
+    return faces;}
+  if(kind===21){ // a ruined tower: four walls broken to ragged tops (world/lookouts.ts ruinWall), a broken floor inside
+    // at STAND.RUIN, a dark doorway toward +U, and fallen stones round its foot
+    const z0=h-1,TH=Math.ceil((STAND.RUIN_WALL+2)*TX),T=.5,corner=[[a,-b],[a,b],[-a,b],[-a,-b]];
+    for(let k=0;k<4;k++){const A=corner[k],B2=corner[(k+1)&3],L=Math.hypot(B2[0]-A[0],B2[1]-A[1]),W=Math.round(L*TX);
+      const t=broken(W,TH,seed+k*5,px=>(ruinWall(x,y,k,(px+.5)/W)+1)*TX),n=[(B2[1]-A[1])/L,-(B2[0]-A[0])/L],zt=z0+TH/TX;
+      // the outer face, and the inner one a wall's thickness in (both sides show through the gaps)
+      face([P(A[0],A[1],zt),P(B2[0],B2[1],zt),P(B2[0],B2[1],z0),P(A[0],A[1],z0)],[[0,0],[W,0],[W,TH],[0,TH]],t,N(n[0],n[1]),1);
+      const ia=[A[0]-Math.sign(A[0])*T,A[1]-Math.sign(A[1])*T],ib=[B2[0]-Math.sign(B2[0])*T,B2[1]-Math.sign(B2[1])*T];
+      face([P(ib[0],ib[1],zt),P(ia[0],ia[1],zt),P(ia[0],ia[1],z0),P(ib[0],ib[1],z0)],[[W,0],[0,0],[0,TH],[W,TH]],t,N(-n[0],-n[1]),1);}
+    const zf=h+STAND.RUIN,fl=tex(2*(a-T)*TX,2*(b-T)*TX,(px,py)=>h32(px>>2,py>>2,seed+3)<.12?-1:(py%6===5?0x3e2b1d:mix(0x6a5a46,0x7e6a52,h32(px>>3,py,seed)))); // planks, a few gone
+    face([P(-a+T,-b+T,zf),P(a-T,-b+T,zf),P(a-T,b-T,zf),P(-a+T,b-T,zf)],[[0,0],[fl.w,0],[fl.w,fl.h],[0,fl.h]],fl,[0,0,1],1);
+    const dw=1.1,dark=tex(4,4,()=>0x1a1612);face([P(a+.03,-dw/2,h+2),P(a+.03,dw/2,h+2),P(a+.03,dw/2,h),P(a+.03,-dw/2,h)],[[0,0],[4,0],[4,4],[0,4]],dark,N(1,0));
+    const rub=stone(TX,TX,seed+7);
+    for(let i=0;i<9;i++){const g=h32(id,i,661)*Math.PI*2,d=Math.max(a,b)+.4+h32(id,i,662)*2.2,s=.25+h32(id,i,663)*.35,cu=Math.cos(g)*d,cv=Math.sin(g)*d,gz=height(...P(cu,cv,0).slice(0,2));
+      box(cu-s,cu+s,cv-s*.8,cv+s*.8,gz-.2,gz+s*1.2,rub,rub);}
     return faces;}
   // the keep: a square tower, walkway and parapet on top, a taller turret at each corner, the door toward +U
   const z0=h-1,zt=h+FORT.KEEP,T=1.7;battlement(-a,a,-b,b,z0,zt,3);
