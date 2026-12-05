@@ -356,7 +356,7 @@ export function lootTwice(kind: 'pack' | 'bundle' | 'chest'): Spr {
   P.push(face(10.4, 7.5, 13.6, 11, BRASS_R, 4)); pix.push([12, 9, 0x2a2014]);
   return rig(24, 18, P, pix);
 }
-export function propTwice(kind: 'bones' | 'skull' | 'carcass' | 'log' | 'barrel' | 'crate' | 'remains'): Spr {
+export function propTwice(kind: 'bones' | 'skull' | 'carcass' | 'log' | 'barrel' | 'crate' | 'remains' | 'board'): Spr {
   const P: Part[] = [], pix: [number, number, number][] = [];
   const bone = (ax: number, ay: number, bx: number, by: number, z: number) => { P.push(cap(ax, ay, bx, by, .9, .9, BONE_R, z)); P.push(ell(ax, ay, 1.4, 1.2, BONE_R, z + .1)); P.push(ell(bx, by, 1.4, 1.2, BONE_R, z + .1)); };
   if (kind === 'bones') { bone(1.6, 1.6, 13.6, 3, 1); bone(4, 4.4, 10, 4.2, 2); return rig(16, 6, P); }
@@ -367,6 +367,11 @@ export function propTwice(kind: 'bones' | 'skull' | 'carcass' | 'log' | 'barrel'
     for (const x of [7, 11, 19, 23]) P.push(cap(x, 9.6, x + .8, 11.4, 1, .8, r5(0x5e4430), 0.4)); return rig(32, 12, P); }
   if (kind === 'log') { P.push(cap(2.5, 3, 16.5, 3, 2.6, 2.6, BARK_R, 1, { over: (x, _y, n) => n[1] < -.6 ? r5(0x8a6440) : Math.floor(x * 1.3) % 5 === 0 ? r5(0x4e3420) : undefined })); P.push(ell(17.6, 3, 1.5, 2.6, GRAIN_R, 2, { soft: .3 })); pix.push([17, 3, 0x8a6440], [18, 2, 0x8a6440]); return rig(20, 6, P, pix); }
   if (kind === 'barrel') { P.push(cap(5, 3, 5, 11.5, 4.2, 4.2, PLANK_R, 1, { over: (_x, y) => y > 3 && y < 4.4 || y > 10 && y < 11.4 ? BAND_R : undefined })); P.push(ell(5, 2.4, 3.9, 1.6, r5(0x8a6644), 2, { soft: .2 })); return rig(10, 14, P); }
+  if (kind === 'board') { // a notice board: two posts, a planked board under a little roof, notices pinned on it
+    const paper = (x: number, y: number) => (x > 4 && x < 9 && y > 5 && y < 10) || (x > 10 && x < 15.5 && y > 4.5 && y < 8.5) || (x > 9.5 && x < 13 && y > 9.5 && y < 13.5) || (x > 14.5 && x < 17 && y > 10 && y < 13);
+    P.push(cap(4, 12, 4, 23.4, 1.1, 1.1, r5(0x5e4430), 1)); P.push(cap(16, 12, 16, 23.4, 1.1, 1.1, r5(0x5e4430), 1));
+    P.push(face(1.5, 3, 18.5, 15, r5(0x8a6644), 2, [0, 0, 1], { over: (x, y) => paper(x, y) ? r5(0xe8dcc0) : x < 2.6 || x > 17.4 || y > 13.9 || Math.floor(y) % 4 === 0 ? r5(0x5a3e24) : undefined }));
+    P.push(face(0, .5, 20, 3.2, r5(0x4a3a2c), 3, [0, -.6, .8])); pix.push([6, 7, 0x6a5a48], [12, 6, 0x6a5a48], [11, 11, 0x6a5a48]); return rig(20, 24, P, pix); }
   if (kind === 'crate') { P.push(face(1, 1, 11, 11, r5(0x8a6644), 1, [0, 0, 1], { over: (x, y) => x < 2.4 || x > 9.6 || y < 2.4 || y > 9.6 || Math.abs(x - y) < 1 ? r5(0x5a3e24) : undefined })); return rig(12, 12, P); }
   bone(2, 7, 15, 8, 1); bone(4, 3, 11, 5.6, 2); bone(9, 2, 16, 4, 1.5); P.push(ell(6, 6, 3, 2.4, BONE_R, 3)); pix.push([5, 6, 0x2a2622], [7, 6, 0x2a2622]); // a heap of bones and a skull
   return rig(18, 10, P, pix);

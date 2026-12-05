@@ -759,6 +759,28 @@ game/journey.ts JOURNEY), to be tuned in play.
     toward violet and the sky's top bruises; corrupt, the edges of your sight darken; a sorcerer's darkness pulses.
     Sounds for each (a roar and a dark boom, a low drone, a slow swell).
 
+## Decisions: places to talk (2026-12-04, night; the director)
+- **Interactions move out of the one town menu into places.** Each service is someone standing somewhere: a merchant
+  of one trade behind each stall on the square (butcher, baker, clothier, tanner, pedlar; a jeweller in a city), the
+  smith at the smithy's door, the innkeeper at the inn's door with the notice board on the wall beside it, the
+  stablemaster and the carter out in front of the inn (a coaching inn), the ferryman at the pier, the priest at the
+  church door. Keepers keep hours (the innkeeper always). The use button talks to whoever's nearest in front of you.
+- **People sell when you talk to them** (the director): in a farm, a hamlet or a village anyone out and about sells
+  what their household has, finds you a bed and shows you what work is going; in a town or a city they chat and send
+  you to the stalls.
+- **Merchants trade only their own goods** (the director: like Skyrim): each sells its trade's goods and buys only
+  goods of its trade; the pedlar buys anything, for less.
+- **Dialogue is data:** one script a role, written as plain text (src/talk/folk.talk; I write them, the director edits),
+  used by everyone in that role with their own name, face and voice. Lines and choices can ask about the moment (first
+  meeting, the hour, the weather, standing, corruption, what they saw you do) and fill in words (names, the place, a
+  rumour of a lair near: telling it puts it on your map). Choices go on in the talk or do something (trade, notices,
+  a bed, the stable, carts, ships). Corrupt enough, they won't deal with you, and say so.
+- **Portraits** are grown from the same look as the figure in the street, dressed by trade, in three moods (friendly,
+  wary, afraid: from your corruption and what they've seen), the mouth moving as they speak, a blink.
+- **Voices:** babble in the manner of Animal Crossing's "Animalese": a blip a syllable shaped like its vowel, pitch and
+  speed from the speaker; the same line always sounds the same. No sound files.
+- Later: named people with their own scripts (guild masters, patrons), going inside, travellers on the road who talk.
+
 ## Open questions
 
 - References for settlements: Watabou's generators (Medieval Fantasy City Generator, Village Generator) for wards,

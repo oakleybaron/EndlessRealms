@@ -26,6 +26,17 @@ export interface ItemDef {
   /** a relic (game/sorcery.ts): the power it gives whoever carries it, and the corruption it feeds a game hour */
   power?: string; hunger?: number;
 }
+/** what kind of goods a thing is, for who'll buy it (game/market.ts TRADES): arms (weapons, shields), armour (iron),
+ *  clothes, leather (bags and belts), jewels, meat, bread, hides; anything not listed is no merchant's trade but a
+ *  pedlar's */
+export type Goods = 'arms' | 'armour' | 'clothes' | 'leather' | 'jewels' | 'meat' | 'bread' | 'hides';
+export const GOODS: Record<Goods, string[]> = {
+  arms: ['arming-sword', 'hatchet', 'falchion', 'round-shield', 'buckler'], armour: ['iron-helm', 'mail-shirt'],
+  clothes: ['leather-cap', 'padded-jack', 'leather-gloves', 'boots', 'riding-boots', 'travelling-cloak', 'greywolf-cloak'], leather: ['leather-belt', 'satchel', 'rucksack'],
+  jewels: ['copper-ring', 'silver-pendant', 'hollins-ring', 'saints-knot'], meat: ['wolf-meat', 'salt-pork'], bread: ['bread', 'honey-cake'], hides: ['wolf-pelt', 'wolf-fang'] };
+const GOODS_OF = new Map<string, Goods>(); for (const [g, ids] of Object.entries(GOODS)) for (const id of ids) GOODS_OF.set(id, g as Goods);
+/** the goods a thing counts as, if any */
+export const goodsOf = (id: string): Goods | undefined => GOODS_OF.get(id);
 export const ITEMS: Record<string, ItemDef> = {
   // weapons and shields
   'arming-sword': { name: 'Arming sword', icon: 'sword', wear: 'weapon', weight: 1.4, value: 30, damage: 13, graded: true },
@@ -56,6 +67,8 @@ export const ITEMS: Record<string, ItemDef> = {
   'wolf-fang': { name: 'Wolf fang', icon: 'fang', weight: .05, value: 2, stack: 30 },
   'wolf-meat': { name: 'Wolf meat', icon: 'meat', weight: 1, value: 1, stack: 10, heal: 8, note: 'Tough, but it fills you.' },
   'bread': { name: 'Bread', icon: 'bread', weight: .3, value: 1, stack: 10, heal: 12 },
+  'salt-pork': { name: 'Salt pork', icon: 'meat', weight: .6, value: 2, stack: 10, heal: 14, note: 'Keeps for weeks on the road.' },
+  'honey-cake': { name: 'Honey cake', icon: 'bread', weight: .2, value: 3, stack: 10, heal: 20 },
   // relics (game/sorcery.ts): found in ruins and barrows; no merchant will touch them
   'ember-brand': { name: 'The ember brand', icon: 'charm', weight: .4, value: 0, named: true, power: 'bolt', hunger: .35, note: 'A black iron brand, warm in the hand. It wants to be used.' },
   'far-eye-stone': { name: 'The far-eye stone', icon: 'pendant', weight: .1, value: 0, named: true, power: 'sight', hunger: .25, note: 'A milky stone with a hole worn through it. Look through it and the hills come near.' },

@@ -13,3 +13,12 @@ export function placeName(id: number, tier: string): string {
   const a = FIRST[Math.floor(h32(id, 1, 701) * FIRST.length)], ends = LAST[tier] ?? LAST.village, b = ends[Math.floor(h32(id, 2, 701) * ends.length)];
   return a.toLowerCase().endsWith(b[0]) ? a + b.slice(1) : a + b;
 }
+
+// ── people's names: a given name from the person's id (women's and men's from the old country), and what folk call
+// them by (their trade, or where they're from)
+const WOMEN = ['Hild', 'Edda', 'Aldith', 'Wynn', 'Gytha', 'Sigrid', 'Elfled', 'Maud', 'Agnes', 'Isolde', 'Brun', 'Osgyth', 'Tilda', 'Ragna', 'Eda', 'Goda',
+  'Leofrun', 'Mildred', 'Ebba', 'Sunniva', 'Alys', 'Joan', 'Wenna', 'Ysolt'];
+const MEN = ['Osric', 'Wulf', 'Bram', 'Cuthbert', 'Eadric', 'Godwin', 'Hereward', 'Leof', 'Orm', 'Toki', 'Ulf', 'Aldred', 'Botulf', 'Cenric', 'Dunstan', 'Edwy',
+  'Grim', 'Hamo', 'Ivo', 'Ketil', 'Odo', 'Ranulf', 'Siward', 'Thurstan', 'Walter', 'Alwin'];
+/** a person's given name (woman: from the women's names) */
+export function personName(id: number, woman: boolean): string { const L = woman ? WOMEN : MEN; return L[Math.floor(h32(id, 3, 709) * L.length)]; }

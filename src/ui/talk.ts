@@ -1,0 +1,80 @@
+// ui/talk.ts — talking to someone (game/folk.ts who, game/talk.ts what they say): a window at the bottom with their
+// portrait (render/cpu/portrait.ts: their mood; the mouth moves as they speak, they blink), their name and trade, the
+// line typed out in their voice (audio/voice.ts: a blip a syllable; a tap shows the rest at once), and your choices
+// (tap, keys 1–9, a controller's D-pad and A: input/padmenu.ts). A choice goes on in the talk, or opens their counter
+// (ui/market.ts: Back returns here), or is done here (a bed). The notice board opens straight to its notices. It
+// closes when you walk off or say goodbye.
+import { talkHooks, talking, ROLES, offers } from '../game/folk';
+import type { Folk, Board } from '../game/folk';
+import { ctxOf, say, meet } from '../game/talk';
+import type { Ctx, Said } from '../game/talk';
+import { sleepAtInn } from '../game/rest';
+import { portrait } from '../render/cpu/portrait';
+import { voiceOf, syllable, syllableAt } from '../audio/voice';
+import type { Voice } from '../audio/voice';
+import { openCounter, close as closeCounter, marketOpen } from './market';
+import type { Tab } from './market';
+import { dX } from '../world/shape';
+import { P } from '../game/player';
+import { app } from '../app/state';
+
+export const TALK_CSS = `
+#talkWin{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:min(var(--win),calc(100vw - 16px));z-index:24;background:#1f2c38f4;color:var(--ink);padding:10px;display:flex;gap:10px;box-shadow:inset 0 0 0 2px var(--ink),4px 4px 0 #0007;font-size:var(--winfont,14px)}
+#talkWin[hidden],body:not(.fpv) #talkWin{display:none}#talkWin canvas{width:calc(var(--cell,44px) * 2.2);height:calc(var(--cell,44px) * 2.2);image-rendering:pixelated;flex:none;background:#2c3c4a;box-shadow:inset 0 0 0 2px #f1ece040}
+#talkWin .body{flex:1;min-width:0}#talkWin h3{margin:0 0 4px;font-size:1.1em;color:var(--gold);display:flex;justify-content:space-between}#talkWin h3 button{font:inherit;color:var(--ink);background:none;border:0;cursor:pointer}
+#talkWin .said{margin:0 0 8px;line-height:1.4;min-height:2.8em;cursor:pointer}#talkWin .said i{opacity:.75}#talkWin .choices{display:flex;flex-direction:column;gap:4px}
+#talkWin .choices button{font:inherit;text-align:left;color:var(--ink);background:#2c3c4a;border:0;padding:5px 9px;box-shadow:inset 0 0 0 2px #f1ece060;cursor:pointer}#talkWin .choices button:hover,#talkWin .choices button:focus{box-shadow:inset 0 0 0 2px var(--gold)}`;
+
+/** typing: characters a second (by the voice's speed), and the pause after a comma and after the end of a sentence (s) */
+export const TYPE = { PER_RATE: 3.2, COMMA: .1, STOP: .22, MOUTH: .08, BLINK: [2.5, 4.5], BLINK_T: .12 };
+let win: HTMLElement, cv: HTMLCanvasElement, who: HTMLElement, said: HTMLElement, choices: HTMLElement;
+let cur: { f: Folk; c: Ctx; s: Said; v: Voice; node: string } | null = null, shown = 0, wait = 0, mouthT = 0, blinkIn = 3, blinkT = 0, face = '', ox = 0, oy = 0, note = '';
+export function initTalk(w: HTMLElement) {
+  win = w; win.innerHTML = `<canvas width="48" height="48"></canvas><div class="body"><h3><span></span><button data-close aria-label="Close">✕</button></h3><p class="said"></p><div class="choices"></div></div>`;
+  cv = win.querySelector('canvas')!; who = win.querySelector('h3 span')!; said = win.querySelector('.said')!; choices = win.querySelector('.choices')!;
+  win.addEventListener('click', e => { const t = e.target as HTMLElement, b = t.closest('button') as HTMLButtonElement | null;
+    if (t.closest('.said') && cur && shown < cur.s.text.length) { shown = cur.s.text.length; paint(); return; }
+    if (!b) return; if (b.dataset.close !== undefined) { close(); return; } if (b.dataset.to) choose(b.dataset.to); });
+  addEventListener('keydown', e => { if (!cur || win.hidden || e.repeat) return; const k = /^Digit([1-9])$/.exec(e.code); if (!k) return; const c = cur.s.choices[+k[1] - 1]; if (c) { e.stopImmediatePropagation(); choose(c.to); } }, true);
+  talkHooks.folk = open; talkHooks.board = (b: Board) => { close(); openCounter({ place: b.place, folk: null, tabs: ['notices'] }, 'notices'); };
+}
+export const talkOpen = () => !!cur && !win.hidden;
+function open(f: Folk) {
+  closeCounter(); cur = { f, c: ctxOf(f), s: { text: '', choices: [], mood: 0 }, v: voiceOf(f.look, f.woman, f.role), node: 'hello' }; talking.folk = f; ox = P.x; oy = P.y; note = '';
+  const title = ROLES[f.role].title; who.textContent = `${f.name}${title ? `, ${title}` : ''}`; win.hidden = false;
+  try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* (none) */ }
+  show('hello'); meet(f.id);
+}
+/** goes to a node: what they say there, typed out */
+function show(node: string) { if (!cur) return; cur.node = node; cur.s = say(cur.c, node); shown = 0; wait = 0; render(); }
+function render() { if (!cur) return;
+  choices.innerHTML = cur.s.choices.map((c, i) => `<button data-to="${c.to}">${i + 1}. ${c.label}</button>`).join(''); paint(); }
+/** a choice: on in the talk, a counter (Back returns here), a bed, goodbye */
+function choose(to: string) {
+  if (!cur) return; const f = cur.f; cur.c.met = true; note = '';
+  if (!to.startsWith('/')) { show(to); return; }
+  const a = to.slice(1); if (a === 'bye') { close(); return; }
+  if (a === 'bed') { const r = sleepAtInn(f.place); note = r ?? 'You sleep the night through and wake rested.'; show('hello'); return; }
+  const tabs: Tab[] = [], of = offers(f); if (of.includes('trade')) tabs.push('buy', 'sell'); if (of.includes('stable')) tabs.push('stable'); if (of.includes('carts')) tabs.push('cart'); if (of.includes('ships')) tabs.push('ship'); if (of.includes('notices')) tabs.push('notices');
+  const first: Tab = a === 'trade' ? 'buy' : a === 'carts' ? 'cart' : a === 'ships' ? 'ship' : a as Tab;
+  win.hidden = true; openCounter({ place: f.place, folk: f, tabs, back: () => { if (cur) { win.hidden = false; show('hello'); } } }, first);
+}
+export function close() { cur = null; talking.folk = null; if (win) win.hidden = true; }
+/** the line as far as it's typed (a stage direction in brackets in italics), and the portrait */
+function paint() { if (!cur) return; const t = cur.s.text.slice(0, shown), esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  said.innerHTML = (note ? `<i>${esc(note)}</i><br>` : '') + esc(t).replace(/\(([^)]*)\)?/g, (m, x) => `<i>(${x}${m.endsWith(')') ? ')' : ''}</i>`); drawFace(); }
+function drawFace() { if (!cur) return; const open = mouthT > 0, blink = blinkT > 0, key = `${cur.f.id}:${cur.s.mood}:${+open}:${+blink}`; if (key === face) return; face = key;
+  const t = portrait(cur.f.look, cur.f.role, cur.s.mood, open, blink, cur.f.cold), g = cv.getContext('2d')!, img = g.createImageData(t.w, t.h); new Uint32Array(img.data.buffer).set(t.px); g.clearRect(0, 0, 48, 48); g.putImageData(img, 0, 0); }
+/** each frame: type on (a syllable's blip as it appears, the mouth open a moment), blink now and then, shut when you
+ *  walk off or leave first person */
+export function talkTick(dt: number) {
+  if (!cur) return; if (app.mode !== 'fpv' || Math.hypot(dX(ox - P.x), oy - P.y) > 4 || (win.hidden && !marketOpen())) { close(); return; } // (the counter shut without Back: the talk's over too)
+  const text = cur.s.text; mouthT = Math.max(0, mouthT - dt); blinkT = Math.max(0, blinkT - dt); blinkIn -= dt;
+  if (blinkIn < 0) { blinkT = TYPE.BLINK_T; blinkIn = TYPE.BLINK[0] + Math.random() * (TYPE.BLINK[1] - TYPE.BLINK[0]); }
+  if (!win.hidden && shown < text.length) { wait -= dt; let changed = false; const per = 1 / (cur.v.rate * TYPE.PER_RATE);
+    while (wait <= 0 && shown < text.length) { const i = shown++, ch = text[i], inBr = text.lastIndexOf('(', i) > text.lastIndexOf(')', i - 1);
+      if (!inBr && syllableAt(text, i)) { syllable(cur.v, text, i); mouthT = TYPE.MOUTH; }
+      wait += per + (ch === ',' ? TYPE.COMMA : '.!?'.includes(ch) ? TYPE.STOP : 0); changed = true; }
+    if (changed) paint(); }
+  drawFace();
+}

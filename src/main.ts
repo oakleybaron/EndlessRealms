@@ -62,6 +62,8 @@ import {tickLookouts} from './game/lookouts';
 import {tickQuests,quests} from './game/quests';
 import {tickSorcery,sorcery,tickBolts,bolts,cast} from './game/sorcery';
 import {tickSpells,spellShown} from './render/spells';
+import {keepersOf,talkableNear,aboutNear} from './game/folk';
+import {book} from './game/talk';
 import {tickHorse,travel} from './game/horse';
 import {tickPace} from './game/ground';
 import {initTravelUI,travelTick} from './ui/travel';
@@ -220,7 +222,7 @@ async function boot(){
     step(dt:number){clock.time+=dt;keepInLap();if(__ADVENTURE__)adventureFrame(dt,true);else if(app.mode==='map')updateMap(dt);else updateFPV(dt);if(__SHOWCASE__&&art.rules&&app.mode==='fpv')tickSpray(dt);},
     get quality(){return{tier,...TIERS[tier]};},get sound(){return soundState();},feel,
     /** the adventurer (game/hero.ts, game/combat.ts; showcase only for now) */
-    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();},get travel(){return travel();},get quests(){return quests();},get sorcery(){return sorcery();},bolts,cast:(p:'bolt'|'ward'|'sight')=>cast(p,clock.time),spells:()=>spellShown(clock.time).length},gen:genChunk,height,
+    adventure:{get hero(){return hero()},creatures,fight,spawnPack,containers,rolled,addContainer,lairsNear,lairLayout,lookoutsNear,lookoutLayout,get lore(){return lore();},get travel(){return travel();},get quests(){return quests();},get sorcery(){return sorcery();},bolts,cast:(p:'bolt'|'ward'|'sight')=>cast(p,clock.time),spells:()=>spellShown(clock.time).length,keepersOf,talkableNear,aboutNear,talkProblems:()=>book().problems},gen:genChunk,height,
     /** the water simulation (tests/water.py) */
     water:{computeRegion,HY,waterAt,waterDist,ensureRegions,stats:waterStats,landHeight:height},
     /** showcase views (app/showcase.ts) */

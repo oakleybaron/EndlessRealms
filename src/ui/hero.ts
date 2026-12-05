@@ -16,6 +16,7 @@ import { hero, heroEvents, maxHp, maxStamina, xpToLevel } from '../game/hero';
 import { SHEET_CSS, initSheet, toggleSheet, sheetOpen } from './sheet';
 import { LOOT_CSS, initLoot, lootTick, search, close as closeLoot, lootOpen } from './loot';
 import { MARKET_CSS, initMarket, marketTick, close as closeMarket, marketOpen } from './market';
+import { TALK_CSS, initTalk, talkTick, close as closeTalk, talkOpen } from './talk';
 import { travel, STABLE } from '../game/horse';
 import { weather } from '../world/weather';
 import { initSorcery, sorceryTick } from './sorcery';
@@ -49,7 +50,7 @@ body.fpv.adventure #hint{top:180px}body.showcase.fpv.adventure #hint{top:230px}
 body:not(.fpv) .edge{display:none}
 #weapon{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:5;display:none}
 body.fpv.adventure #weapon{display:block}
-` + SHEET_CSS + LOOT_CSS + MARKET_CSS;
+` + SHEET_CSS + LOOT_CSS + MARKET_CSS + TALK_CSS;
 
 let bars: HTMLElement, sheet: HTMLElement, feed: HTMLElement, btn: HTMLButtonElement, combo: HTMLElement, cv: HTMLCanvasElement, cx: CanvasRenderingContext2D;
 const edges: Record<'L' | 'R' | 'B' | 'F', HTMLElement> = {} as never, hurtAt: Record<string, number> = { L: 0, R: 0, B: 0, F: 0 };
@@ -62,7 +63,8 @@ export function initHeroUI() {
   btn = hud.querySelector('#heroBtn')!; bars = hud.querySelector('#heroBars')!;
   sheet = el(`<div id="heroSheet" class="px" role="dialog" aria-label="Your adventurer" hidden></div>`); initSheet(sheet);
   initLoot(el(`<button id="lootPrompt" class="px"></button>`) as HTMLButtonElement, el(`<div id="lootWin" class="px" role="dialog" aria-label="Searching" hidden></div>`));
-  initMarket(el(`<div id="marketWin" class="px" role="dialog" aria-label="Market" hidden></div>`));
+  initMarket(el(`<div id="marketWin" class="px" role="dialog" aria-label="Counter" hidden></div>`));
+  initTalk(el(`<div id="talkWin" class="px" role="dialog" aria-label="Talk" hidden></div>`));
   feed = el(`<div id="heroFeed" class="px" aria-live="polite"></div>`);
   initSorcery();
   for (const k of ['L', 'R', 'B', 'F'] as const) edges[k] = el(`<div class="edge" id="edge${k}"></div>`);
@@ -109,7 +111,7 @@ export function heroTick(dt: number) {
   if (app.mode !== 'fpv') { lowHealth(1); return; }
   const h = hero(), q = (n: string, v: number) => (fills[n] ??= bars.querySelector(n + ' i') as HTMLElement).style.width = Math.max(0, Math.min(100, v * 100)).toFixed(1) + '%';
   q('.hp', h.hp / maxHp(h)); q('.st', h.stamina / maxStamina(h)); q('.xp', h.xp / xpToLevel(h.level));
-  lootTick(); marketTick(); sorceryTick(); edgesTick(); lowHealth(h.hp / maxHp(h));
+  lootTick(); marketTick(); talkTick(dt); sorceryTick(); edgesTick(); lowHealth(h.hp / maxHp(h));
   combo.textContent = fight.combo >= 2 ? `×${fight.combo}` : ''; combo.style.opacity = fight.combo >= 2 && fight.comboT < 2 ? '1' : '0'; combo.classList.toggle('hot', fight.combo >= 3);
   shown += ((inFight() || fight.swing > 0 || fight.blocking ? 1 : 0) - shown) * Math.min(1, dt * 6);
   drawArms();
@@ -159,7 +161,7 @@ function drawMount(W: number, H: number) {
 function initGestures() {
   const fpv = () => app.mode === 'fpv';
   Object.assign(fpvHooks, { armed: inFight, tap: strike, hold: setBlock, flick: dodge, sheet: () => toggleSheet(), use: search,
-    cancel: () => { if (lootOpen()) { closeLoot(); return true; } if (marketOpen()) { closeMarket(); return true; } if (sheetOpen()) { toggleSheet(false); return true; } return false; },
+    cancel: () => { if (lootOpen()) { closeLoot(); return true; } if (marketOpen()) { closeMarket(); return true; } if (talkOpen()) { closeTalk(); return true; } if (sheetOpen()) { toggleSheet(false); return true; } return false; },
     button: (b: number, down: boolean) => { if (b === 0 && down) strike(); else if (b === 2) setBlock(down); } });
   addEventListener('keydown', e => { if (!fpv() || e.repeat) return;
     if (e.code === 'KeyQ') dodge(-1); else if (e.code === 'KeyE') dodge(1); else if (e.code === 'KeyC') dodge(0); else if (e.code === 'KeyF') strike(); else if (e.code === 'KeyV') setBlock(true);

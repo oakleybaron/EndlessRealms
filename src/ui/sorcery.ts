@@ -34,7 +34,7 @@ export function initSorcery() {
   win = document.createElement('div'); win.id = 'pactWin'; win.className = 'px'; win.hidden = true; document.body.appendChild(win);
   const bars = document.getElementById('heroBars'); bar = document.createElement('div'); bar.className = 'bar cr'; bar.hidden = true; bar.innerHTML = '<i></i>'; bars?.appendChild(bar);
   box.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (b?.dataset.p) castIt(b.dataset.p as PowerId); });
-  addEventListener('keydown', e => { if (app.mode !== 'fpv' || e.repeat) return; const k = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); const ps = powers(); if (k >= 0 && ps[k]) castIt(ps[k]); });
+  addEventListener('keydown', e => { const tw = document.getElementById('talkWin'); if (app.mode !== 'fpv' || e.repeat || (tw && !tw.hidden)) return; /* (in a talk, the number keys choose) */ const k = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); const ps = powers(); if (k >= 0 && ps[k]) castIt(ps[k]); });
   castHooks.push(() => { flash.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => flash.classList.remove('on'))); });
   // the controller (input/gamepad.ts calls these): D-pad left casts the chosen power, right chooses the next
   Object.assign(fpvHooks, { spell: () => { const ps = powers(); if (ps.length) castIt(ps[sel % ps.length]); }, nextSpell: () => { sel++; shown = ''; } });

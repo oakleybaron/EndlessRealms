@@ -1,0 +1,203 @@
+# src/talk/folk.talk — what folk say (game/talk.ts reads it; the format is described there). One script a role, used by
+# everyone in it. Conditions: first again morning day evening night rain cold marked wary afraid sorcerer shunned liked
+# disliked seen cleared bounty done owed horse hurt poor rich relic pact small big city woman man trade notices bed.
+# Words: {me} {title} {place} {friend} {time} {weather} {rumour} {patron}, and the pools below.
+# Actions: /trade /notices /bed /stable /carts /ships /bye. Lines with conditions are tried first, in order.
+
+@cut = mutton | brawn | a side of salt pork | blood sausage | goat | a haunch of venison, no questions asked
+@loaf = rye | barley loaves | the honey cakes | black bread | the seed loaf
+@cloth = good wool | waxed leather | a cloak that'll turn rain | boots that'll outlast you
+@steel = a blade | a good edge | an honest helm | mail
+@ale = ale | small beer | cider | mead, if you've the coin
+@gods = the old stones | the hollow hills | the dark under the barrows | the shrines in the woods
+@weatherline = Rain's coming. You can smell it. | Good weather for the road, while it lasts. | Cold nights lately. | Wind's from the north. Never a good sign.
+
+# ── shared: any script can go here
+=== *
+--- news
+[seen] News? You're the news. Folk talk of nothing but what you did.
+{rumour}
+* Anything else? -> hello
+* Goodbye. -> /bye
+--- work
+[bounty] The reeve's clerk keeps the board. There's coin owed you there, by the look of it.
+There's always someone wants something done. The board's where they say it.
+* Show me the notices. -> /notices
+* Goodbye. -> /bye
+
+# ── the market's stalls
+=== butcher
+--- hello
+[shunned] Get away from my stall. I'll not sell to your kind.
+[afraid] (keeps the cleaver close) Say what you want and go.
+[seen] I saw what you did. Buy something or move along.
+[first] Fresh this morning, all of it. I'm {me}. Nobody in {place} cuts a better joint.
+[night] We're shut. Come back when it's light.
+[liked] {friend}! I kept {cut} back for you.
+Back again? The {cut}'s good today.
+{cut}, fresh. Don't let it sit in the sun.
+* [!shunned] Show me your meat. -> /trade
+* [!shunned] What's the news? -> news
+* Goodbye. -> /bye
+
+=== baker
+--- hello
+[shunned] There's nothing for you here. Go on.
+[afraid] (steps back from the counter) Take what you want. Just pay and go.
+[first] Warm from the oven. {me}, baker. Try the {loaf}.
+[morning] You're up early. The {loaf}'s still warm.
+[rain] Rain gets in everything. Bread keeps, though, if you wrap it.
+The {loaf} is good today.
+Bread for the road? It'll keep three days.
+* [!shunned] What have you baked? -> /trade
+* [!shunned] Heard anything? -> news
+* Goodbye. -> /bye
+
+=== clothier
+--- hello
+[shunned] I'll not have you handling my cloth.
+[afraid] (doesn't meet your eye) Look, if you must.
+[first] {me}. Clothier. You look like you've slept in a ditch. I can help with that.
+[cold] Cold enough for you? I've {cloth}.
+[rain] Wet through? I've {cloth}.
+{cloth}, and fair prices.
+Your cloak's seen better days, {friend}.
+* [!shunned] Show me what you have. -> /trade
+* [!shunned] What's the talk? -> news
+* Goodbye. -> /bye
+
+=== tanner
+--- hello
+[shunned] Off with you. I don't deal with your sort.
+[afraid] (wipes the knife, slowly) What d'you want?
+[first] Mind the stink. It's honest work. {me}. I buy hides and sell leather.
+[cleared] Heard you've been out clearing the dens. Bring me the pelts, I'll pay.
+Pelts, fangs, hides. Bring them to me, not the pedlar.
+A good belt, a satchel that won't split. That's leather.
+* [!shunned] Let's trade. -> /trade
+* [!shunned] Any news? -> news
+* Goodbye. -> /bye
+
+=== jeweller
+--- hello
+[shunned] The door is closed to you. Please leave.
+[afraid] (closes the case) We're... closing.
+[relic] (stares at your pack) What are you carrying? No. Don't show me. I don't want it.
+[first] {me}, at your service. Silver, gold, a little copper for those starting out.
+[rich] A purse that heavy wants something worth wearing.
+Rings, pendants, things to be remembered by.
+* [!shunned] Show me. -> /trade
+* [!shunned] What's said in the city? -> news
+* Goodbye. -> /bye
+
+=== pedlar
+--- hello
+[shunned] Even I've got limits, friend. Clear off.
+[afraid] (laughs too loud) Business is business. What're you selling?
+[first] {me}! Buy anything, sell anything. Well. Nearly anything.
+[poor] Light purse? Sell me something, then.
+I'll take what the others won't. Not at their prices, mind.
+A bit of everything, and none of it stolen. Probably.
+* [!shunned] What'll you give me? -> /trade
+* [!shunned] What've you heard? -> news
+* Goodbye. -> /bye
+
+# ── the smithy
+=== smith
+--- hello
+[shunned] (sets down the hammer) Not you. Not here.
+[afraid] I'll sell you steel. I'd sooner you used it on the wolves.
+[hurt] You look cut to pieces. Better steel would help, or better sense.
+[first] {me}. If it's iron, I made it or I can mend it. You'll want {steel}.
+[night] Forge is banked. Come back in the morning.
+Need {steel}? I've a few.
+That edge of yours wants work.
+* [!shunned] Show me your work. -> /trade
+* [!shunned] Any news? -> news
+* Goodbye. -> /bye
+
+# ── the inn
+=== innkeeper
+--- hello
+[shunned] (bars the door with an arm) No room. Not for you. Not tonight, not any night.
+[afraid] (pale) You can have a bed. I won't ask your name.
+[seen] We heard. Sit in the corner and keep your hands where they can be seen.
+[first] Welcome to the inn. {me}. Beds, a hot meal, {ale}, and the notice board by the door.
+[night] Late to be out. There's a bed if you want it.
+[hurt] You're bleeding on my step. A bed, I think, before anything else.
+[rain] In out of the rain! Sit by the fire.
+[liked] Your usual, {friend}?
+Bed, board or {ale}?
+{weatherline}
+* [!shunned] I'll take a bed. -> /bed
+* [!shunned] Something to eat. -> /trade
+* [!shunned] What's the news? -> news
+* [!shunned] Any work going? -> work
+* Goodbye. -> /bye
+
+# ── the inn's yard and the pier
+=== stablemaster
+--- hello
+[shunned] The horses won't have you near. Neither will I.
+[afraid] (the horses shy) Easy... easy. What do you want?
+[owed] You owe me for a horse, remember. Pay up.
+[horse] How's the horse? Bring it back sound.
+[first] {me}. Horses to hire or to buy. Treat them better than you treat yourself.
+Horses rested and fed. Where are you riding?
+* [!shunned] About a horse. -> /stable
+* [!shunned] Any news on the roads? -> news
+* Goodbye. -> /bye
+
+=== carter
+--- hello
+[shunned] I'll not carry you. Find your own way.
+[afraid] I'll take you. I'll not like it.
+[first] {me}. I drive the carts on the roads out of {place}. Slow, but you'll get there whole.
+[rain] Roads are mud. We go anyway.
+Carts leave when they're full. Where to?
+* [!shunned] Where do the carts go? -> /carts
+* [!shunned] How are the roads? -> news
+* Goodbye. -> /bye
+
+=== ferryman
+--- hello
+[shunned] The sea won't carry you, and neither will I.
+[afraid] (spits over the side) Pay first.
+[first] {me}. The boats sail up and down the coast. Quicker than any road.
+[rain] Sea's rough. We sail anyway.
+The tide's right if you're going.
+* [!shunned] Where do the boats sail? -> /ships
+* [!shunned] What's the news from the coast? -> news
+* Goodbye. -> /bye
+
+# ── the church
+=== priest
+--- hello
+[sorcerer] I can smell it on you. The rot. Get out of this place.
+[afraid] Whatever you've bargained with, it isn't done with you. Pray, if you still can.
+[pact] You've knelt at {gods}. Don't lie to me.
+[marked] There's a cold on you. You know what I mean.
+[first] Peace be with you. I'm {me}. All are welcome here. Nearly all.
+[hurt] You're hurt. Rest. The road will still be there.
+The old stones have their gods. We have ours. Choose well.
+* What's the news? -> news
+* Goodbye. -> /bye
+
+# ── anyone out and about (in a farm, a hamlet or a village they'll sell what they've got)
+=== folk
+--- hello
+[shunned] (backs away) Leave us be. Please.
+[afraid] (gathers the children) We've nothing for you.
+[seen] (crosses the road to avoid you)
+[first small] Not many come this way. I'm {me}. Can I help you?
+[first big] Lost? The market's on the square. I'm {me}, if it matters.
+[night] Bit late to be wandering, {friend}.
+[rain] Wet day. You'll catch your death.
+[cleared] You're the one who cleared out the den? Bless you.
+{weatherline}
+Good {time} to you.
+* [!shunned trade] Have you anything to sell? -> /trade
+* [!shunned bed] Is there somewhere to sleep? -> /bed
+* [!shunned] What's the news? -> news
+* [!shunned notices] Any work about? -> /notices
+* Goodbye. -> /bye

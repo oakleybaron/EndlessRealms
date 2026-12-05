@@ -123,5 +123,8 @@ function kick(t: number, v: number) { if (!v) return; const o = ctx!.createOscil
   g.gain.setValueAtTime(v * .6, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g); g.connect(music); o.start(t); o.stop(t + .22); }
 function hat(t: number, v: number) { hiss(8000, 7000, 1.5, .04, v * .4, music, t); }
 function snare(t: number, v: number) { hiss(1800, 1200, .7, .14, v * .5, music, t); const o = ctx!.createOscillator(), g = ctx!.createGain(); o.frequency.value = 190; g.gain.setValueAtTime(v * .3, t); g.gain.exponentialRampToValueAtTime(.001, t + .1); o.connect(g); g.connect(music); o.start(t); o.stop(t + .12); }
+/** the sound's context, where effects go and a second of noise (audio/voice.ts speaks through it); null before the
+ *  first touch or with sound off */
+export const audioOut = () => ctx && on && ctx.state === 'running' ? { ctx, out: sfx as AudioNode, noise } : null;
 /** for tests: whether sound has started */
 export const soundState = () => ({ started: !!ctx, state: ctx?.state ?? 'none', on });

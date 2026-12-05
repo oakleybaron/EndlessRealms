@@ -650,6 +650,16 @@ The art rules (docs/DESIGN.md, combat feel) on water in first person, in both re
   render/fx.ts `glowBurst` (embers that glow; `px` sets their size). The world's taint: render/daylight.ts `taint.k`
   (set by ui/sorcery.ts from corruption, `TAINT_SHOWS`) tints and greys the light and bruises the sky; `#taintEdge`
   darkens the screen's edges by stage. audio/sound.ts listens to `castHooks` and `landHooks`.
+- **Talking** (showcase): `game/folk.ts` says who stands where (`keepersOf(st)`: keepers at stalls, the smithy, the
+  inn, the church, the pier, and the board, cached; `ROLES` their titles, hours and offers; `STALLS` the trades round a
+  square; `talkableNear()` for the use button, puppets included; `talking` stands the one you talk to still).
+  `game/talk.ts` reads `src/talk/folk.talk` (esbuild's text loader; `parse` reports problems, which
+  tests/adventure.py checks are none), `say(ctx, node)` picks a line and the choices that may be shown (`COND`,
+  `WORDS`, the file's pools, actions only where the speaker offers them), `moodOf`, and who you've met (saved as
+  `game.talk`). `game/market.ts` `TRADES` (sells, buys by goods: game/items.ts `GOODS`), `wares(p, trade, who)`,
+  `buysIt`. ui/talk.ts the talk window (typing, voice, portrait), ui/market.ts the counter (`openCounter`: one
+  person's tabs, Back to the talk). render/cpu/portrait.ts `portrait(look, role, mood, open, blink, cold)`
+  (tools/portrait-sheet.ts); audio/voice.ts `voiceOf`, `syllable`. render/people.ts draws keepers and the board.
 - **Rest and the treasury** (`game/rest.ts`): `sleepAtInn(p)` (the market's Inn tab), and an act at your banner
   that moves `hero.gold` into `game.resources.gold`.
 - **Saving the clock:** game/save.ts writes `game.time` from world/daytime.ts (`day`, `hour`) and restores it.

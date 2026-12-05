@@ -43,6 +43,8 @@ export interface GameState {
   sorcery?: unknown;
   /** quests taken and finished (game/quests.ts Quests) */
   quests?: unknown;
+  /** who you've met (game/talk.ts Talk) */
+  talk?: unknown;
   /** the clock (world/daytime.ts): days gone by and the hour, written when saving */
   time?: { day: number; hour: number };
 }

@@ -211,12 +211,12 @@ export function lootSprite(kind){
 // ── the litter round a lair (world/lairs.ts Layout props) and a den's remains: bones (8×3), a skull (5×4), a deer
 // carcass picked half clean (16×6), a log to sit on (10×3), a barrel (5×7), a crate (6×6), a heap of bones (9×5)
 export const BONE=0xe6dcc0,BONE_D=0xa89e84,HIDE=0x8a6440,HIDE_D=0x5e4430,RIB=0xd8ccb0,FLESH=0x8a3a30;
-export const PROP_H={bones:.22,skull:.28,carcass:.6,log:.32,barrel:.95,crate:.72,remains:.42};
+export const PROP_H={bones:.22,skull:.28,carcass:.6,log:.32,barrel:.95,crate:.72,remains:.42,board:1.9};
 export function propSprite(kind){
   if(art.rules){const tw=twice('r'+kind,()=>propTwice(kind),0);if(tw)return tw;}
 
-  const K=['bones','skull','carcass','log','barrel','crate','remains'].indexOf(kind),key=-(4.1e9+K);let s=SPR.get(key);if(s)return s;
-  const dims=[[8,3],[5,4],[16,6],[10,3],[5,7],[6,6],[9,5]][K],w=dims[0],h=dims[1],b=new Uint32Array(w*h);
+  const K=['bones','skull','carcass','log','barrel','crate','remains','board'].indexOf(kind),key=-(4.1e9+K);let s=SPR.get(key);if(s)return s;
+  const dims=[[8,3],[5,4],[16,6],[10,3],[5,7],[6,6],[9,5],[10,12]][K],w=dims[0],h=dims[1],b=new Uint32Array(w*h);
   const R=(x,y,ww,hh,c)=>{for(let j=y;j<y+hh;j++)for(let i=x;i<x+ww;i++)if(i>=0&&j>=0&&i<w&&j<h)b[j*w+i]=abgr(c);};
   if(kind==='bones'){R(0,0,1,1,BONE);R(1,1,6,1,BONE);R(7,2,1,1,BONE);R(0,2,1,1,BONE_D);R(7,0,1,1,BONE_D);R(2,2,3,1,BONE_D);}
   else if(kind==='skull'){R(1,0,3,1,BONE);R(0,1,5,2,BONE);R(1,1,1,1,0x2a2622);R(3,1,1,1,0x2a2622);R(1,3,3,1,BONE_D);}
@@ -224,6 +224,7 @@ export function propSprite(kind){
     for(const x of[3,5,9,11])R(x,5,1,1,HIDE_D);R(0,3,2,1,HIDE_D);}
   else if(kind==='log'){R(0,0,10,3,0x6b4a2c);R(0,0,10,1,0x8a6440);R(0,2,10,1,0x3e2a19);R(9,0,1,3,0xb58c55);}
   else if(kind==='barrel'){R(0,0,5,7,0x7a5634);R(1,0,3,7,0x8a6644);R(0,1,5,1,0x55585c);R(0,5,5,1,0x55585c);}
+  else if(kind==='board'){R(2,6,1,6,0x5e4430);R(7,6,1,6,0x5e4430);R(0,1,10,6,0x8a6644);R(0,1,10,1,0x5a3e24);R(0,6,10,1,0x5a3e24);R(0,0,10,1,0x4a3a2c);R(2,2,2,2,0xe8dcc0);R(5,2,3,2,0xe8dcc0);R(5,4,2,2,0xe8dcc0);}
   else if(kind==='crate'){R(0,0,6,6,0x8a6644);R(0,0,6,1,0x5a3e24);R(0,5,6,1,0x5a3e24);R(0,0,1,6,0x5a3e24);R(5,0,1,6,0x5a3e24);for(let i=1;i<5;i++)R(i,i,1,1,0x5a3e24);}
   else{R(1,2,7,3,BONE_D);R(0,3,9,2,BONE_D);R(1,1,3,2,BONE);R(5,2,3,1,BONE);R(2,3,1,1,0x2a2622);R(6,0,2,2,BONE);R(4,4,4,1,BONE);}
   s={w,h,px:b};SPR.set(key,s);return s;

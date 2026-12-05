@@ -11,6 +11,9 @@ import {KIND} from './chunk';
 
 /** walking speed, units a second; and a step's length (the walk frame flips every step) */
 export const SPEED=1.15,STEP=.45;
+/** whether a townsperson's look (render/cpu/twice.ts lookOf, sprites.js personSprite: the same draw) is a woman's: in a
+ *  dress (game/folk.ts names her from the women's names) */
+export const isWoman=(look:number)=>h32(look,5,97)<.4;
 /** what someone does at the far end of their route */
 export const ACT={STAND:1,HOE:2,HAMMER:3,INSIDE:4} as const;
 export interface Puppet {

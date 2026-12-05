@@ -19,7 +19,9 @@ import {fxShown,feel} from './fx';
 import {spellShown} from './spells';
 import {art} from './artrules';
 import {sprayShown} from './spray';
-import {isNight} from '../world/daytime';
+import {isNight,hourNow} from '../world/daytime';
+import {keepersOf,atPost,talking} from '../game/folk';
+import {P as ME} from '../game/player';
 
 declare const __ADVENTURE__:boolean,__SHOWCASE__:boolean;
 /** how tall a person stands, units (a house wall is 2.6) */
@@ -44,12 +46,20 @@ export interface Shown { x:number; y:number; z:number; tex:Tex; h?:number; /** i
 export function peopleNear(x:number,y:number,r:number,t:number,fx:number,fy:number,rx:number,ry:number):Shown[]{
   const out:Shown[]=[];
   // the player's settlers live where the settlement is; on a globe they're shown at their copy nearest (x, y)
-  const each=(ps:ReturnType<typeof settlers>)=>{for(const p of ps){const q0=poseAt(p,t);if(!q0)continue;const q={...q0,x:nearX(q0.x,x)};if(Math.abs(q.x-x)>r||Math.abs(q.y-y)>r)continue;
+  const tk=__ADVENTURE__?talking.folk:null; // (who you're talking to stands still, facing you: game/folk.ts)
+  const each=(ps:ReturnType<typeof settlers>)=>{for(const p of ps){const q0=tk&&tk.about&&tk.id===p.id?{x:tk.x,y:tk.y,dx:ME.x-tk.x,dy:ME.y-tk.y,act:1,frame:0}:poseAt(p,t);if(!q0)continue;const q={...q0,x:nearX(q0.x,x)};if(Math.abs(q.x-x)>r||Math.abs(q.y-y)>r)continue;
     const z=groundAt(q.x,q.y);if(z===null)continue;
     const a=q.dx*fx+q.dy*fy,l=q.dx*rx+q.dy*ry,tool=q.act===2||q.act===3;
     const view=!tool&&Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
     out.push({x:q.x,y:q.y,z,tex:personSprite(p.look,!!p.cold,view,q.act===4?1:q.act,q.frame)});}};
-  for(const st of nearSettlements(x-r,y-r,x+r,y+r))each(puppetsOf(st));
+  const hr=hourNow();
+  for(const st of nearSettlements(x-r,y-r,x+r,y+r)){each(puppetsOf(st));if(!__ADVENTURE__)continue;
+    // the keepers at their posts and the notice board (game/folk.ts): a keeper faces out from their counter or door,
+    // or you, while you talk
+    const K=keepersOf(st);for(const k of K.keepers){if(!atPost(k,hr))continue;const kx=nearX(k.x,x);if(Math.abs(kx-x)>r||Math.abs(k.y-y)>r)continue;const z=k.z??groundAt(kx,k.y);if(z===null||z===undefined)continue;
+      const yaw=tk&&tk.id===k.id?Math.atan2(ME.y-k.y,ME.x-kx):k.yaw,dx=Math.cos(yaw),dy=Math.sin(yaw),a=dx*fx+dy*fy,l=dx*rx+dy*ry,view=Math.abs(a)>Math.abs(l)*1.2?(a>0?1:0):l>=0?2:3;
+      out.push({x:kx,y:k.y,z,tex:personSprite(k.look,k.cold,view,1,Math.floor(t*.4+k.id)&1)});}
+    if(K.board){const b=K.board,bx=nearX(b.x,x);if(Math.abs(bx-x)<r&&Math.abs(b.y-y)<r){const z=groundAt(bx,b.y);if(z!==null)out.push({x:bx,y:b.y,z,tex:propSprite('board'),h:PROP_H.board});}}}
   // travellers on the roads between places (the adventure): a few to each main road and lane, walking it end to end
   // and back, each on a loop of its own (a pure function of the road and the clock, like the villagers)
   if(__ADVENTURE__)for(const q of networkNear(x-r,y-r,x+r,y+r)){if(q.cls===ROAD.TRACK)continue;const L=roadLen(q),n=Math.max(1,Math.floor(L/TRAVEL.EVERY)),P0=q.pts,seed=(P0[0]*7+P0[1]*13)|0;

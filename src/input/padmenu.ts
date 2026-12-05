@@ -3,7 +3,7 @@
 // moves a highlight from button to button the way you push (the nearest button that way), A presses it, B closes the
 // window. Walking and fighting wait until it's shut.
 /** the windows, topmost first; how long a held direction waits before stepping again (seconds) */
-export const PADMENU = { WINS: ['#pactWin', '#marketWin', '#lootWin', '#heroSheet', '#travelWin', '#viewMenu', '#lairInfo'], REPEAT: .22 };
+export const PADMENU = { WINS: ['#pactWin', '#talkWin', '#marketWin', '#lootWin', '#heroSheet', '#travelWin', '#viewMenu', '#lairInfo'], REPEAT: .22 };
 const shown = (e: Element | null): e is HTMLElement => !!e && !(e as HTMLElement).hidden && e.getClientRects().length > 0; // (on screen: the windows are fixed, so no offsetParent)
 /** the window the controller works now, if any */
 export function padWindow(): HTMLElement | null { for (const s of PADMENU.WINS) { const e = document.querySelector(s); if (shown(e)) return e; } return null; }
